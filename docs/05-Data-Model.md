@@ -105,19 +105,19 @@ erDiagram
 | `contract_type` | SERVICES, LICENCE, SLA, SUPPLY, OTHER |
 | `version_status` | DRAFT, APPROVED, SUPERSEDED |
 | `approval_status` | PENDING, IN_REVIEW, DONE, RETURNED |
-| `audit_action` | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED, PERMISSION_DENIED |
+| `audit_action` | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED, PERMISSION_DENIED, APPROVAL_DECIDED, VERSION_APPROVED, SIGNED_COPY_UPLOADED |
 
 ## Key constraints
 
 - `users`: `UNIQUE (email)` plus functional unique index `uq_users_lower_email` on `lower(email)` (`0003_user_management.py`) for case-insensitive uniqueness; `email` max 254 chars.
 - `contracts.notice_deadline` is a generated column: `GENERATED ALWAYS AS (expiry_date - notice_period_days) STORED` (BR-1).
-- `CHECK (expiry_date > start_date)`, `CHECK (notice_period_days >= 0)`.
+- `CHECK (expiry_date > start_date)`, `CHECK (notice_period_days >= 0)`, `CHECK (effective_date IS NULL OR effective_date < expiry_date)` (`0005_workflow_and_status_guards.py`).
 - `UNIQUE (contract_id, version_no)` on versions. The version number is assigned with `SELECT … FOR UPDATE` on the contract row, so concurrent uploads get distinct numbers (AC-9.7).
 - `UNIQUE (contract_id) WHERE version_status = 'APPROVED'`, a partial index: at most one approved version per contract (BR-10).
 - `UNIQUE (contract_id, approver_user_id)` on approvals (AC-10.4).
 - No self-approval (BR-11) is enforced in the service layer. A trigger is optional.
 - Suppliers: `UNIQUE (lower(name), country)` and `UNIQUE (erp_reference)`.
-- `audit_events`: the application DB role has INSERT/SELECT only (AC-X.2).
+- `audit_events`: append-only via PostgreSQL trigger `trg_audit_events_append_only` (`BEFORE UPDATE OR DELETE`) and `northstar_app` role grants (`INSERT`/`SELECT` only, AC-X.2).
 - `contract_version_files`: stores document bytes (`BYTEA`, `CHECK (octet_length(content) > 0 AND octet_length(content) <= 20971520)`) separately from `contract_versions` metadata; the application DB role has INSERT/SELECT only.
 - Indexes: `contracts(notice_deadline)`, `contracts(owner_user_id)`, `contract_approvals(approver_user_id, status)`, plus trigram indexes on `contracts.title` and `suppliers.name` for search.
 
@@ -215,7 +215,7 @@ EXISTS (SELECT 1 FROM contract_approvals a
 | C2 | v1 APPROVED, v2 DRAFT – PDF |
 | C3 | v1 DRAFT – DOCX (no approved version → "Not approved" warning) |
 | C4 | v1 APPROVED – PDF |
-| C5 | v1 APPROVED – PDF |
+| C5 | v1 APPROVED (`is_signed = true`) – PDF |
 | C6 | none (View source disabled) |
 
 ### Resulting counts under VISIBILITY_MODE=SCOPED

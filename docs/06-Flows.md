@@ -6,11 +6,12 @@ Rendered PNGs of each diagram are in `docs/img/`.
 
 ```mermaid
 flowchart LR
-    subgraph REG["Data & user administration (UI views + Swagger / Postman)"]
+    subgraph REG["Data, workflow & user administration (UI views + Swagger / Postman)"]
         P1["Procurement / Admin"] --> S1["Suppliers UI & API<br/>POST/PATCH /suppliers"]
         P1 --> S2["Contract Creation Wizard & API<br/>POST/PATCH /contracts"]
-        S2 --> S3["Upload version<br/>POST /contracts/{id}/versions"]
+        S2 --> S3["Upload draft / signed version<br/>POST /contracts/{id}/versions"]
         S2 --> S4["Assign approvers<br/>PUT /contracts/{id}/approvers"]
+        AP1["Assigned approvers"] --> S5["Submit decision (DONE / RETURNED)<br/>POST /contracts/{id}/approvers/decision"]
         AD["Admin only"] --> U1["Users UI & API<br/>POST/PATCH /admin/users"]
     end
     subgraph CORE["FastAPI – one authorization layer"]
@@ -21,6 +22,7 @@ flowchart LR
     S2 --> AUTH
     S3 --> AUTH
     S4 --> AUTH
+    S5 --> AUTH
     U1 --> AUTH
     AUTH --> DB
     subgraph UI["Contract Workspace (React) – read only"]
@@ -92,15 +94,15 @@ sequenceDiagram
     API->>API: validate dates, supplier ACTIVE, owner exists
     API->>DB: insert contract (notice_deadline calculated) + audit
     API-->>P: 201 NS-2026-0001, notice_deadline
-    P->>API: POST /contracts/{id}/versions (file, APPROVED)
+    P->>API: POST /contracts/{id}/versions (file, DRAFT)
     API->>API: check type (PDF/DOCX), size ≤ 20 MB, sha256
-    API->>DB: next version_no, previous APPROVED → SUPERSEDED, store BYTEA + audit
-    API-->>P: 201 v3 APPROVED
+    API->>DB: next version_no, reset stale reviews if any, store BYTEA + audit
+    API-->>P: 201 v1 DRAFT
     P->>API: PUT /contracts/{id}/approvers [...]
-    API->>API: no self-approval, no duplicates
-    API->>DB: replace approvals + audit
+    API->>API: no self-approval, no duplicates, preserve prior decisions
+    API->>DB: diff-update approvals + full diff audit
     API-->>P: 200
-    Note over P,DB: Contract now appears in each stakeholder's workspace
+    Note over P,DB: Assigned reviewers submit POST /approvers/decision (DONE/RETURNED);<br/>all DONE promotes DRAFT → APPROVED and contract → APPROVED
 ```
 
 ## F5. Every request goes through the same authorization barrier
@@ -111,8 +113,11 @@ flowchart TD
     B -->|No| B1[401 UNAUTHORIZED]
     B -->|Yes| C{Request type?}
     C -->|Admin route /admin/users| DA{Role = ADMIN?}
-    DA -->|No| D1[403 FORBIDDEN]
+    DA -->|No| D1[403 FORBIDDEN<br/>audited PERMISSION_DENIED]
     DA -->|Yes| E[Validate business & email rules] --> E1{Valid?}
+    C -->|Approval decision /approvers/decision| AP{Visible & assigned approver?}
+    AP -->|No| D1
+    AP -->|Yes| E
     C -->|Write POST / PATCH / PUT| D{Role = PROCUREMENT or ADMIN?}
     D -->|No| D1
     D -->|Yes| E
@@ -123,7 +128,7 @@ flowchart TD
     M -->|SCOPED – later| F{Contract-specific?}
     F -->|No – list / summary| G[Apply visibility filter BR-7<br/>to the query] --> OK
     F -->|Yes| H{"User is owner, approver,<br/>next-action owner,<br/>or Procurement / Admin?"}
-    H -->|No| H1[404 CONTRACT_NOT_FOUND<br/>existence not revealed]
+    H -->|No| H1[404 CONTRACT_NOT_FOUND<br/>existence not revealed · audited]
     H -->|Yes| I[Return data<br/>file views are audited] --> OK
 ```
 

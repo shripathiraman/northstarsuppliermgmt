@@ -357,7 +357,7 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 **AC-6.5 (E) DOCX version**
 **Given** the current version is a DOCX file
 **When** the user clicks View source
-**Then** the file downloads with its original name, and the event is audited
+**Then** the DOCX renders inline in the viewer (`mammoth` + HTML sanitization), can also be downloaded with its original name, and the view is audited
 
 **AC-6.6 (E) File missing from storage**
 **Given** a version row exists but its file is missing
@@ -487,10 +487,10 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 **When** a PDF is uploaded with version_status DRAFT
 **Then** the API returns 201 with version_no 3 and a sha256 checksum, and v1 and v2 are unchanged
 
-**AC-9.2 (P) Approved version supersedes**
-**Given** v2 is APPROVED
-**When** v3 is uploaded with version_status APPROVED
-**Then** v2 becomes SUPERSEDED, v3 is current, and the workspace label shows "v3 · Approved version"
+**AC-9.2 (P) Approved version via review decision supersedes prior approved version**
+**Given** v3 is `APPROVED` and a new `DRAFT` (v5) is uploaded (resetting prior `DONE`/`RETURNED` reviews to `PENDING`)
+**When** all assigned approvers submit `DONE` via `POST /contracts/{id}/approvers/decision`
+**Then** v3 becomes `SUPERSEDED`, v5 becomes `APPROVED`, and direct upload with `version_status=APPROVED` is rejected (`422 VERSION_APPROVAL_REQUIRES_REVIEW`)
 
 ### Negative
 
@@ -539,10 +539,15 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 **When** `PUT /contracts/{C4}/approvers` is called with Procurement Meera IN_REVIEW, Finance Sofia PENDING and Security Lucas PENDING
 **Then** the API returns 200, Lucas's Awaiting me count goes up by 1, C4 becomes visible to Lucas, and an audit event is written
 
-**AC-10.2 (P) Replace the list**
-**Given** C4 has 3 approvers
-**When** PUT is called with 2
-**Then** only those 2 remain, and the removed user loses visibility unless another rule (BR-7) applies
+**AC-10.2 (P) Diff-update the list without losing history (Q61)**
+**Given** C4 has assigned approvers (including prior `DONE`/`RETURNED` decisions)
+**When** `PUT /contracts/{C4}/approvers` removes, adds, or reorders approvers
+**Then** removed users lose visibility unless another rule (BR-7) applies, retained approvers preserve their existing `ContractApproval` IDs and `DONE`/`RETURNED` decisions, `SIGNED`/`ACTIVE`/`TERMINATED` contracts return `422 APPROVALS_LOCKED`, and `APPROVERS_ASSIGNED` records full `previous`/`current`/`added`/`removed`/`updated` snapshots
+
+**AC-10.7 (P/S) Review decisions, signed copy, and status preconditions (Q49, Q61, Q65)**
+**Given** a contract with assigned approvers and uploaded documents
+**When** assigned approvers call `POST /contracts/{id}/approvers/decision`, a signed copy (`is_signed=true`) is uploaded, or `PATCH /contracts/{id}` targets `SIGNED`/`ACTIVE`
+**Then** unassigned users receive `403 FORBIDDEN` (audited as `PERMISSION_DENIED`), `APPROVAL_DECIDED` records `previous_status` and `version_no`, signed copies require completed reviews + an `APPROVED` version (`422 SIGNED_COPY_REQUIRES_APPROVAL`), and `SIGNED`/`ACTIVE` require completed reviews, an `APPROVED` version, a signed copy, and `effective_date` (`<= today` for `ACTIVE`)
 
 ### Negative
 

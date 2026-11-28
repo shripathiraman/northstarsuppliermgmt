@@ -100,9 +100,11 @@ POST /api/v1/contracts
 ```http
 POST /api/v1/contracts/{id}/versions   (multipart/form-data)
 file=@Apex_Support_Renewal_v3.pdf
-version_status=APPROVED
-→ 201 { "version_no": 3, "version_status": "APPROVED", "sha256": "…" }
-   (the previous APPROVED version becomes SUPERSEDED)
+version_status=DRAFT
+is_signed=false
+→ 201 { "version_no": 3, "version_status": "DRAFT", "is_signed": false, "sha256": "…" }
+   (uploading a non-signed DRAFT resets prior DONE/RETURNED reviews to PENDING;
+    the latest DRAFT is promoted to APPROVED only when all assigned approvers submit DONE)
 ```
 
 ### Assign approvers
@@ -115,6 +117,18 @@ PUT /api/v1/contracts/{id}/approvers
   { "approver_user_id": "<Sofia>",  "approver_role": "FINANCE",     "sequence": 3, "status": "PENDING",   "due_date": "2026-12-15" }
 ]}
 → 200 [ … ]
+   (diff-updates rows in place, preserves existing DONE/RETURNED decisions for retained approvers,
+    locks edits on SIGNED/ACTIVE/TERMINATED contracts, and records previous/current/added/removed/updated diff in audit)
+```
+
+### Submit approval decision
+
+```http
+POST /api/v1/contracts/{id}/approvers/decision
+{ "decision": "DONE", "note": "Reviewed and approved" }
+→ 200 [ … ]
+   (when all assigned approvers reach DONE, promotes the latest unsigned DRAFT to APPROVED,
+    marks any prior APPROVED version SUPERSEDED, and moves contract status to APPROVED)
 ```
 
 ### Workspace summary
@@ -167,12 +181,24 @@ All errors use the shape `{ "error": { "code", "message", "details": [ {field, i
 | 415 | `UNSUPPORTED_FILE_TYPE` | Not PDF/DOCX (checked by content sniffing, not by extension) |
 | 422 | `VALIDATION_ERROR` | Schema / field errors |
 | 422 | `INVALID_DATE_RANGE` | expiry_date ≤ start_date |
+| 422 | `INVALID_EFFECTIVE_DATE` | effective_date ≥ expiry_date |
 | 422 | `NOTICE_BEFORE_START` | Calculated notice deadline < start_date |
 | 422 | `SUPPLIER_INACTIVE` | Contract linked to an inactive supplier |
 | 422 | `OWNER_NOT_FOUND`, `USER_NOT_FOUND` | Unknown user ID |
 | 422 | `READ_ONLY_FIELD` | Client sent `notice_deadline`, `contract_ref` or `supplier_code` |
-| 422 | `SELF_APPROVAL_NOT_ALLOWED` | Owner in approver list (BR-11) |
+| 422 | `SELF_APPROVAL_NOT_ALLOWED` | Owner in approver list or attempted self-decision (BR-11) |
 | 422 | `DUPLICATE_APPROVER` | Same user twice |
+| 422 | `APPROVAL_DECISION_NOT_ALLOWED` | Attempted to set `DONE` or `RETURNED` via `PUT /approvers` |
+| 422 | `APPROVALS_LOCKED` | Attempted to modify approvers on a `SIGNED`, `ACTIVE`, or `TERMINATED` contract |
+| 422 | `NO_DOCUMENT_TO_APPROVE` | Reviewer submitted `DONE` before any version was uploaded |
+| 422 | `VERSION_APPROVAL_REQUIRES_REVIEW` | Attempted to upload a version directly as `APPROVED` |
+| 422 | `SIGNED_COPY_REQUIRES_APPROVAL` | Attempted to upload `is_signed=true` before all reviews are `DONE` and a version is `APPROVED` |
+| 422 | `REVIEWS_INCOMPLETE` | Attempted to set `APPROVED`/`SIGNED`/`ACTIVE` before all assigned reviews are `DONE` |
+| 422 | `APPROVED_VERSION_REQUIRED` | Attempted to set `APPROVED`/`SIGNED`/`ACTIVE` without an `APPROVED` version |
+| 422 | `SIGNED_COPY_REQUIRED` | Attempted to set `SIGNED` or `ACTIVE` without a signed version (`is_signed=true`) |
+| 422 | `EFFECTIVE_DATE_REQUIRED` | Attempted to set `SIGNED` or `ACTIVE` without `effective_date` |
+| 422 | `EFFECTIVE_DATE_IN_FUTURE` | Attempted to set `ACTIVE` when `effective_date > today` |
+| 422 | `INVALID_STATUS_TRANSITION` | Disallowed contract status transition |
 | 422 | `EMPTY_FILE` | 0-byte upload |
 | 503 | `STORAGE_UNAVAILABLE` | Document storage write failed (transaction rolled back) |
 
@@ -183,7 +209,7 @@ Folders, run in order with collection variables `{{token_meera}}`, `{{token_dani
 1. **Auth** – log in as each seed user; bad password; no token.
 2. **Suppliers** – create; duplicate (409); missing field (422); Legal create (403); deactivate.
 3. **Contracts** – create; bad date range; notice before start; inactive supplier; send `notice_deadline` (422); Finance create (403).
-4. **Versions** – upload v1 DRAFT, v2 APPROVED, v3 APPROVED (v2 → SUPERSEDED); `.exe` (415); 21 MB (413); empty (422).
+4. **Versions** – upload PDF/DOCX `DRAFT` versions; `.exe` (415); 21 MB (413); empty (422).
 5. **Approvers** – assign; self-approval (422); duplicate (422); Business owner (403).
 6. **Workspace** – summary per user matches the count table in `03-Acceptance-Criteria.md`; bucket filters; search; Daniel → C5 detail and file (200 under ALL; a separate SCOPED run expects 404).
 

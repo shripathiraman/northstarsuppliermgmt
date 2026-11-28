@@ -154,9 +154,9 @@ northstar/
 │   │   ├── models/              # SQLAlchemy ORM models (schema: northstar)
 │   │   ├── schemas/             # Pydantic request/response models + ValidEmail
 │   │   └── storage/             # PostgresDocumentStorage
-│   ├── alembic/                 # migrations (0001..0003)
+│   ├── alembic/                 # migrations (0001..0005)
 │   ├── seed.py                  # demo data (today = 28 Nov 2026)
-│   └── tests/                   # pytest: AC-n & Admin Users tests, freezegun clock
+│   └── tests/                   # pytest: AC-n, Q49/Q61/Q65 & Admin Users tests, freezegun clock
 ├── frontend/
 │   └── src/
 │       ├── api/                 # client.ts, auth.ts, contracts.ts, suppliers.ts, users.ts
@@ -233,7 +233,7 @@ Mermaid source: `05-Data-Model.md`.
 | owner_user_id | uuid | FK → users |
 | contract_type | enum | SERVICES, LICENCE, SLA, SUPPLY, OTHER |
 | status | enum | DRAFT, IN_REVIEW, APPROVED, SIGNED, ACTIVE, TERMINATED (Expired is derived) |
-| start_date, expiry_date | date | CHECK expiry_date > start_date |
+| start_date, effective_date, expiry_date | date | CHECK expiry_date > start_date; CHECK effective_date IS NULL OR effective_date < expiry_date |
 | notice_period_days | int | CHECK ≥ 0 |
 | notice_deadline | date | **generated**: expiry_date − notice_period_days (BR-1) |
 | value, currency | numeric(14,2), char(3) | optional; ISO 4217 |
@@ -250,6 +250,7 @@ Mermaid source: `05-Data-Model.md`.
 | contract_id | uuid | FK → contracts |
 | version_no | int | unique with contract_id |
 | version_status | enum | DRAFT, APPROVED, SUPERSEDED; partial unique index: one APPROVED per contract |
+| is_signed | boolean | default false; requires completed reviews + APPROVED version |
 | file_name, mime_type | varchar | PDF or DOCX only |
 | size_bytes | bigint | ≤ 20 MB |
 | sha256 | char(64) | integrity |
@@ -284,7 +285,7 @@ Mermaid source: `05-Data-Model.md`.
 | id | uuid | PK |
 | entity_type, entity_id | varchar, uuid | what changed |
 | contract_id | uuid | nullable; drives the activity feed |
-| action | enum | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED |
+| action | enum | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED, PERMISSION_DENIED, APPROVAL_DECIDED, VERSION_APPROVED, SIGNED_COPY_UPLOADED |
 | actor_user_id | uuid | FK → users |
 | occurred_at | timestamptz | |
 | details | jsonb | before/after values |
@@ -326,11 +327,12 @@ The app's DB role may only INSERT and SELECT on this table.
 | 15 | PATCH | `/contracts/{id}` | Update contract | Procurement, Admin | 200 |
 | 16 | POST | `/contracts/{id}/versions` | Upload version (multipart) | Procurement, Admin | 201 |
 | 17 | GET | `/contracts/{id}/approvers` | List approvers | any | 200 |
-| 18 | PUT | `/contracts/{id}/approvers` | Replace approver list | Procurement, Admin | 200 |
-| 19 | GET | `/admin/users?q=&role=&active=` | List / search users | Admin only | 200 |
-| 20 | POST | `/admin/users` | Create internal user | Admin only | 201 |
-| 21 | GET | `/admin/users/{id}` | Get user account | Admin only | 200 |
-| 22 | PATCH | `/admin/users/{id}` | Update user, role, active state, password | Admin only | 200 |
+| 18 | PUT | `/contracts/{id}/approvers` | Diff-update approver list (preserves prior decisions) | Procurement, Admin | 200 |
+| 19 | POST | `/contracts/{id}/approvers/decision` | Submit `DONE` or `RETURNED` review decision | Assigned approver | 200 |
+| 20 | GET | `/admin/users?q=&role=&active=` | List / search users | Admin only | 200 |
+| 21 | POST | `/admin/users` | Create internal user | Admin only | 201 |
+| 22 | GET | `/admin/users/{id}` | Get user account | Admin only | 200 |
+| 23 | PATCH | `/admin/users/{id}` | Update user, role, active state, password | Admin only | 200 |
 
 **Why there is no DELETE in MVP1:** this is deliberate, so nothing in the audit trail can disappear.
 
@@ -431,14 +433,14 @@ If your reviewers insist on a DELETE, the safe candidate is `DELETE /contracts/{
              "details": [ { "field": "expiry_date", "issue": "must be > start_date" } ] } }
 ```
 
-**POST /contracts/{id}/versions** (multipart/form-data: `file`, `version_status` = DRAFT | APPROVED)
+**POST /contracts/{id}/versions** (multipart/form-data: `file`, `version_status` = `DRAFT`, optional `is_signed`)
 
 ```json
 // 201
-{ "id": "…", "version_no": 3, "version_status": "APPROVED", "file_name": "Apex_Support_Renewal_v3.pdf",
+{ "id": "…", "version_no": 3, "version_status": "DRAFT", "is_signed": false, "file_name": "Apex_Support_Renewal_v3.pdf",
   "mime_type": "application/pdf", "size_bytes": 421888, "sha256": "9f2c…a71e",
   "uploaded_by": { "full_name": "Meera Iyer" }, "uploaded_at": "2026-11-12T09:14:00Z" }
-// 415 UNSUPPORTED_FILE_TYPE · 413 FILE_TOO_LARGE · 422 EMPTY_FILE
+// 415 UNSUPPORTED_FILE_TYPE · 413 FILE_TOO_LARGE · 422 EMPTY_FILE / VERSION_APPROVAL_REQUIRES_REVIEW
 ```
 
 **PUT /contracts/{id}/approvers**
@@ -448,9 +450,17 @@ If your reviewers insist on a DELETE, the safe candidate is `DELETE /contracts/{
 { "approvers": [
   { "approver_user_id": "…", "approver_role": "LEGAL",   "sequence": 1, "status": "PENDING", "due_date": "2026-12-10" },
   { "approver_user_id": "…", "approver_role": "FINANCE", "sequence": 2, "status": "PENDING" } ] }
-// 200 → the saved list
+// 200 → the saved list (retained rows keep IDs & DONE/RETURNED decisions; audit records full diff)
 // 422
 { "error": { "code": "SELF_APPROVAL_NOT_ALLOWED", "message": "The contract owner cannot be an approver." } }
+```
+
+**POST /contracts/{id}/approvers/decision**
+
+```json
+// request
+{ "decision": "DONE", "note": "Reviewed and approved" }
+// 200 → updated approver list (promotes latest unsigned DRAFT to APPROVED when all are DONE)
 ```
 
 ### 3.3 Status codes used
@@ -465,4 +475,4 @@ Full error-code list: `04-API-Spec.md` §3.
 
 - **RAG:** a document chunking + embedding pipeline and a pgvector table, reading from `contract_versions`.
 - **MCP:** tools that call the same FastAPI services through the same security layer.
-- **Review / renewal workflow (MVP2):** new endpoints on `contract_approvals` (approve / return) and a renewal decision record.
+- **Renewal / exit workflow & UI review modal (MVP2):** UI review actions behind the **Review contract** button and a renewal decision record.

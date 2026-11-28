@@ -69,7 +69,7 @@ The workspace needs data, so MVP1 also delivers **registration & administration 
 
 ### Non-Goals
 
-- Not a workflow tool yet: in MVP1 nobody approves, returns, signs, renews or exits from the UI.
+- Not a full renewal-exit or e-signature tool yet: in MVP1 the UI **Review contract** action remains greyed out, while the backend API supports review decisions (`POST /contracts/{id}/approvers/decision`), signed-copy uploads (`is_signed=true`), and guarded lifecycle transitions (`APPROVED` / `SIGNED` / `ACTIVE`).
 - Not a document editor: documents are read-only.
 - Not an AI assistant yet: no RAG and no MCP in MVP1.
 
@@ -144,9 +144,8 @@ Contract data is created at the back end through the APIs (Swagger / Postman). T
 
 ### Future Considerations
 
-- **MVP2 – Review & Renewal workflow:** review tasks, approve or return, no self-approval enforced on decisions, renewal decision. It needs MVP1's data and visibility model first.
+- **MVP2 – UI Review & Renewal workflow:** UI review modal behind **Review contract**, renewal/exit decisions, and renewal alerts (the backend decision API `POST /contracts/{id}/approvers/decision` and status preconditions are already implemented in MVP1).
 - **MVP3 – RAG + MCP:** clause search and "What is the notice period?" answers with citations. It needs the versioned documents from MVP1.
-- **Registration UI** for suppliers and contracts: the APIs come first so the data model settles before screens are built.
 - **Notifications** (email / Teams) for Due soon and At risk.
 
 ## Solution Design
@@ -206,7 +205,7 @@ These are the single source of truth for tile logic. Every story and test refers
 
 #### View source
 
-- FR-14: View source opens the current version's document inline in a read-only viewer: PDF is rendered, DOCX downloads. **[ASSUMPTION: DOCX preview not in MVP1]**
+- FR-14: View source opens the current version's document inline in a read-only viewer: PDF is rendered via iframe and DOCX is previewed inline (`mammoth` + sanitization) with a **Download** action available for both.
 - FR-15: The viewer shows a version selector listing all versions (number, status, uploaded by, date). Selecting an earlier version opens it, with a "Superseded – not the current version" banner.
 - FR-16: Every document view writes an audit event (user, contract, version, time).
 
@@ -224,11 +223,11 @@ These are the single source of truth for tile logic. Every story and test refers
   - `expiry_date > start_date`
   - the calculated notice deadline is on or after `start_date`
   - currency is ISO 4217 when a value is given
-- FR-23: Update a contract's status, dates, owner or next action. The notice deadline is recalculated (BR-1).
-- FR-24: Upload a version: multipart, PDF or DOCX only, ≤ 20 MB, with a version status of `DRAFT` or `APPROVED`. The status is a data-registration field in MVP1; the approval workflow in MVP2 will set it instead. A SHA-256 checksum is stored. BR-10 applies.
-- FR-25: Assign or replace approvers: a list of {user, role, sequence, due date, status}. BR-11 applies, and the same user cannot be assigned twice to one contract.
-- FR-26: Only `PROCUREMENT` and `ADMIN` can create contracts, update them, upload versions or assign approvers.
-- FR-27: Every create and update writes an audit event that shows in the contract's activity feed.
+- FR-23: Update a contract's status, dates, owner, effective date, or next action. The notice deadline is recalculated (BR-1). Transitioning to `APPROVED`, `SIGNED`, or `ACTIVE` enforces completed reviews (`DONE`), an `APPROVED` version, a signed copy (`is_signed=true`), and `effective_date` rules.
+- FR-24: Upload a version: multipart, PDF or DOCX only, ≤ 20 MB, with `version_status=DRAFT` (direct `APPROVED` upload is rejected with `422 VERSION_APPROVAL_REQUIRES_REVIEW`). Uploading a non-signed `DRAFT` resets prior `DONE`/`RETURNED` reviews to `PENDING` (recording `reset_approvals` in audit); uploading a signed copy (`is_signed=true`) requires all reviews `DONE` and an `APPROVED` version. A SHA-256 checksum is stored. BR-10 applies.
+- FR-25: Assign or diff-update approvers (`PUT /contracts/{id}/approvers`): a list of `{user, role, sequence, due date, status}` allowing only `PENDING`/`IN_REVIEW`. BR-11 applies, the same user cannot be assigned twice to one contract, retained approvers keep their existing row IDs and `DONE`/`RETURNED` decisions, edits are locked once `SIGNED`/`ACTIVE`/`TERMINATED`, and the audit event records full `previous`/`current`/`added`/`removed`/`updated` snapshots. Assigned approvers record `DONE` or `RETURNED` decisions via `POST /contracts/{id}/approvers/decision`, which promotes the latest unsigned `DRAFT` to `APPROVED` when all reviews are `DONE`.
+- FR-26: Only `PROCUREMENT` and `ADMIN` can create contracts, update them, upload versions or assign approvers; only assigned approvers can submit review decisions via `POST /contracts/{id}/approvers/decision`.
+- FR-27: Every create, update, approval decision, and failed permission attempt (`403` / SCOPED `404` as `PERMISSION_DENIED`) writes an append-only audit event.
 
 #### User Management (`ADMIN` only) & Email Validation
 
@@ -341,7 +340,7 @@ This is included because the build may be done with coding agents (Claude Code) 
 | Business expects to act (approve or review) in MVP1 | M | H | Review button greyed out with "Coming in MVP2"; state the MVP2 scope in the demo opening |
 | Open visibility exposes confidential terms, and users come to expect it | M | H | One `VISIBILITY_MODE` setting; SCOPED built and tested now; synthetic data only in MVP1 |
 | Date edge cases (time zone, day boundaries) give wrong buckets | M | M | Single `today()` helper in the business TZ; boundary tests at 30/31/90/91 |
-| Registering version status as `APPROVED` through the API is read as "approval without workflow" | M | M | Limit it to PROCUREMENT/ADMIN, audit it, and label it "data registration" in the API docs; MVP2 replaces it |
+| Registering version status as `APPROVED` through the API is read as "approval without workflow" | M | M | Enforced in code: `POST /versions` accepts `DRAFT` only (`422 VERSION_APPROVAL_REQUIRES_REVIEW`); versions are promoted to `APPROVED` only when all assigned approvers submit `DONE` via `POST /approvers/decision` |
 | Weekend time overrun on UI polish | H | M | Build APIs and tests first; the UI uses plain components |
 
 ## Timeline & Milestones

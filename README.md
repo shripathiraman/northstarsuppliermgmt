@@ -138,7 +138,7 @@ cd backend
 - **Suppliers:** `GET /suppliers`, `POST /suppliers`, `GET /suppliers/{id}`, `PATCH /suppliers/{id}`
 - **Contracts:** `GET /contracts`, `POST /contracts`, `GET /contracts/{id}`, `PATCH /contracts/{id}`, `GET /contracts/{id}/activity`
 - **Versions:** `GET /contracts/{id}/versions`, `POST /contracts/{id}/versions`, `GET /contracts/{id}/versions/{vid}/file`
-- **Approvers:** `GET /contracts/{id}/approvers`, `PUT /contracts/{id}/approvers`
+- **Approvers:** `GET /contracts/{id}/approvers`, `PUT /contracts/{id}/approvers`, `POST /contracts/{id}/approvers/decision`
 
 ### 6. Lint & Run Tests
 
@@ -159,7 +159,7 @@ cd frontend
 npm install
 ```
 
-Installed libraries: `react`, `react-dom`, `@tanstack/react-query`, `lucide-react`, `tailwindcss`, `@tailwindcss/vite`, `vite`, `@vitejs/plugin-react`, `typescript`, `eslint`, `vitest`, `@testing-library/react`.
+Installed libraries: `react`, `react-dom`, `@tanstack/react-query`, `lucide-react`, `mammoth`, `tailwindcss`, `@tailwindcss/vite`, `vite`, `@vitejs/plugin-react`, `typescript`, `eslint`, `vitest`, `@testing-library/react`.
 
 ### 2. Run Dev Server, Lint, Tests, Typecheck & Build
 
@@ -197,8 +197,8 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 6. **Contract Creation & Suppliers (Procurement/Admin):** Use the collapsible left sidebar to open **Suppliers** (create/edit with searchable 249-country ISO 3166-1 alpha-2 dropdown & mandatory/ISO code validation, deactivate/activate) or **Contract Creation** (3-step wizard: Contract Details → Document Upload → Assign Approvers excluding owner per BR-11) and verify the new contract opens directly in **Workspace**.
 7. **User Management (`ADMIN` only):** Sign in with `admin@northstar.test` / `Northstar#2026`, open the **Users** sidebar tab, and verify user search, role/status filters, creating a new user, editing profile/role/password, and activating/deactivating accounts (with self-deactivation and self-demotion guardrails).
 8. **Verify Tests:**
-   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`26` tests)
-   - Frontend: `npm test` inside `frontend/` (`27` tests)
+   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`30` tests)
+   - Frontend: `npm test` inside `frontend/` (`38` tests across `8` files)
 
 ---
 

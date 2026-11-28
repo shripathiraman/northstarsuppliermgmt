@@ -319,7 +319,7 @@ The brief's "wrong version risk" incident: Legal reviewed an older draft while F
 
 ### Out of Scope
 
-- Annotation, comparing versions, DOCX preview.
+- Annotation, comparing versions. (DOCX inline preview via `mammoth` + download is implemented in `DocumentViewer`.)
 
 ---
 
@@ -410,8 +410,8 @@ The brief's "wrong version risk" incident: Legal reviewed an older draft while F
 
 ### Acceptance Criteria (headline)
 
-- **AC-9.1** Given a contract with v1 and v2, when a PDF is uploaded, then v3 is created, and v1 and v2 remain unchanged.
-- **AC-9.2** Given v2 is APPROVED, when v3 is uploaded as APPROVED, then v2 becomes SUPERSEDED and v3 is the current version.
+- **AC-9.1** Given a contract with v1 and v2, when a PDF is uploaded as `DRAFT`, then v3 is created, and v1 and v2 remain unchanged.
+- **AC-9.2** Given v3 is `DRAFT` and all assigned approvers submit `DONE` via `POST /approvers/decision`, then v3 becomes `APPROVED` and any earlier `APPROVED` version becomes `SUPERSEDED` (direct upload as `APPROVED` returns `422 VERSION_APPROVAL_REQUIRES_REVIEW`).
 - **AC-9.3** Given a `.exe` file or a file over 20 MB, then 415 or 413 is returned and no version is created.
 
 ### Technical Notes
@@ -449,11 +449,12 @@ The brief's "wrong version risk" incident: Legal reviewed an older draft while F
 
 ### Technical Notes
 
-- PUT replaces the whole approver list (idempotent). Approval status is a data-registration field in MVP1.
+- `PUT /contracts/{id}/approvers` diff-updates the approver list in place, preserves retained row IDs and existing `DONE`/`RETURNED` decisions, locks edits on `SIGNED`/`ACTIVE`/`TERMINATED` contracts (`422 APPROVALS_LOCKED`), and records `previous`/`current`/`added`/`removed`/`updated` snapshots in `APPROVERS_ASSIGNED`.
+- `POST /contracts/{id}/approvers/decision` lets an assigned approver submit `DONE` or `RETURNED` (recording `APPROVAL_DECIDED` with `previous_status` and `version_no`).
 
 ### Out of Scope
 
-- Approve or return actions (MVP2).
+- UI-driven approve/return workflow button (MVP2) and renewal/exit decision records.
 
 ---
 
