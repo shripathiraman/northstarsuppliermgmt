@@ -1,14 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, X } from "lucide-react";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FocusEvent,
-  type FormEvent,
-  type KeyboardEvent,
-} from "react";
+import { X } from "lucide-react";
+import { useState, type FormEvent } from "react";
 import {
   createSupplier,
   isApiError,
@@ -19,12 +11,23 @@ import {
   COUNTRIES,
   filterCountries,
   formatCountryLabel,
+  INVALID_COUNTRY_ERROR,
+  REQUIRED_COUNTRY_ERROR,
   resolveCountryCode,
-  validateCountryInput,
-  type CountryOption,
 } from "../utils/countries";
 import { formatApiError } from "../utils/format";
 import { validateEmailFormat } from "../utils/validation";
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from "./SearchableSelect";
+
+const COUNTRY_OPTIONS: SearchableSelectOption[] = COUNTRIES.map((c) => ({
+  value: c.code,
+  code: c.code,
+  displayLabel: c.name,
+  label: formatCountryLabel(c),
+}));
 
 interface QuickSupplierModalProps {
   supplier?: Supplier;
@@ -43,12 +46,6 @@ export function QuickSupplierModal({
 
   const [name, setName] = useState(supplier?.name ?? "");
   const [country, setCountry] = useState(initialCountry);
-  const [countryQuery, setCountryQuery] = useState(() =>
-    formatCountryLabel(initialCountry),
-  );
-  const [isCountryOpen, setIsCountryOpen] = useState(false);
-  const [isFilteringCountries, setIsFilteringCountries] = useState(false);
-  const [activeCountryIndex, setActiveCountryIndex] = useState(0);
   const [countryError, setCountryError] = useState<string | null>(null);
   const [category, setCategory] = useState(supplier?.category ?? "");
   const [erpReference, setErpReference] = useState(
@@ -64,105 +61,12 @@ export function QuickSupplierModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const countryContainerRef = useRef<HTMLDivElement>(null);
-  const countryInputRef = useRef<HTMLInputElement>(null);
-  const selectAllOnMouseUpRef = useRef(false);
-
-  const filteredCountries = useMemo(
-    () =>
-      isFilteringCountries ? filterCountries(countryQuery) : [...COUNTRIES],
-    [isFilteringCountries, countryQuery],
-  );
-
-  useEffect(() => {
-    if (!isCountryOpen) return;
-    function handleOutsideClick(event: MouseEvent) {
-      if (
-        countryContainerRef.current &&
-        !countryContainerRef.current.contains(event.target as Node)
-      ) {
-        setIsCountryOpen(false);
-        setIsFilteringCountries(false);
-      }
-    }
-    document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, [isCountryOpen]);
-
-  function selectCountryOption(opt: CountryOption) {
-    setCountry(opt.code);
-    setCountryQuery(formatCountryLabel(opt));
-    setIsCountryOpen(false);
-    setIsFilteringCountries(false);
-    setCountryError(null);
-  }
-
-  function handleCountryBlur(e: FocusEvent<HTMLDivElement>) {
-    const nextFocused = e.relatedTarget as Node | null;
-    if (nextFocused && countryContainerRef.current?.contains(nextFocused)) {
-      return;
-    }
-    setIsCountryOpen(false);
-    setIsFilteringCountries(false);
-
-    const resolved = resolveCountryCode(countryQuery);
-    if (resolved) {
-      setCountry(resolved);
-      setCountryQuery(formatCountryLabel(resolved));
-      setCountryError(null);
-    } else {
-      setCountry("");
-      setCountryError(validateCountryInput(countryQuery));
-    }
-  }
-
-  function handleCountryKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      if (!isCountryOpen) {
-        setIsCountryOpen(true);
-        setActiveCountryIndex(0);
-      } else if (filteredCountries.length > 0) {
-        setActiveCountryIndex((prev) => (prev + 1) % filteredCountries.length);
-      }
-      return;
-    }
-    if (e.key === "ArrowUp") {
-      e.preventDefault();
-      if (!isCountryOpen) {
-        setIsCountryOpen(true);
-        setActiveCountryIndex(Math.max(filteredCountries.length - 1, 0));
-      } else if (filteredCountries.length > 0) {
-        setActiveCountryIndex(
-          (prev) =>
-            (prev - 1 + filteredCountries.length) % filteredCountries.length,
-        );
-      }
-      return;
-    }
-    if (e.key === "Enter" && isCountryOpen) {
-      if (filteredCountries.length > 0) {
-        e.preventDefault();
-        const chosen =
-          filteredCountries[activeCountryIndex] ?? filteredCountries[0];
-        selectCountryOption(chosen);
-      }
-      return;
-    }
-    if (e.key === "Escape" && isCountryOpen) {
-      e.preventDefault();
-      e.stopPropagation();
-      setIsCountryOpen(false);
-      setIsFilteringCountries(false);
-    }
-  }
-
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMsg(null);
 
     const trimmedName = name.trim();
-    const resolvedCountry = resolveCountryCode(countryQuery);
+    const resolvedCountry = resolveCountryCode(country);
     const trimmedCategory = category.trim();
 
     if (trimmedName.length < 2) {
@@ -170,11 +74,10 @@ export function QuickSupplierModal({
       return;
     }
     if (!resolvedCountry) {
-      setCountryError(validateCountryInput(countryQuery));
+      setCountryError((prev) => prev ?? REQUIRED_COUNTRY_ERROR);
       return;
     }
     setCountry(resolvedCountry);
-    setCountryQuery(formatCountryLabel(resolvedCountry));
     setCountryError(null);
 
     if (!trimmedCategory) {
@@ -309,149 +212,42 @@ export function QuickSupplierModal({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div
-              ref={countryContainerRef}
-              onBlur={handleCountryBlur}
-              className="relative"
-            >
+            <div>
               <label
                 htmlFor="sup-country"
                 className="block text-xs font-semibold text-[#1c2333]"
               >
                 Country (ISO alpha-2) *
               </label>
-              <div className="relative mt-1">
-                <input
-                  ref={countryInputRef}
-                  id="sup-country"
-                  type="text"
-                  role="combobox"
-                  aria-autocomplete="list"
-                  aria-expanded={isCountryOpen}
-                  aria-controls="sup-country-listbox"
-                  aria-activedescendant={
-                    isCountryOpen && filteredCountries[activeCountryIndex]
-                      ? `sup-country-option-${filteredCountries[activeCountryIndex].code}`
-                      : undefined
-                  }
-                  aria-invalid={Boolean(countryError)}
-                  aria-describedby={
-                    countryError ? "sup-country-error" : undefined
-                  }
-                  required
-                  value={countryQuery}
-                  onFocus={(e) => {
-                    setIsCountryOpen(true);
-                    setIsFilteringCountries(false);
-                    setActiveCountryIndex(0);
-                    e.currentTarget.select();
-                    selectAllOnMouseUpRef.current = true;
-                  }}
-                  onMouseUp={(e) => {
-                    if (selectAllOnMouseUpRef.current) {
-                      e.preventDefault();
-                      selectAllOnMouseUpRef.current = false;
-                    }
-                  }}
-                  onChange={(e) => {
-                    const nextQuery = e.target.value;
-                    setCountryQuery(nextQuery);
-                    setIsCountryOpen(true);
-                    setIsFilteringCountries(true);
-                    setActiveCountryIndex(0);
-                    const exact = resolveCountryCode(nextQuery);
-                    setCountry(exact ?? "");
-                    if (countryError) {
-                      setCountryError(null);
-                    }
-                  }}
-                  onKeyDown={handleCountryKeyDown}
-                  placeholder="Type country or code (e.g. LU)"
-                  autoComplete="off"
-                  className={`h-9.5 w-full rounded-lg border pr-8 pl-3 text-sm focus:outline-2 ${
-                    countryError
-                      ? "border-[#b42318] focus:border-[#b42318] focus:outline-[#b42318]/25"
-                      : "border-[#d0d5dd] focus:border-[#1d4ed8] focus:outline-[#1d4ed8]/25"
-                  }`}
-                />
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  aria-label="Toggle country list"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    if (isCountryOpen) {
-                      setIsCountryOpen(false);
-                      setIsFilteringCountries(false);
-                    } else {
-                      setIsCountryOpen(true);
-                      setIsFilteringCountries(false);
-                      setActiveCountryIndex(0);
-                      countryInputRef.current?.focus();
-                    }
-                  }}
-                  className="absolute inset-y-0 right-0 flex items-center px-2.5 text-[#667085] hover:text-[#1c2333]"
-                >
-                  <ChevronDown
-                    className={`h-4 w-4 transition-transform ${
-                      isCountryOpen ? "rotate-180" : ""
-                    }`}
-                    aria-hidden="true"
-                  />
-                </button>
-              </div>
-
-              {isCountryOpen && (
-                <ul
-                  id="sup-country-listbox"
-                  role="listbox"
-                  aria-label="Countries"
-                  className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-[#d0d5dd] bg-white py-1 shadow-lg"
-                >
-                  {filteredCountries.length === 0 ? (
-                    <li className="px-3 py-2 text-xs text-[#667085]">
-                      No matching countries found.
-                    </li>
-                  ) : (
-                    filteredCountries.map((opt, idx) => {
-                      const isSelected = opt.code === country;
-                      const isActive = idx === activeCountryIndex;
-                      return (
-                        <li key={opt.code} role="presentation">
-                          <button
-                            type="button"
-                            id={`sup-country-option-${opt.code}`}
-                            role="option"
-                            tabIndex={-1}
-                            aria-selected={isSelected}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => selectCountryOption(opt)}
-                            onMouseEnter={() => setActiveCountryIndex(idx)}
-                            className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left text-xs ${
-                              isActive
-                                ? "bg-[#eff4ff] text-[#14213d]"
-                                : "text-[#1c2333] hover:bg-slate-50"
-                            }`}
-                          >
-                            <span className="truncate">
-                              <span className="mr-2 inline-block w-6 font-mono font-semibold text-[#14213d]">
-                                {opt.code}
-                              </span>
-                              {opt.name}
-                            </span>
-                            {isSelected && (
-                              <Check
-                                className="h-3.5 w-3.5 shrink-0 text-[#1d4ed8]"
-                                aria-hidden="true"
-                              />
-                            )}
-                          </button>
-                        </li>
-                      );
-                    })
-                  )}
-                </ul>
-              )}
+              <SearchableSelect
+                id="sup-country"
+                value={country}
+                options={COUNTRY_OPTIONS}
+                onChange={setCountry}
+                placeholder="Type country or code (e.g. LU)"
+                listboxLabel="Countries"
+                emptyMessage="No matching countries found."
+                error={countryError}
+                errorId="sup-country-error"
+                required
+                clearError={() => setCountryError(null)}
+                onInvalid={(reason) =>
+                  setCountryError(
+                    reason === "empty"
+                      ? REQUIRED_COUNTRY_ERROR
+                      : INVALID_COUNTRY_ERROR,
+                  )
+                }
+                resolveInput={(raw) => resolveCountryCode(raw)}
+                filterOptions={(query) =>
+                  filterCountries(query).map((c) => ({
+                    value: c.code,
+                    code: c.code,
+                    displayLabel: c.name,
+                    label: formatCountryLabel(c),
+                  }))
+                }
+              />
 
               {countryError && (
                 <p

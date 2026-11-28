@@ -24,6 +24,44 @@ import {
 } from "../api";
 import { formatApiError, formatDate, formatUserRole } from "../utils/format";
 import { QuickSupplierModal } from "./QuickSupplierModal";
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from "./SearchableSelect";
+
+const CONTRACT_TYPE_OPTIONS: readonly SearchableSelectOption[] = [
+  { value: "SERVICES", label: "Services" },
+  { value: "LICENCE", label: "Licence" },
+  { value: "SLA", label: "SLA" },
+  { value: "SUPPLY", label: "Supply" },
+  { value: "OTHER", label: "Other" },
+];
+
+const CONTRACT_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
+  { value: "DRAFT", label: "Draft" },
+  { value: "IN_REVIEW", label: "In review" },
+  { value: "APPROVED", label: "Approved" },
+  { value: "SIGNED", label: "Signed" },
+  { value: "ACTIVE", label: "Active" },
+];
+
+const VERSION_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
+  { value: "APPROVED", label: "APPROVED (Current approved)" },
+  { value: "DRAFT", label: "DRAFT (Working draft)" },
+];
+
+const APPROVER_ROLE_OPTIONS: readonly SearchableSelectOption[] = [
+  { value: "PROCUREMENT", label: "Procurement" },
+  { value: "LEGAL", label: "Legal" },
+  { value: "FINANCE", label: "Finance" },
+  { value: "SECURITY", label: "Security" },
+];
+
+const APPROVER_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
+  { value: "PENDING", label: "Pending" },
+  { value: "IN_REVIEW", label: "In review" },
+  { value: "DONE", label: "Done" },
+];
 
 interface CreateContractWizardProps {
   onCancel: () => void;
@@ -95,9 +133,14 @@ export function CreateContractWizard({
   // Step 1 state
   const [title, setTitle] = useState("");
   const [supplierId, setSupplierId] = useState("");
+  const [recentSupplier, setRecentSupplier] = useState<Supplier | null>(null);
+  const [supplierError, setSupplierError] = useState<string | null>(null);
   const [ownerUserId, setOwnerUserId] = useState("");
-  const [contractType, setContractType] = useState<ContractType>("SERVICES");
-  const [status, setStatus] = useState<ContractStatus>("DRAFT");
+  const [ownerError, setOwnerError] = useState<string | null>(null);
+  const [contractType, setContractType] = useState<ContractType | "">("SERVICES");
+  const [contractTypeError, setContractTypeError] = useState<string | null>(null);
+  const [status, setStatus] = useState<ContractStatus | "">("DRAFT");
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [startDate, setStartDate] = useState("");
   const [expiryDate, setExpiryDate] = useState("");
   const [noticePeriodDays, setNoticePeriodDays] = useState("60");
@@ -105,14 +148,20 @@ export function CreateContractWizard({
   const [currency, setCurrency] = useState("EUR");
   const [nextActionText, setNextActionText] = useState("");
   const [nextActionOwnerId, setNextActionOwnerId] = useState("");
+  const [nextActionOwnerError, setNextActionOwnerError] = useState<string | null>(
+    null,
+  );
   const [nextActionDue, setNextActionDue] = useState("");
   const [step1Error, setStep1Error] = useState<string | null>(null);
   const [step1Submitting, setStep1Submitting] = useState(false);
 
   // Step 2 state
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [versionStatus, setVersionStatus] = useState<"DRAFT" | "APPROVED">(
+  const [versionStatus, setVersionStatus] = useState<"DRAFT" | "APPROVED" | "">(
     "APPROVED",
+  );
+  const [versionStatusError, setVersionStatusError] = useState<string | null>(
+    null,
   );
   const [versionNote, setVersionNote] = useState("");
   const [step2Error, setStep2Error] = useState<string | null>(null);
@@ -141,8 +190,44 @@ export function CreateContractWizard({
     queryFn: () => fetchUsers(),
   });
 
-  const activeSuppliers = suppliersQuery.data?.items ?? [];
+  const activeSuppliers = useMemo(() => {
+    const items = suppliersQuery.data?.items ?? [];
+    if (
+      recentSupplier &&
+      recentSupplier.status === "ACTIVE" &&
+      !items.some((s) => s.id === recentSupplier.id)
+    ) {
+      return [recentSupplier, ...items];
+    }
+    return items;
+  }, [suppliersQuery.data, recentSupplier]);
+
   const allUsers = useMemo(() => usersQuery.data ?? [], [usersQuery.data]);
+
+  const supplierOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      activeSuppliers.map((s) => ({
+        value: s.id,
+        label: `${s.name} (${s.supplier_code} · ${s.country})`,
+        searchText: `${s.name} ${s.supplier_code} ${s.country} ${s.category}`,
+      })),
+    [activeSuppliers],
+  );
+
+  const ownerOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      allUsers.map((u) => ({
+        value: u.id,
+        label: `${u.full_name} (${formatUserRole(u.role)})`,
+        searchText: `${u.full_name} ${u.role} ${formatUserRole(u.role)} ${u.department ?? ""}`,
+      })),
+    [allUsers],
+  );
+
+  const nextActionOwnerOptions = useMemo<SearchableSelectOption[]>(
+    () => [{ value: "", label: "None" }, ...ownerOptions],
+    [ownerOptions],
+  );
 
   const noticeCalc = useMemo(
     () =>
@@ -155,12 +240,41 @@ export function CreateContractWizard({
   );
 
   function handleSupplierCreated(supplier: Supplier) {
+    setRecentSupplier(supplier);
     setSupplierId(supplier.id);
+    setSupplierError(null);
     setShowSupplierModal(false);
   }
 
   async function handleStep1Submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (title.trim().length < 3) {
+      setStep1Error("Contract title must be at least 3 characters.");
+      return;
+    }
+    if (!supplierId) {
+      setSupplierError((prev) => prev ?? "Please select an active supplier.");
+      return;
+    }
+    if (!ownerUserId) {
+      setOwnerError((prev) => prev ?? "Please select a contract owner.");
+      return;
+    }
+    if (!contractType) {
+      setContractTypeError((prev) => prev ?? "Please select a contract type.");
+      return;
+    }
+    if (!status) {
+      setStatusError((prev) => prev ?? "Please select an initial status.");
+      return;
+    }
+    if (nextActionOwnerError) {
+      return;
+    }
+    if (!startDate || !expiryDate) {
+      setStep1Error("Start date and expiry date are required.");
+      return;
+    }
     if (noticeCalc.error) {
       setStep1Error(noticeCalc.error);
       return;
@@ -214,6 +328,11 @@ export function CreateContractWizard({
     }
     if (selectedFile.size > MAX_UPLOAD_BYTES) {
       setStep2Error("File exceeds the 20 MB maximum limit.");
+      return;
+    }
+
+    if (!versionStatus) {
+      setVersionStatusError((prev) => prev ?? "Please select a version status.");
       return;
     }
 
@@ -357,7 +476,7 @@ export function CreateContractWizard({
 
         {/* Step 1: Contract Details */}
         {step === 1 && (
-          <form onSubmit={handleStep1Submit} className="space-y-5 p-6">
+          <form onSubmit={handleStep1Submit} noValidate className="space-y-5 p-6">
             {step1Error && (
               <div
                 role="alert"
@@ -405,20 +524,35 @@ export function CreateContractWizard({
                     New supplier
                   </button>
                 </div>
-                <select
+                <SearchableSelect
                   id="c-supplier"
-                  required
                   value={supplierId}
-                  onChange={(e) => setSupplierId(e.target.value)}
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] bg-white px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
-                >
-                  <option value="">Select active supplier...</option>
-                  {activeSuppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.supplier_code} · {s.country})
-                    </option>
-                  ))}
-                </select>
+                  options={supplierOptions}
+                  onChange={setSupplierId}
+                  placeholder="Select active supplier..."
+                  listboxLabel="Active suppliers"
+                  emptyMessage="No matching suppliers found."
+                  error={supplierError}
+                  errorId="c-supplier-error"
+                  required
+                  clearError={() => setSupplierError(null)}
+                  onInvalid={(reason) =>
+                    setSupplierError(
+                      reason === "empty"
+                        ? "Please select an active supplier."
+                        : "Please choose a valid supplier from the list.",
+                    )
+                  }
+                />
+                {supplierError && (
+                  <p
+                    id="c-supplier-error"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-[#b42318]"
+                  >
+                    {supplierError}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -428,20 +562,35 @@ export function CreateContractWizard({
                 >
                   Contract owner *
                 </label>
-                <select
+                <SearchableSelect
                   id="c-owner"
-                  required
                   value={ownerUserId}
-                  onChange={(e) => setOwnerUserId(e.target.value)}
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] bg-white px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
-                >
-                  <option value="">Select contract owner...</option>
-                  {allUsers.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.full_name} ({formatUserRole(u.role)})
-                    </option>
-                  ))}
-                </select>
+                  options={ownerOptions}
+                  onChange={setOwnerUserId}
+                  placeholder="Select contract owner..."
+                  listboxLabel="Contract owners"
+                  emptyMessage="No matching users found."
+                  error={ownerError}
+                  errorId="c-owner-error"
+                  required
+                  clearError={() => setOwnerError(null)}
+                  onInvalid={(reason) =>
+                    setOwnerError(
+                      reason === "empty"
+                        ? "Please select a contract owner."
+                        : "Please choose a valid contract owner from the list.",
+                    )
+                  }
+                />
+                {ownerError && (
+                  <p
+                    id="c-owner-error"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-[#b42318]"
+                  >
+                    {ownerError}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -451,20 +600,35 @@ export function CreateContractWizard({
                 >
                   Contract type *
                 </label>
-                <select
+                <SearchableSelect
                   id="c-type"
                   value={contractType}
-                  onChange={(e) =>
-                    setContractType(e.target.value as ContractType)
+                  options={CONTRACT_TYPE_OPTIONS}
+                  onChange={(val) => setContractType(val as ContractType | "")}
+                  placeholder="Select contract type..."
+                  listboxLabel="Contract types"
+                  emptyMessage="No matching contract types found."
+                  error={contractTypeError}
+                  errorId="c-type-error"
+                  required
+                  clearError={() => setContractTypeError(null)}
+                  onInvalid={(reason) =>
+                    setContractTypeError(
+                      reason === "empty"
+                        ? "Please select a contract type."
+                        : "Please choose a valid contract type from the list.",
+                    )
                   }
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] bg-white px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
-                >
-                  <option value="SERVICES">Services</option>
-                  <option value="LICENCE">Licence</option>
-                  <option value="SLA">SLA</option>
-                  <option value="SUPPLY">Supply</option>
-                  <option value="OTHER">Other</option>
-                </select>
+                />
+                {contractTypeError && (
+                  <p
+                    id="c-type-error"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-[#b42318]"
+                  >
+                    {contractTypeError}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -474,18 +638,35 @@ export function CreateContractWizard({
                 >
                   Initial status
                 </label>
-                <select
+                <SearchableSelect
                   id="c-status"
                   value={status}
-                  onChange={(e) => setStatus(e.target.value as ContractStatus)}
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] bg-white px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
-                >
-                  <option value="DRAFT">Draft</option>
-                  <option value="IN_REVIEW">In review</option>
-                  <option value="APPROVED">Approved</option>
-                  <option value="SIGNED">Signed</option>
-                  <option value="ACTIVE">Active</option>
-                </select>
+                  options={CONTRACT_STATUS_OPTIONS}
+                  onChange={(val) => setStatus(val as ContractStatus | "")}
+                  placeholder="Select initial status..."
+                  listboxLabel="Initial statuses"
+                  emptyMessage="No matching statuses found."
+                  error={statusError}
+                  errorId="c-status-error"
+                  required
+                  clearError={() => setStatusError(null)}
+                  onInvalid={(reason) =>
+                    setStatusError(
+                      reason === "empty"
+                        ? "Please select an initial status."
+                        : "Please choose a valid status from the list.",
+                    )
+                  }
+                />
+                {statusError && (
+                  <p
+                    id="c-status-error"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-[#b42318]"
+                  >
+                    {statusError}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -653,19 +834,35 @@ export function CreateContractWizard({
                   >
                     Next action owner
                   </label>
-                  <select
+                  <SearchableSelect
                     id="c-next-owner"
                     value={nextActionOwnerId}
-                    onChange={(e) => setNextActionOwnerId(e.target.value)}
-                    className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] bg-white px-3 text-sm"
-                  >
-                    <option value="">None</option>
-                    {allUsers.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.full_name}
-                      </option>
-                    ))}
-                  </select>
+                    options={nextActionOwnerOptions}
+                    onChange={setNextActionOwnerId}
+                    placeholder="None"
+                    listboxLabel="Next action owners"
+                    emptyMessage="No matching users found."
+                    error={nextActionOwnerError}
+                    errorId="c-next-owner-error"
+                    allowEmpty
+                    clearError={() => setNextActionOwnerError(null)}
+                    onInvalid={(_, raw) => {
+                      if (raw.trim()) {
+                        setNextActionOwnerError(
+                          "Please choose a valid user or None.",
+                        );
+                      }
+                    }}
+                  />
+                  {nextActionOwnerError && (
+                    <p
+                      id="c-next-owner-error"
+                      role="alert"
+                      className="mt-1 text-xs font-medium text-[#b42318]"
+                    >
+                      {nextActionOwnerError}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label
@@ -762,17 +959,37 @@ export function CreateContractWizard({
                 >
                   Version status
                 </label>
-                <select
+                <SearchableSelect
                   id="v-status"
                   value={versionStatus}
-                  onChange={(e) =>
-                    setVersionStatus(e.target.value as "DRAFT" | "APPROVED")
+                  options={VERSION_STATUS_OPTIONS}
+                  onChange={(val) =>
+                    setVersionStatus(val as "DRAFT" | "APPROVED" | "")
                   }
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] bg-white px-3 text-sm"
-                >
-                  <option value="APPROVED">APPROVED (Current approved)</option>
-                  <option value="DRAFT">DRAFT (Working draft)</option>
-                </select>
+                  placeholder="Select version status..."
+                  listboxLabel="Version statuses"
+                  emptyMessage="No matching version statuses found."
+                  error={versionStatusError}
+                  errorId="v-status-error"
+                  required
+                  clearError={() => setVersionStatusError(null)}
+                  onInvalid={(reason) =>
+                    setVersionStatusError(
+                      reason === "empty"
+                        ? "Please select a version status."
+                        : "Please choose a valid version status from the list.",
+                    )
+                  }
+                />
+                {versionStatusError && (
+                  <p
+                    id="v-status-error"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-[#b42318]"
+                  >
+                    {versionStatusError}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -853,6 +1070,13 @@ export function CreateContractWizard({
                     !takenByOtherRows.has(u.id),
                 );
 
+                const eligibleUserOptions: SearchableSelectOption[] =
+                  eligibleUsers.map((u) => ({
+                    value: u.id,
+                    label: `${u.full_name} (${formatUserRole(u.role)})`,
+                    searchText: `${u.full_name} ${u.role} ${formatUserRole(u.role)}`,
+                  }));
+
                 return (
                   <div
                     key={row.key}
@@ -869,21 +1093,22 @@ export function CreateContractWizard({
                       >
                         Role
                       </label>
-                      <select
+                      <SearchableSelect
                         id={`approver-role-${row.key}`}
                         value={row.approver_role}
-                        onChange={(e) =>
-                          updateApproverRow(row.key, {
-                            approver_role: e.target.value as ApproverRole,
-                          })
-                        }
-                        className="mt-1 h-9 w-full rounded-lg border border-[#d0d5dd] bg-white px-2 text-xs"
-                      >
-                        <option value="PROCUREMENT">Procurement</option>
-                        <option value="LEGAL">Legal</option>
-                        <option value="FINANCE">Finance</option>
-                        <option value="SECURITY">Security</option>
-                      </select>
+                        options={APPROVER_ROLE_OPTIONS}
+                        onChange={(val) => {
+                          if (val) {
+                            updateApproverRow(row.key, {
+                              approver_role: val as ApproverRole,
+                            });
+                          }
+                        }}
+                        placeholder="Select role..."
+                        listboxLabel={`Approver ${idx + 1} roles`}
+                        emptyMessage="No matching roles found."
+                        compact
+                      />
                     </div>
 
                     <div>
@@ -893,23 +1118,21 @@ export function CreateContractWizard({
                       >
                         Approver
                       </label>
-                      <select
+                      <SearchableSelect
                         id={`approver-user-${row.key}`}
                         value={row.approver_user_id}
-                        onChange={(e) =>
+                        options={eligibleUserOptions}
+                        onChange={(val) =>
                           updateApproverRow(row.key, {
-                            approver_user_id: e.target.value,
+                            approver_user_id: val,
                           })
                         }
-                        className="mt-1 h-9 w-full rounded-lg border border-[#d0d5dd] bg-white px-2.5 text-xs"
-                      >
-                        <option value="">Select user...</option>
-                        {eligibleUsers.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.full_name} ({formatUserRole(u.role)})
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="Select user..."
+                        listboxLabel={`Approver ${idx + 1} users`}
+                        emptyMessage="No matching users found."
+                        allowEmpty
+                        compact
+                      />
                     </div>
 
                     <div>
@@ -919,20 +1142,22 @@ export function CreateContractWizard({
                       >
                         Status
                       </label>
-                      <select
+                      <SearchableSelect
                         id={`approver-status-${row.key}`}
                         value={row.status}
-                        onChange={(e) =>
-                          updateApproverRow(row.key, {
-                            status: e.target.value as ApprovalStatus,
-                          })
-                        }
-                        className="mt-1 h-9 w-full rounded-lg border border-[#d0d5dd] bg-white px-2 text-xs"
-                      >
-                        <option value="PENDING">Pending</option>
-                        <option value="IN_REVIEW">In review</option>
-                        <option value="DONE">Done</option>
-                      </select>
+                        options={APPROVER_STATUS_OPTIONS}
+                        onChange={(val) => {
+                          if (val) {
+                            updateApproverRow(row.key, {
+                              status: val as ApprovalStatus,
+                            });
+                          }
+                        }}
+                        placeholder="Select status..."
+                        listboxLabel={`Approver ${idx + 1} statuses`}
+                        emptyMessage="No matching statuses found."
+                        compact
+                      />
                     </div>
 
                     <div>
