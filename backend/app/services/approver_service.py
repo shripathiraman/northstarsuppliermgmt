@@ -365,6 +365,39 @@ def _build_decision_details(
     return details
 
 
+def _check_expected_document_version(
+    db: Session,
+    contract_id: uuid.UUID,
+    expected_version_id: uuid.UUID | None,
+) -> list[ContractVersion]:
+    """Load contract versions and verify expected_version_id matches the current reviewable version."""
+    versions = list(
+        db.scalars(
+            select(ContractVersion).where(ContractVersion.contract_id == contract_id)
+        ).all()
+    )
+    if expected_version_id is not None:
+        unsigned_versions = [v for v in versions if not v.is_signed]
+        review_target = (
+            max(unsigned_versions, key=lambda v: v.version_no)
+            if unsigned_versions
+            else select_current_version(versions)[0]
+        )
+        if review_target is None or review_target.id != expected_version_id:
+            raise AppError(
+                409,
+                "DOCUMENT_CHANGED",
+                "The contract document changed since you opened it. Reload and review the latest version before deciding.",
+                details=[
+                    {
+                        "field": "expected_version_id",
+                        "issue": f"expected {expected_version_id}, current is {review_target.id if review_target else None}",
+                    }
+                ],
+            )
+    return versions
+
+
 def submit_decision(
     db: Session,
     *,
@@ -432,31 +465,7 @@ def submit_decision(
         )
         raise AppError(403, "FORBIDDEN", "You are not assigned as an approver on this contract.")
 
-    versions = list(
-        db.scalars(
-            select(ContractVersion).where(ContractVersion.contract_id == contract_id)
-        ).all()
-    )
-    unsigned_versions = [v for v in versions if not v.is_signed]
-    review_target = (
-        max(unsigned_versions, key=lambda v: v.version_no)
-        if unsigned_versions
-        else select_current_version(versions)[0]
-    )
-    if expected_version_id is not None and (
-        review_target is None or review_target.id != expected_version_id
-    ):
-        raise AppError(
-            409,
-            "DOCUMENT_CHANGED",
-            "The contract document changed since you opened it. Reload and review the latest version before deciding.",
-            details=[
-                {
-                    "field": "expected_version_id",
-                    "issue": f"expected {expected_version_id}, current is {review_target.id if review_target else None}",
-                }
-            ],
-        )
+    versions = _check_expected_document_version(db, contract_id, expected_version_id)
 
     if decision == ApprovalStatus.DONE and not versions:
         raise AppError(

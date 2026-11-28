@@ -217,9 +217,10 @@ def upload_version(
 
     if pre_read is not None:
         safe_name, file_bytes, mime_type, digest = pre_read
-    else:
-        assert upload is not None
+    elif upload is not None:
         safe_name, file_bytes, mime_type, digest = validate_and_read_upload(upload)
+    else:
+        raise ValueError("upload is required when pre_read is not provided")
 
     # Lock contract row so concurrent uploads receive distinct consecutive version numbers (AC-9.7)
     contract = db.scalar(

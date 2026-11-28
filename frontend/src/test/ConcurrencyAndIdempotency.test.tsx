@@ -119,7 +119,7 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
     );
 
     const dialog = screen.getByRole("dialog", {
-      name: "Edit supplier Apex IT Services",
+      name: "Edit supplier SUP-0001",
     });
     await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
 
@@ -255,7 +255,7 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
     );
 
     await user.type(screen.getByLabelText("Contract title *"), "Wizard Retry Contract");
-    await user.click(screen.getByLabelText("Supplier *"));
+    await user.click(screen.getByLabelText("Supplier (active) *"));
     await user.click(await screen.findByRole("option", { name: /Apex IT Services/ }));
     await user.click(screen.getByLabelText("Contract owner *"));
     await user.click(await screen.findByRole("option", { name: /Meera Iyer/ }));
@@ -271,7 +271,9 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Save & continue/i }));
-    expect(await screen.findByText(/Upload Initial Document/i)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: /Upload & Continue to Approvers/i }),
+    ).toBeInTheDocument();
 
     const step1Key1 = getHeader(fetchSpy.mock.calls[0][1], "Idempotency-Key");
     const step1Key2 = getHeader(fetchSpy.mock.calls[1][1], "Idempotency-Key");
@@ -284,14 +286,20 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
     });
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
     await user.upload(fileInput, pdfFile);
-    await user.click(screen.getByRole("button", { name: /Upload & continue/i }));
+    await user.click(
+      screen.getByRole("button", { name: /Upload & Continue to Approvers/i }),
+    );
 
-    expect(await screen.findByText(/Assign Approvers/i)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: /Save Approvers & Open in Workspace/i }),
+    ).toBeInTheDocument();
     expect(getHeader(fetchSpy.mock.calls[2][1], "If-Match")).toBe('"1"');
     expect(getHeader(fetchSpy.mock.calls[2][1], "Idempotency-Key")).toBeTruthy();
 
     // Step 3 submit sends updated If-Match: "2" from Step 2 ETag
-    await user.click(screen.getByRole("button", { name: /Finish & open contract/i }));
+    await user.click(
+      screen.getByRole("button", { name: /Save Approvers & Open in Workspace/i }),
+    );
     await waitFor(() => expect(onComplete).toHaveBeenCalledWith("c1"));
     expect(getHeader(fetchSpy.mock.calls[3][1], "If-Match")).toBe('"2"');
     expect(getHeader(fetchSpy.mock.calls[3][1], "Idempotency-Key")).toBeTruthy();

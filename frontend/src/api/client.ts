@@ -161,7 +161,7 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
 function buildHeaders(
   options: ApiRequestOptions,
   isJsonBody: boolean,
-  concurrencyMeta: RequestConcurrencyMeta | null,
+  concurrencyMeta: RequestConcurrencyMeta | null = null,
 ): Headers {
   const headers = new Headers(options.headers);
   if (isJsonBody && !headers.has("Content-Type")) {
