@@ -29,15 +29,23 @@ nothstarsuppliermgmt/
 │   ├── pyproject.toml      # Ruff & Pytest configuration
 │   ├── requirements.txt
 │   └── seed.py             # Idempotent seed script (8 users, 6 suppliers, 6 contracts, synthetic docs)
-├── frontend/               # React + TypeScript + Vite + Tailwind CSS + TanStack React Query (scaffolded)
+├── frontend/               # React + TypeScript + Vite + Tailwind CSS + TanStack React Query
+│   ├── public/             # Northstar SVG favicon
 │   ├── src/
-│   │   ├── api/            # client.ts, auth.ts, contracts.ts
-│   │   ├── components/     # StatusTiles, SearchBar, ContractList, ContractDetail, ApprovalsPanel, ActivityFeed, DocumentViewer
-│   │   └── pages/          # LoginPage, WorkspacePage
+│   │   ├── api/            # client.ts, auth.ts, contracts.ts, suppliers.ts
+│   │   ├── components/     # Sidebar, StatusTiles, SearchBar, ContractList, ContractDetail,
+│   │   │                   # ApprovalsPanel, ActivityFeed, DocumentViewer, CreateContractWizard,
+│   │   │                   # SuppliersView, QuickSupplierModal
+│   │   ├── pages/          # LoginPage, WorkspacePage
+│   │   ├── test/           # Vitest + Testing Library UI test suite
+│   │   └── utils/          # Date, currency, role, and status formatters
+│   ├── eslint.config.js
 │   ├── index.html
 │   ├── package.json
 │   ├── tsconfig.json
-│   └── vite.config.ts      # Proxies /api -> http://127.0.0.1:8000
+│   ├── vite.config.ts      # Proxies /api -> http://127.0.0.1:8000
+│   └── vitest.config.ts
+├── postman/                # Northstar-MVP1.postman_collection.json (6 API test folders)
 └── docs/                   # PRD, User Stories, Acceptance Criteria, API Spec, Data Model, Flows, Solution Design, OpenAPI
 ```
 
@@ -142,8 +150,6 @@ cd backend
 
 ## Frontend Setup & Commands (`frontend/`)
 
-> **Status:** Folder structure, dependencies, and Vite proxy configuration are in place; UI pages and components are ready to be implemented.
-
 ### 1. Install Dependencies
 
 ```powershell
@@ -151,17 +157,45 @@ cd frontend
 npm install
 ```
 
-Installed libraries: `react`, `react-dom`, `@tanstack/react-query`, `lucide-react`, `tailwindcss`, `@tailwindcss/vite`, `vite`, `@vitejs/plugin-react`, `typescript`.
+Installed libraries: `react`, `react-dom`, `@tanstack/react-query`, `lucide-react`, `tailwindcss`, `@tailwindcss/vite`, `vite`, `@vitejs/plugin-react`, `typescript`, `eslint`, `vitest`, `@testing-library/react`.
 
-### 2. Run Dev Server, Typecheck & Build
+### 2. Run Dev Server, Lint, Tests, Typecheck & Build
 
 ```powershell
 cd frontend
-npm run dev        # Starts Vite on http://localhost:5173 (proxies /api -> http://127.0.0.1:8000)
+npm run dev        # Starts Vite on http://127.0.0.1:5173 (proxies /api -> http://127.0.0.1:8000)
 npm run lint       # Runs ESLint (TypeScript, React Hooks, jsx-a11y)
+npm test           # Runs Vitest + React Testing Library UI tests
 npm run typecheck  # Runs tsc --noEmit
 npm run build      # Runs tsc -b && vite build
 ```
+
+---
+
+## Postman Collection (`postman/`)
+
+Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.postman_collection.json) into Postman to run automated API checks across all 6 folders:
+
+1. **Auth** (seed user logins, `401` invalid password, `401` missing token)
+2. **Suppliers** (`201` create, `409 SUPPLIER_DUPLICATE`, `422 VALIDATION_ERROR`, `403 FORBIDDEN` for Legal, deactivate/activate)
+3. **Contracts** (`201` create, `422 INVALID_DATE_RANGE`, `422 NOTICE_BEFORE_START`, `422 READ_ONLY_FIELD`, `403 FORBIDDEN` for Finance)
+4. **Versions** (multipart PDF/DOCX upload & version history)
+5. **Approvers** (`200` replace approvers, `422 SELF_APPROVAL_NOT_ALLOWED`, `422 DUPLICATE_APPROVER`, `403 FORBIDDEN` for Business Owner)
+6. **Workspace** (summary counts, bucket filters, search, visibility check)
+
+---
+
+## End-to-End Demo Walkthrough (MVP1)
+
+1. **Start both servers:** Run `npm start` from the root folder (`http://127.0.0.1:5173/` frontend, `http://127.0.0.1:8000/docs` Swagger UI).
+2. **Sign in (`S1`):** Open `http://127.0.0.1:5173/` and sign in with `meera.iyer@northstar.test` / `Northstar#2026` (`PROCUREMENT`).
+3. **Inspect Workspace (`S2`):** Confirm top tiles show **Due soon `3`**, **Awaiting me `2`**, **At risk `1`**, with `6` contracts sorted by nearest `notice_deadline` (`Orbit Logistics` first, expired `Helix Print` last).
+4. **Filter & Search (`S3`):** Click **At risk** (shows `Orbit Logistics – Courier SLA`), click again to clear, and type `apex` or `licence` in the search bar (`≥ 2` chars).
+5. **Inspect Detail & View Source (`S4`):** Select `Apex IT Services – Support Renewal`, review owner, `notice_deadline`, `next_action`, approvals, and recent activity, then click **View source** to open `v3 · Approved version` inline and switch to `v1` to verify the `"Superseded – not the current version"` banner (and new `Document viewed` audit event).
+6. **Contract Creation & Suppliers (Procurement/Admin):** Use the collapsible left sidebar to open **Suppliers** (create, edit, deactivate/activate) or **Contract Creation** (3-step wizard: Contract Details → Document Upload → Assign Approvers excluding owner per BR-11) and verify the new contract opens directly in **Workspace**.
+7. **Verify Tests:**
+   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`21` tests)
+   - Frontend: `npm test` inside `frontend/` (`9` tests)
 
 ---
 
