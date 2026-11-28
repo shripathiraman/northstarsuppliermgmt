@@ -1,3 +1,268 @@
-export function ContractDetail() {
-  return null;
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  FileText,
+  Pencil,
+} from "lucide-react";
+import type { ContractDetail as ContractDetailModel } from "../api";
+import {
+  formatContractStatus,
+  formatContractType,
+  formatCurrency,
+  formatDate,
+  formatUserRole,
+} from "../utils/format";
+
+interface ContractDetailProps {
+  contract: ContractDetailModel | undefined;
+  isLoading: boolean;
+  isError: boolean;
+  isNotFound: boolean;
+  hasAnyContracts: boolean;
+  onViewSource: (versionId: string) => void;
+}
+
+export function ContractDetail({
+  contract,
+  isLoading,
+  isError,
+  isNotFound,
+  hasAnyContracts,
+  onViewSource,
+}: ContractDetailProps) {
+  if (isLoading) {
+    return (
+      <section
+        aria-label="Contract detail"
+        className="flex flex-col gap-4 rounded-xl border border-[#e4e7ec] bg-white p-6"
+      >
+        <div className="h-7 w-2/3 animate-pulse rounded bg-slate-100" />
+        <div className="grid grid-cols-2 gap-3">
+          <div className="h-20 animate-pulse rounded-lg bg-slate-100" />
+          <div className="h-20 animate-pulse rounded-lg bg-slate-100" />
+          <div className="h-20 animate-pulse rounded-lg bg-slate-100" />
+          <div className="h-20 animate-pulse rounded-lg bg-slate-100" />
+        </div>
+      </section>
+    );
+  }
+
+  if (isNotFound) {
+    return (
+      <section
+        aria-label="Contract detail"
+        className="flex items-center justify-center rounded-xl border border-[#e4e7ec] bg-white p-6 text-center"
+      >
+        <div>
+          <h2 className="text-base font-semibold text-[#1c2333]">
+            Contract not found
+          </h2>
+          <p className="mt-1 text-sm text-[#667085]">
+            This contract does not exist or is not visible to your account.
+          </p>
+        </div>
+      </section>
+    );
+  }
+
+  if (isError) {
+    return (
+      <section
+        aria-label="Contract detail"
+        className="flex items-center justify-center rounded-xl border border-[#e4e7ec] bg-white p-6 text-center"
+      >
+        <p className="text-sm font-medium text-[#b42318]">
+          Unable to load contract details.
+        </p>
+      </section>
+    );
+  }
+
+  if (!contract) {
+    return (
+      <section
+        aria-label="Contract detail"
+        className="flex items-center justify-center rounded-xl border border-[#e4e7ec] bg-white p-6 text-center"
+      >
+        <p className="text-sm text-[#667085]">
+          {hasAnyContracts
+            ? "Select a contract from the list to view details."
+            : "No contract selected."}
+        </p>
+      </section>
+    );
+  }
+
+  const formattedValue = formatCurrency(contract.value, contract.currency);
+  const noticePassed = !contract.is_expired && contract.days_to_notice < 0;
+  const currentVersion = contract.current_version;
+
+  return (
+    <section
+      aria-label="Contract detail"
+      className="flex min-h-0 flex-col overflow-y-auto rounded-xl border border-[#e4e7ec] bg-white p-6"
+    >
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-bold text-[#1c2333]">{contract.title}</h2>
+          <p className="mt-1 text-xs text-[#667085]">
+            {contract.contract_ref} ·{" "}
+            {formatContractType(contract.contract_type)} · Supplier{" "}
+            {contract.supplier.supplier_code} ({contract.supplier.country})
+            {formattedValue ? ` · ${formattedValue}` : ""}
+          </p>
+        </div>
+
+        {currentVersion ? (
+          contract.current_version_is_approved ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e6f4ee] px-3 py-1 text-xs font-semibold text-[#0b6e4f]">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />v
+              {currentVersion.version_no} · Approved version
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fef0e0] px-3 py-1 text-xs font-semibold text-[#b54708]">
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />v
+              {currentVersion.version_no} · Draft – not approved
+            </span>
+          )
+        ) : (
+          <span className="inline-flex items-center rounded-full bg-[#eef0f3] px-3 py-1 text-xs font-semibold text-[#475467]">
+            No document uploaded
+          </span>
+        )}
+      </div>
+
+      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="rounded-lg border border-[#e4e7ec] px-3.5 py-3">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-[#667085]">
+            Owner
+          </div>
+          <div className="mt-1 text-sm font-semibold text-[#1c2333]">
+            {contract.owner.full_name}
+          </div>
+          <div className="mt-0.5 text-xs text-[#667085]">
+            {contract.owner.department || formatUserRole(contract.owner.role)}
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-[#e4e7ec] px-3.5 py-3">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-[#667085]">
+            Status
+          </div>
+          <div className="mt-1 text-sm font-semibold text-[#1c2333]">
+            {formatContractStatus(contract.status, contract.is_expired)}
+          </div>
+          <div className="mt-0.5 text-xs text-[#667085]">
+            {contract.approvals.length > 0
+              ? `${contract.approvals.length} approver(s) assigned`
+              : "No approvers assigned"}
+          </div>
+        </div>
+
+        <div
+          className={`rounded-lg border px-3.5 py-3 ${
+            noticePassed
+              ? "border-[#f5c2bd] bg-[#fff8f7]"
+              : "border-[#e4e7ec]"
+          }`}
+        >
+          <div className="text-[11px] font-medium uppercase tracking-wider text-[#667085]">
+            Notice deadline
+          </div>
+          <div
+            className={`mt-1 text-sm font-semibold ${
+              noticePassed ? "text-[#b42318]" : "text-[#1c2333]"
+            }`}
+          >
+            {formatDate(contract.notice_deadline)}
+          </div>
+          <div
+            className={`mt-0.5 text-xs ${
+              noticePassed ? "font-semibold text-[#b42318]" : "text-[#667085]"
+            }`}
+          >
+            {contract.is_expired
+              ? `Expired · ${contract.notice_period_days}-day notice period`
+              : noticePassed
+                ? `Notice deadline passed ${Math.abs(contract.days_to_notice)} days ago`
+                : `${contract.days_to_notice} days left · ${contract.notice_period_days}-day notice period`}
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-[#e4e7ec] px-3.5 py-3">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-[#667085]">
+            Expiry
+          </div>
+          <div className="mt-1 text-sm font-semibold text-[#1c2333]">
+            {formatDate(contract.expiry_date)}
+          </div>
+          <div className="mt-0.5 text-xs text-[#667085]">
+            Started {formatDate(contract.start_date)}
+          </div>
+        </div>
+      </div>
+
+      {contract.next_action ? (
+        <div className="mt-4 flex items-center gap-3 rounded-lg border border-[#d6e2ff] bg-[#f3f7ff] px-4 py-3.5">
+          <ArrowRight
+            className="h-5 w-5 shrink-0 text-[#1d4ed8]"
+            aria-hidden="true"
+          />
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold tracking-wider text-[#1d4ed8]">
+              NEXT ACTION
+            </div>
+            <div className="mt-0.5 text-sm font-semibold text-[#1c2333]">
+              {contract.next_action.text}
+            </div>
+            <div className="mt-0.5 text-xs text-[#667085]">
+              {contract.next_action.owner
+                ? `${contract.next_action.owner.full_name}${
+                    contract.next_action.owner.department
+                      ? ` (${contract.next_action.owner.department})`
+                      : ""
+                  }`
+                : "Unassigned"}
+              {contract.next_action.due_date
+                ? ` · due ${formatDate(contract.next_action.due_date)}`
+                : ""}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-[#f7d7b4] bg-[#fffaf3] px-4 py-3 text-sm font-medium text-[#b54708]">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Next action: not set</span>
+        </div>
+      )}
+
+      <div className="mt-auto flex flex-wrap items-center gap-3 pt-6">
+        <button
+          type="button"
+          disabled={!currentVersion}
+          title={currentVersion ? "Open source document" : "No document uploaded"}
+          onClick={() => {
+            if (currentVersion) onViewSource(currentVersion.id);
+          }}
+          className="inline-flex h-9.5 items-center gap-2 rounded-lg bg-[#14213d] px-4 text-sm font-semibold text-white hover:bg-[#1f2f52] disabled:cursor-not-allowed disabled:bg-[#f2f4f7] disabled:text-[#98a2b3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14213d]"
+        >
+          <FileText className="h-4 w-4" aria-hidden="true" />
+          View source
+        </button>
+
+        <button
+          type="button"
+          disabled
+          aria-disabled="true"
+          title="Coming in MVP2"
+          className="inline-flex h-9.5 cursor-not-allowed items-center gap-2 rounded-lg border border-[#e4e7ec] bg-[#f2f4f7] px-4 text-sm font-semibold text-[#98a2b3]"
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" />
+          Review contract
+        </button>
+        <span className="text-xs text-[#667085]">Coming in MVP2</span>
+      </div>
+    </section>
+  );
 }

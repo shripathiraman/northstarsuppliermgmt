@@ -1,3 +1,249 @@
-export function WorkspacePage() {
-  return null;
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { LogOut } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ApiError,
+  fetchContractActivity,
+  fetchContractDetail,
+  fetchContracts,
+  fetchWorkspaceSummary,
+  type BucketFilter,
+  type ContractListItem,
+  type UserSummary,
+} from "../api";
+import { ActivityFeed } from "../components/ActivityFeed";
+import { ApprovalsPanel } from "../components/ApprovalsPanel";
+import { ContractDetail } from "../components/ContractDetail";
+import { ContractList } from "../components/ContractList";
+import { DocumentViewer } from "../components/DocumentViewer";
+import { SearchBar } from "../components/SearchBar";
+import { StatusTiles } from "../components/StatusTiles";
+import { formatUserRole, getInitials } from "../utils/format";
+
+interface WorkspacePageProps {
+  user: UserSummary;
+  onSignOut: () => void;
+}
+
+const PAGE_SIZE = 25;
+
+export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [activeBucket, setActiveBucket] = useState<BucketFilter | null>(null);
+  const [page, setPage] = useState(1);
+  const [extraPages, setExtraPages] = useState<ContractListItem[]>([]);
+  const [selectedContractId, setSelectedContractId] = useState<string | null>(
+    null,
+  );
+  const [viewerVersionId, setViewerVersionId] = useState<string | null>(null);
+
+  // 300 ms search debounce
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const trimmed = searchInput.trim();
+      const next = trimmed.length >= 2 ? trimmed : "";
+      setDebouncedQuery((prev) => {
+        if (prev !== next) {
+          setPage(1);
+          setExtraPages([]);
+        }
+        return next;
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const summaryQuery = useQuery({
+    queryKey: ["workspace-summary", user.id],
+    queryFn: fetchWorkspaceSummary,
+  });
+
+  const listQuery = useQuery({
+    queryKey: ["contracts", user.id, activeBucket, debouncedQuery, page],
+    queryFn: () =>
+      fetchContracts({
+        bucket: activeBucket,
+        q: debouncedQuery || undefined,
+        page,
+        size: PAGE_SIZE,
+      }),
+    placeholderData: keepPreviousData,
+  });
+
+  useEffect(() => {
+    if (page > 1 && listQuery.data && !listQuery.isPlaceholderData) {
+      setExtraPages((prev) => {
+        const existing = new Set(prev.map((p) => p.id));
+        const additions = listQuery.data.items.filter(
+          (item) => !existing.has(item.id),
+        );
+        return additions.length > 0 ? [...prev, ...additions] : prev;
+      });
+    }
+  }, [page, listQuery.data, listQuery.isPlaceholderData]);
+
+  const firstPageItems = useMemo(() => {
+    if (page === 1) return listQuery.data?.items ?? [];
+    return extraPages;
+  }, [page, listQuery.data, extraPages]);
+
+  const totalContracts = listQuery.data?.total ?? 0;
+
+  // Auto-select first row when list loads or current selection leaves list (AC-3.2)
+  useEffect(() => {
+    if (firstPageItems.length === 0) {
+      setSelectedContractId(null);
+      return;
+    }
+    const stillVisible = firstPageItems.some(
+      (item) => item.id === selectedContractId,
+    );
+    if (!stillVisible) {
+      setSelectedContractId(firstPageItems[0].id);
+    }
+  }, [firstPageItems, selectedContractId]);
+
+  const detailQuery = useQuery({
+    queryKey: ["contract-detail", selectedContractId],
+    queryFn: () => fetchContractDetail(selectedContractId!),
+    enabled: selectedContractId !== null,
+  });
+
+  const activityQuery = useQuery({
+    queryKey: ["contract-activity", selectedContractId],
+    queryFn: () => fetchContractActivity(selectedContractId!, 10),
+    enabled: selectedContractId !== null,
+  });
+
+  function handleToggleBucket(bucket: BucketFilter) {
+    setPage(1);
+    setExtraPages([]);
+    setActiveBucket((prev) => (prev === bucket ? null : bucket));
+  }
+
+  function handleClearSearch() {
+    setSearchInput("");
+    setDebouncedQuery("");
+    setPage(1);
+    setExtraPages([]);
+  }
+
+  function handleLoadMore() {
+    if (page === 1 && listQuery.data) {
+      setExtraPages(listQuery.data.items);
+    }
+    setPage((p) => p + 1);
+  }
+
+  const isDetailNotFound =
+    detailQuery.isError &&
+    detailQuery.error instanceof ApiError &&
+    detailQuery.error.status === 404;
+
+  return (
+    <div className="flex h-screen flex-col bg-[#f5f6f8] text-[#1c2333]">
+      {/* Header */}
+      <header className="flex h-15 shrink-0 items-center gap-6 bg-[#14213d] px-6 text-white">
+        <div className="flex shrink-0 items-center gap-2.5 text-base font-bold tracking-tight">
+          <span className="grid h-6.5 w-6.5 place-items-center rounded-md bg-[#0b6e4f] text-sm text-white">
+            ✦
+          </span>
+          <span>Northstar Contracts</span>
+        </div>
+
+        <SearchBar
+          value={searchInput}
+          onChange={setSearchInput}
+          onClear={handleClearSearch}
+        />
+
+        <div className="ml-auto flex shrink-0 items-center gap-3 text-sm">
+          <span className="rounded-full bg-[#1f2f52] px-2.5 py-0.5 text-xs font-medium text-[#cdd6ea]">
+            {formatUserRole(user.role)}
+          </span>
+          <span className="hidden font-medium sm:inline">{user.full_name}</span>
+          <div
+            aria-hidden="true"
+            className="grid h-8 w-8 place-items-center rounded-full bg-[#33508a] text-xs font-semibold"
+          >
+            {getInitials(user.full_name)}
+          </div>
+          <button
+            type="button"
+            onClick={onSignOut}
+            aria-label="Sign out"
+            title="Sign out"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-[#cdd6ea] hover:bg-[#1f2f52] hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden md:inline">Sign out</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Top Status Tiles */}
+      <StatusTiles
+        summary={summaryQuery.data}
+        isLoading={summaryQuery.isLoading}
+        isError={summaryQuery.isError}
+        activeBucket={activeBucket}
+        onToggleBucket={handleToggleBucket}
+        onRetry={() => void summaryQuery.refetch()}
+      />
+
+      {/* Three-Column Workspace */}
+      <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 px-6 py-4 lg:grid-cols-[340px_1fr_340px]">
+        <ContractList
+          items={firstPageItems}
+          total={totalContracts}
+          selectedId={selectedContractId}
+          activeSearch={searchInput}
+          activeBucket={activeBucket}
+          isLoading={listQuery.isLoading && page === 1}
+          isError={listQuery.isError}
+          isLoadingMore={listQuery.isFetching && page > 1}
+          onSelect={setSelectedContractId}
+          onLoadMore={handleLoadMore}
+          onClearSearch={handleClearSearch}
+          onRetry={() => void listQuery.refetch()}
+        />
+
+        <ContractDetail
+          contract={detailQuery.data}
+          isLoading={selectedContractId !== null && detailQuery.isLoading}
+          isError={detailQuery.isError}
+          isNotFound={isDetailNotFound}
+          hasAnyContracts={firstPageItems.length > 0}
+          onViewSource={(versionId) => setViewerVersionId(versionId)}
+        />
+
+        <aside
+          aria-label="Approvals and activity"
+          className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-[#e4e7ec] bg-white"
+        >
+          <ApprovalsPanel
+            approvals={detailQuery.data?.approvals}
+            isLoading={selectedContractId !== null && detailQuery.isLoading}
+          />
+          <ActivityFeed
+            events={activityQuery.data}
+            isLoading={selectedContractId !== null && activityQuery.isLoading}
+          />
+        </aside>
+      </main>
+
+      {/* View Source Document Modal (S4) */}
+      {viewerVersionId && detailQuery.data && (
+        <DocumentViewer
+          contractId={detailQuery.data.id}
+          contractTitle={detailQuery.data.title}
+          contractRef={detailQuery.data.contract_ref}
+          currentVersionId={detailQuery.data.current_version?.id ?? null}
+          initialVersionId={viewerVersionId}
+          onClose={() => setViewerVersionId(null)}
+        />
+      )}
+    </div>
+  );
 }

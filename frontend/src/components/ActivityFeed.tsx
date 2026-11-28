@@ -1,3 +1,38 @@
-export function ActivityFeed() {
-  return null;
+import type { ActivityEvent } from "../api";
+import { formatDateTime } from "../utils/format";
+
+interface ActivityFeedProps {
+  events: ActivityEvent[] | undefined;
+  isLoading: boolean;
+}
+
+export function ActivityFeed({ events, isLoading }: ActivityFeedProps) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col border-t border-[#e4e7ec]">
+      <div className="border-b border-[#e4e7ec] px-4 py-3 text-[11px] font-bold tracking-wider text-[#667085]">
+        RECENT ACTIVITY
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        {isLoading ? (
+          <div className="space-y-2 p-4">
+            <div className="h-9 animate-pulse rounded bg-slate-100" />
+            <div className="h-9 animate-pulse rounded bg-slate-100" />
+          </div>
+        ) : !events || events.length === 0 ? (
+          <p className="px-4 py-4 text-xs text-[#667085]">No activity yet</p>
+        ) : (
+          <ul className="divide-y divide-[#e4e7ec]">
+            {events.map((ev) => (
+              <li key={ev.id} className="px-4 py-2.5 text-xs">
+                <div className="font-medium text-[#1c2333]">{ev.label}</div>
+                <div className="mt-0.5 text-[11px] text-[#667085]">
+                  {ev.actor.full_name} · {formatDateTime(ev.occurred_at)}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
 }
