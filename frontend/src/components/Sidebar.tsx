@@ -4,13 +4,19 @@ import {
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
+  Users,
 } from "lucide-react";
 
-export type WorkspaceView = "workspace" | "create-contract" | "suppliers";
+export type WorkspaceView =
+  | "workspace"
+  | "create-contract"
+  | "suppliers"
+  | "users";
 
 interface SidebarProps {
   activeView: WorkspaceView;
   canWrite: boolean;
+  isAdmin: boolean;
   collapsed: boolean;
   onToggleCollapse: () => void;
   onSelectView: (view: WorkspaceView) => void;
@@ -21,6 +27,7 @@ interface NavItem {
   label: string;
   icon: typeof LayoutDashboard;
   requiresWrite?: boolean;
+  requiresAdmin?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -32,17 +39,25 @@ const NAV_ITEMS: NavItem[] = [
     requiresWrite: true,
   },
   { id: "suppliers", label: "Suppliers", icon: Building2 },
+  {
+    id: "users",
+    label: "Users",
+    icon: Users,
+    requiresAdmin: true,
+  },
 ];
 
 export function Sidebar({
   activeView,
   canWrite,
+  isAdmin,
   collapsed,
   onToggleCollapse,
   onSelectView,
 }: SidebarProps) {
   const visibleItems = NAV_ITEMS.filter(
-    (item) => !item.requiresWrite || canWrite,
+    (item) =>
+      (!item.requiresWrite || canWrite) && (!item.requiresAdmin || isAdmin),
   );
 
   return (

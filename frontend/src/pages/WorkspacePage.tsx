@@ -21,6 +21,7 @@ import { SearchBar } from "../components/SearchBar";
 import { Sidebar, type WorkspaceView } from "../components/Sidebar";
 import { StatusTiles } from "../components/StatusTiles";
 import { SuppliersView } from "../components/SuppliersView";
+import { UsersView } from "../components/UsersView";
 import { formatUserRole, getInitials } from "../utils/format";
 
 interface WorkspacePageProps {
@@ -32,6 +33,7 @@ const PAGE_SIZE = 25;
 
 export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   const canWrite = user.role === "PROCUREMENT" || user.role === "ADMIN";
+  const isAdmin = user.role === "ADMIN";
 
   const [activeView, setActiveView] = useState<WorkspaceView>("workspace");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -218,6 +220,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
         <Sidebar
           activeView={activeView}
           canWrite={canWrite}
+          isAdmin={isAdmin}
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
           onSelectView={setActiveView}
@@ -230,6 +233,8 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           />
         ) : activeView === "suppliers" ? (
           <SuppliersView canWrite={canWrite} />
+        ) : activeView === "users" && isAdmin ? (
+          <UsersView currentUserId={user.id} />
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
             <StatusTiles
