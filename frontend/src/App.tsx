@@ -70,6 +70,9 @@ export function App() {
     queryClient.clear();
     setSessionNotice(null);
     setUser(null);
+    if (window.location.pathname !== "/") {
+      window.history.replaceState(null, "", "/");
+    }
   }
 
   if (restoringSession) {

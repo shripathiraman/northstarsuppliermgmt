@@ -22,6 +22,11 @@ import { Sidebar, type WorkspaceView } from "../components/Sidebar";
 import { StatusTiles } from "../components/StatusTiles";
 import { SuppliersView } from "../components/SuppliersView";
 import { UsersView } from "../components/UsersView";
+import {
+  normalizePathname,
+  resolveViewFromPath,
+  VIEW_PATHS,
+} from "../utils/navigation";
 
 interface WorkspacePageProps {
   user: UserSummary;
@@ -34,8 +39,39 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   const canWrite = user.role === "PROCUREMENT" || user.role === "ADMIN";
   const isAdmin = user.role === "ADMIN";
 
-  const [activeView, setActiveView] = useState<WorkspaceView>("workspace");
+  const [activeView, setActiveView] = useState<WorkspaceView>(
+    () =>
+      resolveViewFromPath(window.location.pathname, { canWrite, isAdmin }).view,
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      const { view, canonicalPath } = resolveViewFromPath(
+        window.location.pathname,
+        { canWrite, isAdmin },
+      );
+      setActiveView(view);
+      if (normalizePathname(window.location.pathname) !== canonicalPath) {
+        window.history.replaceState({ view }, "", canonicalPath);
+      }
+    };
+
+    syncFromLocation();
+    window.addEventListener("popstate", syncFromLocation);
+    return () => window.removeEventListener("popstate", syncFromLocation);
+  }, [canWrite, isAdmin]);
+
+  function handleSelectView(nextView: WorkspaceView) {
+    const { view, canonicalPath } = resolveViewFromPath(
+      VIEW_PATHS[nextView],
+      { canWrite, isAdmin },
+    );
+    setActiveView(view);
+    if (normalizePathname(window.location.pathname) !== canonicalPath) {
+      window.history.pushState({ view }, "", canonicalPath);
+    }
+  }
 
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -163,7 +199,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     setPage(1);
     setExtraPages([]);
     setSelectedContractId(contractId);
-    setActiveView("workspace");
+    handleSelectView("workspace");
   }
 
   const isDetailNotFound =
@@ -205,12 +241,12 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           isAdmin={isAdmin}
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-          onSelectView={setActiveView}
+          onSelectView={handleSelectView}
         />
 
         {activeView === "create-contract" && canWrite ? (
           <CreateContractWizard
-            onCancel={() => setActiveView("workspace")}
+            onCancel={() => handleSelectView("workspace")}
             onComplete={handleContractCreated}
           />
         ) : activeView === "suppliers" ? (

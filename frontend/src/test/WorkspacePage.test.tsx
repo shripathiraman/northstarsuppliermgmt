@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
@@ -393,5 +393,54 @@ describe("WorkspacePage (S2–S5)", () => {
     const activityCard = within(aside).getByRole("region", { name: "Recent activity" });
     expect(approvalsCard).toHaveClass("rounded-xl", "border", "bg-white");
     expect(activityCard).toHaveClass("rounded-xl", "border", "bg-white");
+  });
+
+  it("updates URL pathname on sidebar navigation, handles browser popstate, and redirects unauthorized routes", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchSuppliers").mockResolvedValue({
+      items: [SUP_APEX],
+      page: 1,
+      size: 25,
+      total: 1,
+    });
+    vi.spyOn(api, "fetchUsers").mockResolvedValue([MEERA, DANIEL]);
+
+    const { unmount } = renderWorkspace(MEERA);
+    await screen.findByRole("button", { name: "Workspace" });
+    expect(window.location.pathname).toBe("/workspace");
+
+    await user.click(screen.getByRole("button", { name: "Suppliers" }));
+    expect(await screen.findByRole("heading", { name: "Suppliers" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/suppliers");
+    expect(await screen.findByText("Luxembourg")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Contract Creation" }));
+    expect(
+      await screen.findByRole("heading", { name: "Contract Creation" }),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/contracts/new");
+
+    // Simulate browser Back navigation to /suppliers
+    act(() => {
+      window.history.replaceState(null, "", "/suppliers");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(await screen.findByRole("heading", { name: "Suppliers" })).toBeInTheDocument();
+
+    unmount();
+
+    // Direct navigation to /users as non-admin redirects to /workspace
+    window.history.replaceState(null, "", "/users");
+    const nonAdminRender = renderWorkspace(DANIEL);
+    await screen.findByRole("button", { name: "Workspace" });
+    expect(window.location.pathname).toBe("/workspace");
+    expect(screen.queryByRole("heading", { name: "Users" })).not.toBeInTheDocument();
+    nonAdminRender.unmount();
+
+    // Direct navigation to /suppliers loads Suppliers directly
+    window.history.replaceState(null, "", "/suppliers");
+    renderWorkspace(DANIEL);
+    expect(await screen.findByRole("heading", { name: "Suppliers" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/suppliers");
   });
 });

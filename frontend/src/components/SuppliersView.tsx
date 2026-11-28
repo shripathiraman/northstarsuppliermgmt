@@ -1,12 +1,20 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Building2, Pencil, Plus, Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   fetchSuppliers,
   updateSupplier,
   type Supplier,
   type SupplierStatus,
 } from "../api";
+import { getCountryName } from "../utils/countries";
+import { usePagedSearch } from "../utils/useDebouncedValue";
+import { PaginationBar } from "./PaginationBar";
 import { QuickSupplierModal } from "./QuickSupplierModal";
 
 interface SuppliersViewProps {
@@ -15,7 +23,15 @@ interface SuppliersViewProps {
 
 export function SuppliersView({ canWrite }: SuppliersViewProps) {
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState("");
+  const {
+    search,
+    setSearch,
+    debouncedSearch,
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+  } = usePagedSearch(25, 250);
   const [statusFilter, setStatusFilter] = useState<SupplierStatus | "ALL">(
     "ALL",
   );
@@ -23,13 +39,15 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
 
   const suppliersQuery = useQuery({
-    queryKey: ["suppliers", search, statusFilter],
+    queryKey: ["suppliers", debouncedSearch, statusFilter, page, pageSize],
     queryFn: () =>
       fetchSuppliers({
-        q: search || undefined,
+        q: debouncedSearch || undefined,
         status: statusFilter === "ALL" ? undefined : statusFilter,
-        size: 100,
+        page,
+        size: pageSize,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const toggleStatusMutation = useMutation({
@@ -43,6 +61,26 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
   });
 
   const items = suppliersQuery.data?.items ?? [];
+  const total = suppliersQuery.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  useEffect(() => {
+    if (
+      suppliersQuery.data &&
+      !suppliersQuery.isPlaceholderData &&
+      total > 0 &&
+      page > totalPages
+    ) {
+      setPage(totalPages);
+    }
+  }, [
+    suppliersQuery.data,
+    suppliersQuery.isPlaceholderData,
+    total,
+    page,
+    totalPages,
+    setPage,
+  ]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col p-6">
@@ -77,9 +115,10 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
             <select
               aria-label="Filter supplier status"
               value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as SupplierStatus | "ALL")
-              }
+              onChange={(e) => {
+                setStatusFilter(e.target.value as SupplierStatus | "ALL");
+                setPage(1);
+              }}
               className="h-8.5 rounded-lg border border-[#d0d5dd] bg-white px-2.5 text-xs text-[#1c2333]"
             >
               <option value="ALL">All statuses</option>
@@ -100,13 +139,21 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto">
+        <div className="flex-1 overflow-auto" aria-busy={suppliersQuery.isFetching}>
           {suppliersQuery.isLoading ? (
             <p className="p-6 text-sm text-[#667085]">Loading suppliers...</p>
+          ) : suppliersQuery.isError ? (
+            <div className="p-6 text-sm text-[#b42318]">
+              Unable to load suppliers.
+            </div>
           ) : items.length === 0 ? (
             <p className="p-6 text-sm text-[#667085]">No suppliers found.</p>
           ) : (
-            <table className="w-full border-collapse text-left text-xs">
+            <table
+              className={`w-full border-collapse text-left text-xs transition-opacity ${
+                suppliersQuery.isPlaceholderData ? "opacity-60" : ""
+              }`}
+            >
               <thead className="sticky top-0 bg-[#fafbfc] text-[11px] font-bold uppercase tracking-wider text-[#667085]">
                 <tr className="border-b border-[#e4e7ec]">
                   <th className="px-4 py-3">Code</th>
@@ -132,7 +179,9 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-[#475467]">{sup.country}</td>
+                    <td className="px-4 py-3 text-[#475467]">
+                      {getCountryName(sup.country)}
+                    </td>
                     <td className="px-4 py-3 text-[#475467]">{sup.category}</td>
                     <td className="px-4 py-3 text-[#667085]">
                       {sup.erp_reference || "–"}
@@ -176,12 +225,28 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
             </table>
           )}
         </div>
+
+        <PaginationBar
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          itemLabel="suppliers"
+          isFetching={suppliersQuery.isFetching}
+          onPageChange={setPage}
+          onPageSizeChange={(nextSize) => {
+            setPageSize(nextSize);
+            setPage(1);
+          }}
+        />
       </div>
 
       {showCreateModal && (
         <QuickSupplierModal
           onClose={() => setShowCreateModal(false)}
-          onSaved={() => setShowCreateModal(false)}
+          onSaved={() => {
+            setPage(1);
+            setShowCreateModal(false);
+          }}
         />
       )}
 

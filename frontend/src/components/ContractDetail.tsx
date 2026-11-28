@@ -6,6 +6,7 @@ import {
   Pencil,
 } from "lucide-react";
 import type { ContractDetail as ContractDetailModel } from "../api";
+import { getCountryName } from "../utils/countries";
 import {
   formatContractStatus,
   formatContractType,
@@ -109,7 +110,8 @@ export function ContractDetail({
           <p className="mt-1 text-xs text-[#667085]">
             {contract.contract_ref} ·{" "}
             {formatContractType(contract.contract_type)} · Supplier{" "}
-            {contract.supplier.supplier_code} ({contract.supplier.country})
+            {contract.supplier.supplier_code} (
+            {getCountryName(contract.supplier.country)})
             {formattedValue ? ` · ${formattedValue}` : ""}
           </p>
         </div>

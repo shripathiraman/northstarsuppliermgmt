@@ -68,6 +68,24 @@ describe("App session restoration across page refresh", () => {
 
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
     expect(window.sessionStorage.getItem("northstar_access_token")).toBeNull();
+    expect(window.location.pathname).toBe("/");
+  });
+
+  it("preserves /suppliers route across session restoration on refresh", async () => {
+    window.history.replaceState(null, "", "/suppliers");
+    window.sessionStorage.setItem("northstar_access_token", "valid-jwt");
+    vi.spyOn(api, "fetchMe").mockResolvedValueOnce(MEERA);
+    vi.spyOn(api, "fetchSuppliers").mockResolvedValueOnce({
+      items: [],
+      page: 1,
+      size: 25,
+      total: 0,
+    });
+
+    renderApp();
+
+    expect(await screen.findByRole("heading", { name: "Suppliers" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/suppliers");
   });
 
   it("returns to LoginPage with session notice when stored token fails validation (401)", async () => {

@@ -96,6 +96,7 @@ describe("Admin Users management UI", () => {
 
     expect(await screen.findByRole("heading", { name: "Users" })).toBeInTheDocument();
     expect(await screen.findByText("meera.iyer@northstar.test")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/users");
   });
 
   it("searches, filters by role/status, creates a user, and displays duplicate email errors", async () => {
@@ -269,5 +270,73 @@ describe("Admin Users management UI", () => {
     await user.tab();
     expect(passwordInput).toHaveAttribute("aria-invalid", "true");
     expect(within(dialog).getByText("Initial password is required.")).toBeInTheDocument();
+  });
+
+  it("lazily fetches user pages on demand and supports changing rows per page", async () => {
+    const user = userEvent.setup();
+    const manyUsers: api.AdminUser[] = Array.from({ length: 28 }, (_, idx) => ({
+      id: `user-${idx + 1}`,
+      full_name: `User ${String(idx + 1).padStart(2, "0")}`,
+      email: `user${idx + 1}@northstar.test`,
+      role: "BUSINESS_OWNER",
+      department: "Operations",
+      active: true,
+      created_at: "2026-09-01T09:00:00Z",
+      updated_at: "2026-09-01T09:00:00Z",
+    }));
+
+    const fetchSpy = vi
+      .spyOn(api, "fetchAdminUsers")
+      .mockImplementation(async (params = {}) => {
+        const page = params.page ?? 1;
+        const size = params.size ?? 25;
+        const start = (page - 1) * size;
+        return {
+          items: manyUsers.slice(start, start + size),
+          page,
+          size,
+          total: manyUsers.length,
+        };
+      });
+
+    renderWithQueryClient(<UsersView currentUserId={ADMIN_USER.id} />);
+
+    await screen.findByText("User 01");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("User 26")).not.toBeInTheDocument();
+    expect(screen.getByText("Showing 1–25 of 28 users")).toBeInTheDocument();
+
+    const pagination = screen.getByRole("navigation", {
+      name: "Table pagination",
+    });
+
+    await user.click(within(pagination).getByRole("button", { name: "Page 2" }));
+    expect(await screen.findByText("User 26")).toBeInTheDocument();
+    expect(screen.queryByText("User 01")).not.toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenLastCalledWith({
+      q: undefined,
+      role: undefined,
+      active: undefined,
+      page: 2,
+      size: 25,
+    });
+    expect(screen.getByText("Showing 26–28 of 28 users")).toBeInTheDocument();
+
+    await user.selectOptions(
+      within(pagination).getByLabelText("Rows per page"),
+      "10",
+    );
+    await waitFor(() =>
+      expect(fetchSpy).toHaveBeenLastCalledWith({
+        q: undefined,
+        role: undefined,
+        active: undefined,
+        page: 1,
+        size: 10,
+      }),
+    );
+    expect(await screen.findByText("User 01")).toBeInTheDocument();
+    expect(screen.queryByText("User 11")).not.toBeInTheDocument();
+    expect(screen.getByText("Showing 1–10 of 28 users")).toBeInTheDocument();
   });
 });

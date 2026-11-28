@@ -1,6 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Pencil, Plus, Search, Users } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ApiError,
   fetchAdminUsers,
@@ -9,22 +14,29 @@ import {
   type UserRole,
 } from "../api";
 import { formatUserRole } from "../utils/format";
+import { usePagedSearch } from "../utils/useDebouncedValue";
+import { PaginationBar } from "./PaginationBar";
 import { USER_ROLE_OPTIONS, UserModal } from "./UserModal";
 
 interface UsersViewProps {
   currentUserId: string;
 }
 
-const PAGE_SIZE = 25;
-
 export function UsersView({ currentUserId }: UsersViewProps) {
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState("");
+  const {
+    search,
+    setSearch,
+    debouncedSearch,
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+  } = usePagedSearch(25, 250);
   const [roleFilter, setRoleFilter] = useState<UserRole | "ALL">("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">(
     "ALL",
   );
-  const [page, setPage] = useState(1);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -33,15 +45,23 @@ export function UsersView({ currentUserId }: UsersViewProps) {
     statusFilter === "ALL" ? undefined : statusFilter === "ACTIVE";
 
   const usersQuery = useQuery({
-    queryKey: ["admin-users", search, roleFilter, statusFilter, page],
+    queryKey: [
+      "admin-users",
+      debouncedSearch,
+      roleFilter,
+      statusFilter,
+      page,
+      pageSize,
+    ],
     queryFn: () =>
       fetchAdminUsers({
-        q: search || undefined,
+        q: debouncedSearch || undefined,
         role: roleFilter === "ALL" ? undefined : roleFilter,
         active: activeParam,
         page,
-        size: PAGE_SIZE,
+        size: pageSize,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const toggleActiveMutation = useMutation({
@@ -67,7 +87,25 @@ export function UsersView({ currentUserId }: UsersViewProps) {
 
   const items = usersQuery.data?.items ?? [];
   const total = usersQuery.data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  useEffect(() => {
+    if (
+      usersQuery.data &&
+      !usersQuery.isPlaceholderData &&
+      total > 0 &&
+      page > totalPages
+    ) {
+      setPage(totalPages);
+    }
+  }, [
+    usersQuery.data,
+    usersQuery.isPlaceholderData,
+    total,
+    page,
+    totalPages,
+    setPage,
+  ]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col p-6">
@@ -93,10 +131,7 @@ export function UsersView({ currentUserId }: UsersViewProps) {
                 type="search"
                 aria-label="Search users"
                 value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
+                onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search name, email, or department"
                 className="h-8.5 w-56 rounded-lg border border-[#d0d5dd] pl-8 pr-3 text-xs focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
               />
@@ -155,7 +190,7 @@ export function UsersView({ currentUserId }: UsersViewProps) {
           </div>
         )}
 
-        <div className="flex-1 overflow-auto">
+        <div className="flex-1 overflow-auto" aria-busy={usersQuery.isFetching}>
           {usersQuery.isLoading ? (
             <p className="p-6 text-sm text-[#667085]">Loading users...</p>
           ) : usersQuery.isError ? (
@@ -165,7 +200,11 @@ export function UsersView({ currentUserId }: UsersViewProps) {
           ) : items.length === 0 ? (
             <p className="p-6 text-sm text-[#667085]">No users found.</p>
           ) : (
-            <table className="w-full border-collapse text-left text-xs">
+            <table
+              className={`w-full border-collapse text-left text-xs transition-opacity ${
+                usersQuery.isPlaceholderData ? "opacity-60" : ""
+              }`}
+            >
               <thead className="sticky top-0 bg-[#fafbfc] text-[11px] font-bold uppercase tracking-wider text-[#667085]">
                 <tr className="border-b border-[#e4e7ec]">
                   <th className="px-4 py-3">Name</th>
@@ -242,38 +281,28 @@ export function UsersView({ currentUserId }: UsersViewProps) {
           )}
         </div>
 
-        {total > PAGE_SIZE && (
-          <div className="flex items-center justify-between border-t border-[#e4e7ec] px-5 py-3 text-xs text-[#667085]">
-            <span>
-              Page {page} of {totalPages} ({total} users)
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded-md border border-[#e4e7ec] bg-white px-2.5 py-1 font-semibold text-[#1c2333] hover:bg-slate-50 disabled:opacity-50"
-              >
-                Previous
-              </button>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="rounded-md border border-[#e4e7ec] bg-white px-2.5 py-1 font-semibold text-[#1c2333] hover:bg-slate-50 disabled:opacity-50"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
+        <PaginationBar
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          itemLabel="users"
+          isFetching={usersQuery.isFetching}
+          onPageChange={setPage}
+          onPageSizeChange={(nextSize) => {
+            setPageSize(nextSize);
+            setPage(1);
+          }}
+        />
       </div>
 
       {showCreateModal && (
         <UserModal
           currentUserId={currentUserId}
           onClose={() => setShowCreateModal(false)}
-          onSaved={() => setShowCreateModal(false)}
+          onSaved={() => {
+            setPage(1);
+            setShowCreateModal(false);
+          }}
         />
       )}
 

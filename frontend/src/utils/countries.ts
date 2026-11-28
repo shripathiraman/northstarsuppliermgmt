@@ -291,6 +291,13 @@ export function formatCountryLabel(codeOrOption: string | CountryOption): string
   return `${codeOrOption.name} (${codeOrOption.code})`;
 }
 
+export function getCountryName(code: string): string {
+  const trimmed = code.trim();
+  if (!trimmed) return "";
+  const match = COUNTRY_BY_CODE.get(trimmed.toUpperCase());
+  return match ? match.name : trimmed;
+}
+
 export function resolveCountryCode(rawInput: string): string | null {
   const trimmed = rawInput.trim();
   if (!trimmed) return null;

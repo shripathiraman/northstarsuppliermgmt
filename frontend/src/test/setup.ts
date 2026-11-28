@@ -6,6 +6,9 @@ import { setAccessToken } from "../api/client";
 afterEach(() => {
   cleanup();
   setAccessToken(null);
+  if (window.location.pathname !== "/") {
+    window.history.replaceState(null, "", "/");
+  }
 });
 
 if (!URL.createObjectURL) {

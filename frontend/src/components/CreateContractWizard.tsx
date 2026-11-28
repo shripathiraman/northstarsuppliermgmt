@@ -22,6 +22,7 @@ import {
   type ContractType,
   type Supplier,
 } from "../api";
+import { getCountryName } from "../utils/countries";
 import { formatApiError, formatDate, formatUserRole } from "../utils/format";
 import {
   getFieldInputClass,
@@ -218,11 +219,14 @@ export function CreateContractWizard({
 
   const supplierOptions = useMemo<SearchableSelectOption[]>(
     () =>
-      activeSuppliers.map((s) => ({
-        value: s.id,
-        label: `${s.name} (${s.supplier_code} · ${s.country})`,
-        searchText: `${s.name} ${s.supplier_code} ${s.country} ${s.category}`,
-      })),
+      activeSuppliers.map((s) => {
+        const countryName = getCountryName(s.country);
+        return {
+          value: s.id,
+          label: `${s.name} (${s.supplier_code} · ${countryName})`,
+          searchText: `${s.name} ${s.supplier_code} ${s.country} ${countryName} ${s.category}`,
+        };
+      }),
     [activeSuppliers],
   );
 
