@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, String, func, text
+from sqlalchemy import Boolean, DateTime, Enum, Index, String, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,6 +15,10 @@ class User(Base):
     """Internal Northstar user account."""
 
     __tablename__ = "users"
+    __table_args__ = (
+        Index("uq_users_lower_email", func.lower(text("email")), unique=True),
+        {"schema": "northstar"},
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
