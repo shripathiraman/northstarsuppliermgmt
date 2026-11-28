@@ -14,6 +14,7 @@ export type ContractType = "SERVICES" | "LICENCE" | "SLA" | "SUPPLY" | "OTHER";
 export type VersionStatus = "DRAFT" | "APPROVED" | "SUPERSEDED";
 export type ApproverRole = "PROCUREMENT" | "LEGAL" | "FINANCE" | "SECURITY";
 export type ApprovalStatus = "PENDING" | "IN_REVIEW" | "DONE" | "RETURNED";
+export type AssignableApprovalStatus = "PENDING" | "IN_REVIEW";
 export type SupplierStatus = "ACTIVE" | "INACTIVE";
 
 export interface Supplier {
@@ -187,7 +188,7 @@ export interface ApprovalInput {
   approver_user_id: string;
   approver_role: ApproverRole;
   sequence?: number;
-  status: ApprovalStatus;
+  status: AssignableApprovalStatus;
   due_date?: string;
 }
 

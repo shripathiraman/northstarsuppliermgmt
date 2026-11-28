@@ -54,6 +54,13 @@ class ApprovalStatus(StrEnum):
     RETURNED = "RETURNED"
 
 
+class AssignableApprovalStatus(StrEnum):
+    """Statuses allowed when assigning approvers via PUT /contracts/{id}/approvers."""
+
+    PENDING = "PENDING"
+    IN_REVIEW = "IN_REVIEW"
+
+
 class AuditAction(StrEnum):
     SUPPLIER_CREATED = "SUPPLIER_CREATED"
     SUPPLIER_UPDATED = "SUPPLIER_UPDATED"

@@ -236,12 +236,14 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
     await user.click(within(approverListbox).getByRole("option", { name: /Daniel Weber/ }));
 
     const approverStatusInput = screen.getByLabelText("Status");
-    await user.clear(approverStatusInput);
-    await user.type(approverStatusInput, "Done");
+    await user.click(approverStatusInput);
     const approverStatusListbox = screen.getByRole("listbox", { name: "Approver 1 statuses" });
-    expect(within(approverStatusListbox).getByRole("option", { name: "Done" })).toBeInTheDocument();
+    expect(within(approverStatusListbox).queryByRole("option", { name: "Done" })).not.toBeInTheDocument();
+    await user.clear(approverStatusInput);
+    await user.type(approverStatusInput, "review");
+    expect(within(approverStatusListbox).getByRole("option", { name: "In review" })).toBeInTheDocument();
     expect(within(approverStatusListbox).queryByRole("option", { name: "Pending" })).not.toBeInTheDocument();
-    await user.click(within(approverStatusListbox).getByRole("option", { name: "Done" }));
+    await user.click(within(approverStatusListbox).getByRole("option", { name: "In review" }));
   });
 
   it("displays inline errors on mandatory Contract Creation fields when entered and left blank", async () => {

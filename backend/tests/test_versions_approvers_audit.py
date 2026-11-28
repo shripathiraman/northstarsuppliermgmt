@@ -10,11 +10,14 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.config import get_settings
+from app.errors import AppError
 from app.main import app
 from app.models.contract import Contract
 from app.models.contract_version import ContractVersion
-from app.models.enums import VersionStatus
+from app.models.enums import ApprovalStatus, ApproverRole, VersionStatus
 from app.models.user import User
+from app.schemas.contract import ApprovalInput
+from app.services import approver_service
 from app.services.version_service import get_storage
 from app.storage.postgres import PostgresDocumentStorage, StorageUnavailableError
 
@@ -250,12 +253,16 @@ def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth
     assert r_dup.status_code == 422
     assert r_dup.json()["error"]["code"] == "DUPLICATE_APPROVER"
 
-    # AC-10.1: Assign Meera DONE, Sofia PENDING, Lucas PENDING
+    lucas_before = client.get(
+        "/api/v1/workspace/summary", headers=auth_headers("lucas.klein@northstar.test")
+    ).json()["awaiting_me"]
+
+    # AC-10.1: Assign Meera IN_REVIEW, Sofia PENDING, Lucas PENDING
     r_put = client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
-                {"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT", "sequence": 1, "status": "DONE"},
+                {"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT", "sequence": 1, "status": "IN_REVIEW"},
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
                 {"approver_user_id": str(lucas.id), "approver_role": "SECURITY", "sequence": 3, "status": "PENDING"},
             ]
@@ -266,7 +273,7 @@ def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth
     assert len(r_put.json()) == 3
 
     lucas_summary = client.get("/api/v1/workspace/summary", headers=auth_headers("lucas.klein@northstar.test")).json()
-    assert lucas_summary["awaiting_me"] == 2  # C3 + C4
+    assert lucas_summary["awaiting_me"] == lucas_before + 1  # C4 added to Lucas's queue
 
 
 def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
@@ -308,13 +315,57 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
     assert r_bad_status.status_code == 422
     assert r_bad_status.json()["error"]["code"] == "VALIDATION_ERROR"
 
+    # AC-10.5: Decision statuses (DONE / RETURNED) cannot be set via PUT /approvers (no approving on behalf)
+    daniel = db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
+    assert daniel is not None
+    before_approvals = client.get(f"/api/v1/contracts/{c4.id}/approvers", headers=meera_hdr).json()
+
+    for forbidden_status in ("DONE", "RETURNED"):
+        r_decision = client.put(
+            f"/api/v1/contracts/{c4.id}/approvers",
+            json={
+                "approvers": [
+                    {
+                        "approver_user_id": str(daniel.id),
+                        "approver_role": "LEGAL",
+                        "sequence": 1,
+                        "status": forbidden_status,
+                    },
+                    {
+                        "approver_user_id": str(sofia.id),
+                        "approver_role": "FINANCE",
+                        "sequence": 2,
+                        "status": "PENDING",
+                    },
+                ]
+            },
+            headers=meera_hdr,
+        )
+        assert r_decision.status_code == 422
+        assert r_decision.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    assert client.get(f"/api/v1/contracts/{c4.id}/approvers", headers=meera_hdr).json() == before_approvals
+
+    # Service-layer defense-in-depth rejects ApprovalStatus.DONE / RETURNED directly too
+    bypass_item = ApprovalInput.model_construct(
+        approver_user_id=daniel.id,
+        approver_role=ApproverRole.LEGAL,
+        sequence=1,
+        status=ApprovalStatus.DONE,
+        due_date=None,
+    )
+    with pytest.raises(AppError) as exc_info:
+        approver_service.replace_approvers(db_session, c4.id, [bypass_item], meera)
+    assert exc_info.value.status_code == 422
+    assert exc_info.value.code == "APPROVAL_DECISION_NOT_ALLOWED"
+
     # AC-10.2: Assign 3 approvers (incl. Lucas), then replace with 2 (without Lucas) under SCOPED
     monkeypatch.setattr(get_settings(), "visibility_mode", "SCOPED")
     client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
-                {"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT", "sequence": 1, "status": "DONE"},
+                {"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT", "sequence": 1, "status": "IN_REVIEW"},
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
                 {"approver_user_id": str(lucas.id), "approver_role": "SECURITY", "sequence": 3, "status": "PENDING"},
             ]
@@ -327,7 +378,7 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
-                {"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT", "sequence": 1, "status": "DONE"},
+                {"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT", "sequence": 1, "status": "IN_REVIEW"},
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
             ]
         },

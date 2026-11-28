@@ -109,7 +109,7 @@ version_status=APPROVED
 ```http
 PUT /api/v1/contracts/{id}/approvers
 { "approvers": [
-  { "approver_user_id": "<Meera>",  "approver_role": "PROCUREMENT", "sequence": 1, "status": "DONE" },
+  { "approver_user_id": "<Meera>",  "approver_role": "PROCUREMENT", "sequence": 1, "status": "IN_REVIEW" },
   { "approver_user_id": "<Daniel>", "approver_role": "LEGAL",       "sequence": 2, "status": "IN_REVIEW", "due_date": "2026-12-10" },
   { "approver_user_id": "<Sofia>",  "approver_role": "FINANCE",     "sequence": 3, "status": "PENDING",   "due_date": "2026-12-15" }
 ]}

@@ -536,7 +536,7 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 
 **AC-10.1 (P) Assign approvers**
 **Given** C4 and the users Meera, Sofia and Lucas
-**When** `PUT /contracts/{C4}/approvers` is called with Procurement Meera DONE, Finance Sofia PENDING and Security Lucas PENDING
+**When** `PUT /contracts/{C4}/approvers` is called with Procurement Meera IN_REVIEW, Finance Sofia PENDING and Security Lucas PENDING
 **Then** the API returns 200, Lucas's Awaiting me count goes up by 1, C4 becomes visible to Lucas, and an audit event is written
 
 **AC-10.2 (P) Replace the list**
@@ -556,8 +556,8 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 **When** PUT is called
 **Then** the API returns 422 `DUPLICATE_APPROVER`
 
-**AC-10.5 (N) Unknown user or invalid status**
-**Given** a user ID that does not exist, or status "APPROVED"
+**AC-10.5 (N) Unknown user, invalid status, or decision status on assignment**
+**Given** a user ID that does not exist, status "APPROVED", or decision status "DONE" / "RETURNED" (approving on another user's behalf)
 **When** PUT is called
 **Then** the API returns 422
 

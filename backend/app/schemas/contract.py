@@ -9,6 +9,7 @@ from pydantic import Field
 from app.models.enums import (
     ApprovalStatus,
     ApproverRole,
+    AssignableApprovalStatus,
     ContractStatus,
     ContractType,
     VersionStatus,
@@ -63,7 +64,7 @@ class ApprovalInput(StrictSchema):
     approver_user_id: uuid.UUID
     approver_role: ApproverRole
     sequence: int | None = Field(default=None, ge=1)
-    status: ApprovalStatus = ApprovalStatus.PENDING
+    status: AssignableApprovalStatus = AssignableApprovalStatus.PENDING
     due_date: date | None = None
 
 

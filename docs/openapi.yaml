@@ -662,21 +662,25 @@ components:
 
     ApprovalInput:
       type: object
-      required: [approver_user_id, approver_role, status]
+      required: [approver_user_id, approver_role]
       properties:
         approver_user_id: { type: string, format: uuid }
         approver_role: { type: string, enum: [PROCUREMENT, LEGAL, FINANCE, SECURITY] }
         sequence: { type: integer, minimum: 1 }
-        status: { type: string, enum: [PENDING, IN_REVIEW, DONE, RETURNED], default: PENDING }
+        status: { type: string, enum: [PENDING, IN_REVIEW], default: PENDING }
         due_date: { type: string, format: date }
 
     Approval:
-      allOf:
-        - $ref: '#/components/schemas/ApprovalInput'
-        - type: object
-          properties:
-            id: { type: string, format: uuid }
-            approver: { $ref: '#/components/schemas/UserSummary' }
+      type: object
+      required: [id, approver_user_id, approver_role, sequence, status, approver]
+      properties:
+        id: { type: string, format: uuid }
+        approver_user_id: { type: string, format: uuid }
+        approver_role: { type: string, enum: [PROCUREMENT, LEGAL, FINANCE, SECURITY] }
+        sequence: { type: integer, minimum: 1 }
+        status: { type: string, enum: [PENDING, IN_REVIEW, DONE, RETURNED] }
+        due_date: { type: string, format: date, nullable: true }
+        approver: { $ref: '#/components/schemas/UserSummary' }
 
     ActivityEvent:
       type: object

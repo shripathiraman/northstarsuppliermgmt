@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.errors import AppError
 from app.models.contract import Contract
 from app.models.contract_approval import ContractApproval
-from app.models.enums import AuditAction
+from app.models.enums import ApprovalStatus, AssignableApprovalStatus, AuditAction
 from app.models.user import User
 from app.repositories.contract_repository import get_visible_contract
 from app.schemas.contract import ApprovalInput
@@ -40,6 +40,18 @@ def replace_approvers(
 
     seen_users: set[uuid.UUID] = set()
     for item in approvers:
+        if item.status not in (
+            AssignableApprovalStatus.PENDING,
+            AssignableApprovalStatus.IN_REVIEW,
+            ApprovalStatus.PENDING,
+            ApprovalStatus.IN_REVIEW,
+        ):
+            raise AppError(
+                422,
+                "APPROVAL_DECISION_NOT_ALLOWED",
+                "Cannot set approval decisions (DONE or RETURNED) during approver assignment.",
+                details=[{"field": "approvers", "issue": "only PENDING or IN_REVIEW may be assigned"}],
+            )
         if item.approver_user_id == contract.owner_user_id:
             raise AppError(
                 422,
@@ -82,7 +94,7 @@ def replace_approvers(
                 approver_user_id=item.approver_user_id,
                 approver_role=item.approver_role,
                 sequence=item.sequence if item.sequence is not None else idx,
-                status=item.status,
+                status=ApprovalStatus(item.status.value),
                 due_date=item.due_date,
             )
         )

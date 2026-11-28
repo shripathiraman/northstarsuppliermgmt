@@ -15,8 +15,8 @@ import {
   replaceContractApprovers,
   uploadContractVersion,
   type ApprovalInput,
-  type ApprovalStatus,
   type ApproverRole,
+  type AssignableApprovalStatus,
   type ContractDetail,
   type ContractStatus,
   type ContractType,
@@ -66,7 +66,6 @@ const APPROVER_ROLE_OPTIONS: readonly SearchableSelectOption[] = [
 const APPROVER_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
   { value: "PENDING", label: "Pending" },
   { value: "IN_REVIEW", label: "In review" },
-  { value: "DONE", label: "Done" },
 ];
 
 interface CreateContractWizardProps {
@@ -80,7 +79,7 @@ interface ApproverRowDraft {
   key: string;
   approver_role: ApproverRole;
   approver_user_id: string;
-  status: ApprovalStatus;
+  status: AssignableApprovalStatus;
   due_date: string;
 }
 
@@ -1366,7 +1365,7 @@ export function CreateContractWizard({
                         onChange={(val) => {
                           if (val) {
                             updateApproverRow(row.key, {
-                              status: val as ApprovalStatus,
+                              status: val as AssignableApprovalStatus,
                             });
                           }
                         }}
