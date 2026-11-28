@@ -1,5 +1,7 @@
 """Tests for US-7 and US-8 (Supplier Management & Contract Creation APIs)."""
 
+import uuid
+
 from sqlalchemy import select
 
 from app.models.contract import Contract
@@ -78,6 +80,11 @@ def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
     r_list = client.get("/api/v1/suppliers?q=beta&status=INACTIVE", headers=legal_hdr)
     assert r_list.status_code == 200
     assert r_list.json()["total"] == 1
+
+    # AC-7.9: Unknown supplier returns 404 SUPPLIER_NOT_FOUND
+    r_unknown = client.get(f"/api/v1/suppliers/{uuid.uuid4()}", headers=legal_hdr)
+    assert r_unknown.status_code == 404
+    assert r_unknown.json()["error"]["code"] == "SUPPLIER_NOT_FOUND"
 
 
 def test_contract_create_update_and_validations(client, db_session, auth_headers):
@@ -199,3 +206,53 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     )
     assert r_inactive.status_code == 422
     assert r_inactive.json()["error"]["code"] == "SUPPLIER_INACTIVE"
+
+    # AC-8.5 (unknown supplier) & AC-8.7 (negative notice_period_days, invalid currency)
+    r_unknown_sup = client.post(
+        "/api/v1/contracts",
+        json={
+            "title": "Unknown Supplier Contract",
+            "supplier_id": str(uuid.uuid4()),
+            "owner_user_id": str(owner.id),
+            "contract_type": "SERVICES",
+            "start_date": "2026-01-01",
+            "expiry_date": "2027-01-01",
+            "notice_period_days": 30,
+        },
+        headers=meera_hdr,
+    )
+    assert r_unknown_sup.status_code == 422
+    assert r_unknown_sup.json()["error"]["code"] == "SUPPLIER_NOT_FOUND"
+
+    r_neg_notice = client.post(
+        "/api/v1/contracts",
+        json={
+            "title": "Negative Notice",
+            "supplier_id": str(sup.id),
+            "owner_user_id": str(owner.id),
+            "contract_type": "SERVICES",
+            "start_date": "2026-01-01",
+            "expiry_date": "2027-01-01",
+            "notice_period_days": -1,
+        },
+        headers=meera_hdr,
+    )
+    assert r_neg_notice.status_code == 422
+    assert r_neg_notice.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    r_bad_currency = client.post(
+        "/api/v1/contracts",
+        json={
+            "title": "Bad Currency",
+            "supplier_id": str(sup.id),
+            "owner_user_id": str(owner.id),
+            "contract_type": "SERVICES",
+            "start_date": "2026-01-01",
+            "expiry_date": "2027-01-01",
+            "notice_period_days": 30,
+            "currency": "EURO",
+        },
+        headers=meera_hdr,
+    )
+    assert r_bad_currency.status_code == 422
+    assert r_bad_currency.json()["error"]["code"] == "VALIDATION_ERROR"

@@ -2,12 +2,14 @@
 
 import hashlib
 import io
+import uuid
 
 import pytest
 from docx import Document
-from sqlalchemy import func, select, text
+from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.exc import DBAPIError
 
+from app.config import get_settings
 from app.main import app
 from app.models.contract import Contract
 from app.models.contract_version import ContractVersion
@@ -70,8 +72,15 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
     assert r_pdf.headers["content-type"].startswith("application/pdf")
     assert "inline" in r_pdf.headers["content-disposition"]
 
+    # AC-6.2: View earlier SUPERSEDED version (C1 v1)
+    c1_v1 = next(v for v in c1.versions if v.version_no == 1)
+    r_v1 = client.get(f"/api/v1/contracts/{c1.id}/versions/{c1_v1.id}/file", headers=meera_hdr)
+    assert r_v1.status_code == 200
+    assert r_v1.content.startswith(b"%PDF-")
+
     activity = client.get(f"/api/v1/contracts/{c1.id}/activity?limit=5", headers=meera_hdr).json()
     assert activity[0]["action"] == "DOCUMENT_VIEWED"
+    assert "v1" in activity[0]["label"]
 
     # View source DOCX (C3 v1) -> attachment
     c3_v1 = c3.versions[0]
@@ -258,6 +267,110 @@ def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth
 
     lucas_summary = client.get("/api/v1/workspace/summary", headers=auth_headers("lucas.klein@northstar.test")).json()
     assert lucas_summary["awaiting_me"] == 2  # C3 + C4
+
+
+def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
+    client, db_session, auth_headers, monkeypatch
+):
+    """AC-10.2, AC-10.5: Replacing approvers revokes SCOPED visibility; unknown user or invalid status -> 422."""
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    lucas_hdr = auth_headers("lucas.klein@northstar.test")
+
+    c4 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
+    meera = db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    sofia = db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
+    lucas = db_session.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
+    assert c4 and meera and sofia and lucas
+
+    # AC-10.5: Unknown user -> 422 USER_NOT_FOUND
+    r_unk = client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={
+            "approvers": [
+                {"approver_user_id": str(uuid.uuid4()), "approver_role": "LEGAL", "sequence": 1, "status": "PENDING"}
+            ]
+        },
+        headers=meera_hdr,
+    )
+    assert r_unk.status_code == 422
+    assert r_unk.json()["error"]["code"] == "USER_NOT_FOUND"
+
+    # AC-10.5: Invalid status "APPROVED" -> 422 VALIDATION_ERROR
+    r_bad_status = client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={
+            "approvers": [
+                {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 1, "status": "APPROVED"}
+            ]
+        },
+        headers=meera_hdr,
+    )
+    assert r_bad_status.status_code == 422
+    assert r_bad_status.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # AC-10.2: Assign 3 approvers (incl. Lucas), then replace with 2 (without Lucas) under SCOPED
+    monkeypatch.setattr(get_settings(), "visibility_mode", "SCOPED")
+    client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={
+            "approvers": [
+                {"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT", "sequence": 1, "status": "DONE"},
+                {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
+                {"approver_user_id": str(lucas.id), "approver_role": "SECURITY", "sequence": 3, "status": "PENDING"},
+            ]
+        },
+        headers=meera_hdr,
+    )
+    assert client.get(f"/api/v1/contracts/{c4.id}", headers=lucas_hdr).status_code == 200
+
+    client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={
+            "approvers": [
+                {"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT", "sequence": 1, "status": "DONE"},
+                {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
+            ]
+        },
+        headers=meera_hdr,
+    )
+    assert client.get(f"/api/v1/contracts/{c4.id}", headers=lucas_hdr).status_code == 404
+
+
+def test_version_upload_holds_contract_row_lock(client, db_session, auth_headers):
+    """AC-9.7: Upload acquires SELECT ... FOR UPDATE lock on the contract row to serialize version_no."""
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    c1 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
+    assert c1 is not None
+
+    settings = get_settings()
+    lock_verified = False
+
+    class LockInspectingStorage(PostgresDocumentStorage):
+        def save(self, db, version_id, content):
+            nonlocal lock_verified
+            rec = super().save(db, version_id, content)
+            probe_eng = create_engine(settings.database_url)
+            try:
+                with probe_eng.connect() as conn:
+                    with pytest.raises(DBAPIError):
+                        conn.execute(
+                            text("SELECT id FROM northstar.contracts WHERE id = :cid FOR UPDATE NOWAIT"),
+                            {"cid": c1.id},
+                        )
+                    lock_verified = True
+            finally:
+                probe_eng.dispose()
+            return rec
+
+    app.dependency_overrides[get_storage] = lambda: LockInspectingStorage()
+    resp = client.post(
+        f"/api/v1/contracts/{c1.id}/versions",
+        data={"version_status": "DRAFT"},
+        files={"file": ("locked.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert resp.status_code == 201
+    assert lock_verified is True
 
 
 def test_audit_events_append_only_in_db(db_session):

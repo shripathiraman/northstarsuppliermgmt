@@ -66,7 +66,7 @@ Business owner decision (28 Nov 2026): for MVP1, everyone sees all contracts. Th
 
 ### Technical Notes
 
-- JWT bearer token, 8 hours. The visibility filter (BR-7) is one SQL predicate behind `VISIBILITY_MODE` (ALL in MVP1, SCOPED later).
+- JWT bearer token, 15 minutes (`900` s). The visibility filter (BR-7) is one SQL predicate behind `VISIBILITY_MODE` (ALL in MVP1, SCOPED later).
 
 ### Dependencies
 

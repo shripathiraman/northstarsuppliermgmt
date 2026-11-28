@@ -1,5 +1,6 @@
 """Tests for US-2, US-3, US-4, and US-5 (Summary, Buckets, List order, Search, Detail)."""
 
+import time
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -155,3 +156,47 @@ def test_contract_detail_and_activity(client, db_session, auth_headers):
     act = client.get(f"/api/v1/contracts/{c1.id}/activity?limit=10", headers=hdr)
     assert act.status_code == 200
     assert len(act.json()) >= 1
+
+
+def test_list_pagination(client, auth_headers):
+    """AC-3.3: Server-side pagination returns requested page size and consistent total."""
+    hdr = auth_headers("meera.iyer@northstar.test")
+    p1 = client.get("/api/v1/contracts?page=1&size=2", headers=hdr).json()
+    p2 = client.get("/api/v1/contracts?page=2&size=2", headers=hdr).json()
+    p3 = client.get("/api/v1/contracts?page=3&size=2", headers=hdr).json()
+
+    assert p1["total"] == 6 and len(p1["items"]) == 2
+    assert p2["total"] == 6 and len(p2["items"]) == 2
+    assert p3["total"] == 6 and len(p3["items"]) == 2
+    all_refs = [i["contract_ref"] for page in (p1, p2, p3) for i in page["items"]]
+    assert len(set(all_refs)) == 6
+
+
+def test_workspace_summary_speed_with_1000_contracts(client, db_session, auth_headers):
+    """AC-2.15: Workspace summary responds in under 500 ms with 1,000+ contracts."""
+    sup = db_session.scalar(select(Supplier).where(Supplier.supplier_code == "SUP-0001"))
+    owner = db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    assert sup and owner
+
+    bulk = [
+        Contract(
+            contract_ref=f"NS-2026-{2000 + i:04d}",
+            title=f"Load Test Contract {i}",
+            supplier_id=sup.id,
+            owner_user_id=owner.id,
+            contract_type=ContractType.SERVICES,
+            start_date=date(2025, 1, 1),
+            expiry_date=date(2027, 2, 1) + timedelta(days=i % 120),
+            notice_period_days=30,
+        )
+        for i in range(1000)
+    ]
+    db_session.add_all(bulk)
+    db_session.flush()
+
+    hdr = auth_headers("meera.iyer@northstar.test")
+    start = time.perf_counter()
+    resp = client.get("/api/v1/workspace/summary", headers=hdr)
+    elapsed = time.perf_counter() - start
+    assert resp.status_code == 200
+    assert elapsed < 0.5, f"Summary took {elapsed:.3f}s (>= 0.5s)"

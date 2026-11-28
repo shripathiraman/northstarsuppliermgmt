@@ -73,7 +73,7 @@ Scenario types: **P** = positive, **N** = negative (invalid input), **E** = exce
 **Then** the message "Email or password is incorrect" is shown, no token is issued, and the message does not reveal whether the email exists
 
 **AC-1.5 (E) Expired session**
-**Given** a token older than 8 hours
+**Given** a token older than 15 minutes
 **When** the user performs any action
 **Then** the API returns 401, and the UI returns to sign-in with "Your session has expired – please sign in again"
 

@@ -352,7 +352,7 @@ If your reviewers insist on a DELETE, the safe candidate is `DELETE /contracts/{
 // request
 { "email": "meera.iyer@northstar.test", "password": "••••" }
 // 200
-{ "access_token": "eyJ…", "token_type": "bearer", "expires_in": 28800,
+{ "access_token": "eyJ…", "token_type": "bearer", "expires_in": 900,
   "user": { "id": "…", "full_name": "Meera Iyer", "role": "PROCUREMENT", "department": "Procurement" } }
 ```
 

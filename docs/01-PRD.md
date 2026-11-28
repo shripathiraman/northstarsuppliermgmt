@@ -168,7 +168,7 @@ These are the single source of truth for tile logic. Every story and test refers
 
 #### Access & identity
 
-- FR-1: Users sign in with email and password against seeded user records. The session is a JWT bearer token that expires after 8 hours. **[ASSUMPTION]**
+- FR-1: Users sign in with email and password against seeded user records. The session is a JWT bearer token that expires after 15 minutes (`900` s). **[DECIDED 28 Nov 2026]**
 - FR-2: Every API (UI-facing and registration) checks the token and applies BR-7 on the server side.
 - FR-3: The header shows the signed-in user's name and role.
 
@@ -350,7 +350,7 @@ This is included because the build may be done with coding agents (Claude Code) 
 - [ ] "Today" in time zone Europe/Luxembourg – confirm. – Owner: Shripathi
 - [x] Review contract button shown greyed out with "Coming in MVP2" – decided 28 Nov 2026
 - [ ] DOCX: download only in MVP1 (proposed), or convert to PDF for preview? – Owner: Shripathi
-- [ ] Is the 8-hour session acceptable? – Owner: Shripathi
+- [x] Session expiry: 15-minute JWT (`expires_in: 900`) – decided 28 Nov 2026 by Shripathi
 
 ## Appendix
 

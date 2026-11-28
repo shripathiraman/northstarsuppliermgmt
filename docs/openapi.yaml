@@ -47,7 +47,7 @@ paths:
                 properties:
                   access_token: { type: string }
                   token_type: { type: string, example: bearer }
-                  expires_in: { type: integer, example: 28800 }
+                  expires_in: { type: integer, example: 900 }
                   user: { $ref: '#/components/schemas/UserSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/ValidationError' }

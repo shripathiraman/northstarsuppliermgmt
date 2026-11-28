@@ -3,6 +3,7 @@
 import uuid
 from typing import Any
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.audit_event import AuditEvent
@@ -26,6 +27,7 @@ def record_audit_event(
         contract_id=contract_id,
         action=action,
         actor_user_id=actor_user_id,
+        occurred_at=func.clock_timestamp(),
         details=details or {},
     )
     db.add(event)
