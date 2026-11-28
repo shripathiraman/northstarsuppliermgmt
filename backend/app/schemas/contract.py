@@ -76,6 +76,7 @@ class ApproversPutRequest(StrictSchema):
 class ApprovalDecisionRequest(StrictSchema):
     decision: Literal[ApprovalStatus.DONE, ApprovalStatus.RETURNED]
     note: str | None = Field(default=None, max_length=500)
+    expected_version_id: uuid.UUID | None = None
 
 
 class ApprovalOut(OrmSchema):
@@ -105,6 +106,7 @@ class ContractDetailOut(ContractListItemOut):
     has_signed_copy: bool = False
     signed_version: ContractVersionOut | None = None
     approvals: list[ApprovalOut] = Field(default_factory=list)
+    version: int = 1
 
 
 class ContractCreate(StrictSchema):

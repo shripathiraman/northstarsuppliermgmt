@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user, require_role
@@ -12,6 +12,12 @@ from app.models.user import User
 from app.schemas.common import PaginatedResponse
 from app.schemas.supplier import SupplierCreate, SupplierOut, SupplierUpdate
 from app.services import supplier_service
+from app.services.concurrency_service import (
+    compute_request_hash,
+    format_etag,
+    parse_if_match,
+    run_idempotent,
+)
 
 router = APIRouter(prefix="/suppliers", tags=["Suppliers"])
 WRITE_ROLES = require_role(UserRole.PROCUREMENT, UserRole.ADMIN)
@@ -41,31 +47,78 @@ def list_suppliers(
 @router.post("", response_model=SupplierOut, status_code=status.HTTP_201_CREATED)
 def create_supplier(
     payload: SupplierCreate,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(WRITE_ROLES),
     db: Session = Depends(get_db),
-) -> SupplierOut:
+):
     """Register a new supplier (PROCUREMENT, ADMIN)."""
-    supplier = supplier_service.create_supplier(db, payload, current_user)
-    return SupplierOut.model_validate(supplier)
+
+    def _exec():
+        supplier = supplier_service.create_supplier(db, payload, current_user, commit=False)
+        out = SupplierOut.model_validate(supplier)
+        return out, {"ETag": format_etag(out.version)}
+
+    return run_idempotent(
+        db,
+        actor=current_user,
+        method="POST",
+        path="/api/v1/suppliers",
+        idempotency_key=idempotency_key,
+        request_hash=compute_request_hash(payload.model_dump(mode="json")),
+        status_code=status.HTTP_201_CREATED,
+        execute=_exec,
+    )
 
 
 @router.get("/{supplier_id}", response_model=SupplierOut)
 def get_supplier(
     supplier_id: uuid.UUID,
+    response: Response,
     _: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> SupplierOut:
     """Fetch a single supplier by ID."""
-    return SupplierOut.model_validate(supplier_service.get_supplier(db, supplier_id))
+    out = SupplierOut.model_validate(supplier_service.get_supplier(db, supplier_id))
+    response.headers["ETag"] = format_etag(out.version)
+    return out
 
 
 @router.patch("/{supplier_id}", response_model=SupplierOut)
 def update_supplier(
     supplier_id: uuid.UUID,
     payload: SupplierUpdate,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(WRITE_ROLES),
     db: Session = Depends(get_db),
-) -> SupplierOut:
+):
     """Update or deactivate a supplier (PROCUREMENT, ADMIN)."""
-    supplier = supplier_service.update_supplier(db, supplier_id, payload, current_user)
-    return SupplierOut.model_validate(supplier)
+    expected_version = parse_if_match(if_match)
+
+    def _exec():
+        supplier = supplier_service.update_supplier(
+            db,
+            supplier_id,
+            payload,
+            current_user,
+            expected_version=expected_version,
+            commit=False,
+        )
+        out = SupplierOut.model_validate(supplier)
+        return out, {"ETag": format_etag(out.version)}
+
+    return run_idempotent(
+        db,
+        actor=current_user,
+        method="PATCH",
+        path=f"/api/v1/suppliers/{supplier_id}",
+        idempotency_key=idempotency_key,
+        request_hash=compute_request_hash(
+            {
+                "if_match": expected_version,
+                "body": payload.model_dump(mode="json", exclude_unset=True),
+            }
+        ),
+        status_code=status.HTTP_200_OK,
+        execute=_exec,
+    )

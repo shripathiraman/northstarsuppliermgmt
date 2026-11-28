@@ -7,13 +7,15 @@ import {
   Trash2,
   UserPlus,
 } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import {
   createContract,
   fetchSuppliers,
   fetchUsers,
+  getLastResponseVersion,
   replaceContractApprovers,
   uploadContractVersion,
+  withRequestConcurrency,
   type ApprovalInput,
   type ApproverRole,
   type AssignableApprovalStatus,
@@ -22,6 +24,7 @@ import {
   type ContractType,
   type Supplier,
 } from "../api";
+import { isStaleVersionError, useStableIdempotencyKey } from "../utils/concurrency";
 import { getCountryName } from "../utils/countries";
 import { formatApiError, formatDate, formatUserRole } from "../utils/format";
 import {
@@ -188,6 +191,11 @@ export function CreateContractWizard({
   const [step3Error, setStep3Error] = useState<string | null>(null);
   const [step3Submitting, setStep3Submitting] = useState(false);
 
+  const submittingLockRef = useRef(false);
+  const step1Idempotency = useStableIdempotencyKey();
+  const step2Idempotency = useStableIdempotencyKey();
+  const step3Idempotency = useStableIdempotencyKey();
+
   const suppliersQuery = useQuery({
     queryKey: ["suppliers", "ACTIVE"],
     queryFn: () => fetchSuppliers({ status: "ACTIVE", size: 100 }),
@@ -269,6 +277,7 @@ export function CreateContractWizard({
 
   async function handleStep1Submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (submittingLockRef.current || createdContract) return;
     const nextTitleErr = validateRequiredField(title, "Contract title", {
       minLength: 3,
     });
@@ -318,11 +327,12 @@ export function CreateContractWizard({
       return;
     }
     setStep1Error(null);
+    submittingLockRef.current = true;
     setStep1Submitting(true);
     try {
       const parsedValue =
         valueAmount.trim() !== "" ? Number(valueAmount) : undefined;
-      const contract = await createContract({
+      const payload = {
         title: title.trim(),
         supplier_id: supplierId,
         owner_user_id: ownerUserId,
@@ -339,7 +349,12 @@ export function CreateContractWizard({
         next_action_text: nextActionText.trim() || undefined,
         next_action_owner_id: nextActionOwnerId || undefined,
         next_action_due: nextActionDue || undefined,
-      });
+      };
+      const idempotencyKey = step1Idempotency.getKeyFor(payload);
+      const contract = await withRequestConcurrency({ idempotencyKey }, () =>
+        createContract(payload),
+      );
+      step1Idempotency.clearKey();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["workspace-summary"] }),
         queryClient.invalidateQueries({ queryKey: ["contracts"] }),
@@ -349,6 +364,7 @@ export function CreateContractWizard({
     } catch (err: unknown) {
       setStep1Error(formatApiError(err, "Failed to register contract."));
     } finally {
+      submittingLockRef.current = false;
       setStep1Submitting(false);
     }
   }
@@ -385,7 +401,7 @@ export function CreateContractWizard({
 
   async function handleStep2Submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!createdContract) return;
+    if (!createdContract || submittingLockRef.current) return;
     if (!selectedFile) {
       setStep2Error("Please choose a PDF or DOCX file, or click Skip.");
       return;
@@ -405,20 +421,46 @@ export function CreateContractWizard({
     }
 
     setStep2Error(null);
+    submittingLockRef.current = true;
     setStep2Submitting(true);
     try {
-      await uploadContractVersion(createdContract.id, {
+      const params = {
         file: selectedFile,
         version_status: versionStatus,
         note: versionNote.trim() || undefined,
+      };
+      const idempotencyKey = step2Idempotency.getKeyFor({
+        contractId: createdContract.id,
+        fileName: selectedFile.name,
+        fileSize: selectedFile.size,
+        lastModified: selectedFile.lastModified,
+        version_status: versionStatus,
+        note: params.note,
+        ifMatch: createdContract.version,
       });
+      await withRequestConcurrency(
+        { idempotencyKey, ifMatch: createdContract.version },
+        () => uploadContractVersion(createdContract.id, params),
+      );
+      step2Idempotency.clearKey();
+      const nextVer =
+        getLastResponseVersion() ?? (createdContract.version ?? 1) + 1;
+      setCreatedContract((prev) =>
+        prev ? { ...prev, version: nextVer } : prev,
+      );
       await queryClient.invalidateQueries({
         queryKey: ["contract-detail", createdContract.id],
       });
       setStep(3);
     } catch (err: unknown) {
+      if (isStaleVersionError(err)) {
+        void queryClient.invalidateQueries({
+          queryKey: ["contract-detail", createdContract.id],
+        });
+      }
       setStep2Error(formatApiError(err, "Failed to upload document version."));
     } finally {
+      submittingLockRef.current = false;
       setStep2Submitting(false);
     }
   }
@@ -451,7 +493,7 @@ export function CreateContractWizard({
 
   async function handleStep3Submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!createdContract) return;
+    if (!createdContract || submittingLockRef.current) return;
 
     const filled = approvers.filter((r) => r.approver_user_id !== "");
     const payload: ApprovalInput[] = filled.map((r, idx) => ({
@@ -463,9 +505,19 @@ export function CreateContractWizard({
     }));
 
     setStep3Error(null);
+    submittingLockRef.current = true;
     setStep3Submitting(true);
     try {
-      await replaceContractApprovers(createdContract.id, payload);
+      const idempotencyKey = step3Idempotency.getKeyFor({
+        contractId: createdContract.id,
+        payload,
+        ifMatch: createdContract.version,
+      });
+      await withRequestConcurrency(
+        { idempotencyKey, ifMatch: createdContract.version },
+        () => replaceContractApprovers(createdContract.id, payload),
+      );
+      step3Idempotency.clearKey();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["workspace-summary"] }),
         queryClient.invalidateQueries({ queryKey: ["contracts"] }),
@@ -475,8 +527,14 @@ export function CreateContractWizard({
       ]);
       onComplete(createdContract.id);
     } catch (err: unknown) {
+      if (isStaleVersionError(err)) {
+        void queryClient.invalidateQueries({
+          queryKey: ["contract-detail", createdContract.id],
+        });
+      }
       setStep3Error(formatApiError(err, "Failed to assign approvers."));
     } finally {
+      submittingLockRef.current = false;
       setStep3Submitting(false);
     }
   }

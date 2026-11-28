@@ -20,6 +20,7 @@ from app.models.enums import ApprovalStatus, AuditAction, ContractStatus, Versio
 from app.models.user import User
 from app.repositories.contract_repository import require_visible_contract
 from app.services.audit_service import record_audit_event
+from app.services.concurrency_service import check_expected_version
 from app.storage.postgres import (
     PostgresDocumentStorage,
     StorageFileNotFoundError,
@@ -179,16 +180,27 @@ def _invalidate_stale_reviews_on_new_draft(
     return reset_approvals
 
 
+def validate_and_read_upload(upload: UploadFile) -> tuple[str, bytes, str, str]:
+    """Validate upload filename, size, and magic bytes, returning (safe_name, bytes, mime, sha256)."""
+    settings = get_settings()
+    safe_name = Path(upload.filename or "document").name or "document"
+    file_bytes, mime_type, digest = _read_and_validate_upload(upload, settings.max_upload_bytes)
+    return safe_name, file_bytes, mime_type, digest
+
+
 def upload_version(
     db: Session,
     *,
     contract_id: uuid.UUID,
-    upload: UploadFile,
+    upload: UploadFile | None = None,
     version_status: VersionStatus,
     is_signed: bool = False,
     note: str | None,
     actor: User,
     storage: PostgresDocumentStorage,
+    expected_version: int | None = None,
+    commit: bool = True,
+    pre_read: tuple[str, bytes, str, str] | None = None,
 ) -> ContractVersion:
     """Validate upload, assign consecutive version_no under row lock, and persist in PostgreSQL."""
     if version_status != VersionStatus.DRAFT:
@@ -203,9 +215,11 @@ def upload_version(
     if contract_exists is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
 
-    settings = get_settings()
-    safe_name = Path(upload.filename or "document").name or "document"
-    file_bytes, mime_type, digest = _read_and_validate_upload(upload, settings.max_upload_bytes)
+    if pre_read is not None:
+        safe_name, file_bytes, mime_type, digest = pre_read
+    else:
+        assert upload is not None
+        safe_name, file_bytes, mime_type, digest = validate_and_read_upload(upload)
 
     # Lock contract row so concurrent uploads receive distinct consecutive version numbers (AC-9.7)
     contract = db.scalar(
@@ -213,6 +227,13 @@ def upload_version(
     )
     if contract is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+
+    check_expected_version(
+        contract.version,
+        expected_version,
+        entity_label="Contract",
+        error_code="STALE_CONTRACT_VERSION",
+    )
 
     reset_approvals: list[dict[str, str]] = []
     if is_signed:
@@ -229,6 +250,7 @@ def upload_version(
         or 0
     )
     next_vno = int(max_vno) + 1
+    contract.version += 1
 
     version = ContractVersion(
         contract_id=contract_id,
@@ -270,7 +292,9 @@ def upload_version(
         actor_user_id=actor.id,
         details=details,
     )
-    db.commit()
+    db.flush()
+    if commit:
+        db.commit()
 
     return db.scalar(
         select(ContractVersion)

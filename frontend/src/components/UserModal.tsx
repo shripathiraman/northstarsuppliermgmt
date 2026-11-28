@@ -1,13 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   createAdminUser,
   isApiError,
   updateAdminUser,
+  withRequestConcurrency,
   type AdminUser,
   type UserRole,
 } from "../api";
+import { isStaleVersionError, useStableIdempotencyKey } from "../utils/concurrency";
 import { formatApiError, formatUserRole } from "../utils/format";
 import {
   getFieldInputClass,
@@ -53,6 +55,8 @@ export function UserModal({
   const [emailError, setEmailError] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const { getKeyFor, clearKey } = useStableIdempotencyKey();
 
   function validatePassword(val: string): string | null {
     if (!isEditing) {
@@ -78,6 +82,7 @@ export function UserModal({
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (submittingRef.current) return;
     setErrorMsg(null);
 
     const trimmedName = fullName.trim();
@@ -102,32 +107,54 @@ export function UserModal({
       ? "Unable to update user. Please try again."
       : "Unable to create user. Please try again.";
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const saved = isEditing
-        ? await updateAdminUser(user.id, {
-            full_name: trimmedName,
-            email: email.trim().toLowerCase(),
-            role: isSelf ? undefined : role,
-            department: department.trim() || null,
-            password: password ? password : undefined,
-            active: isSelf ? undefined : active,
-          })
-        : await createAdminUser({
-            full_name: trimmedName,
-            email: email.trim().toLowerCase(),
-            role,
-            department: department.trim() || undefined,
-            password,
-            active,
-          });
+        ? await (() => {
+            const payload = {
+              full_name: trimmedName,
+              email: email.trim().toLowerCase(),
+              role: isSelf ? undefined : role,
+              department: department.trim() || null,
+              password: password ? password : undefined,
+              active: isSelf ? undefined : active,
+            };
+            const idempotencyKey = getKeyFor({
+              id: user.id,
+              version: user.version,
+              payload,
+            });
+            return withRequestConcurrency(
+              { idempotencyKey, ifMatch: user.version },
+              () => updateAdminUser(user.id, payload),
+            );
+          })()
+        : await (() => {
+            const payload = {
+              full_name: trimmedName,
+              email: email.trim().toLowerCase(),
+              role,
+              department: department.trim() || undefined,
+              password,
+              active,
+            };
+            const idempotencyKey = getKeyFor(payload);
+            return withRequestConcurrency({ idempotencyKey }, () =>
+              createAdminUser(payload),
+            );
+          })();
 
+      clearKey();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["admin-users"] }),
         queryClient.invalidateQueries({ queryKey: ["users"] }),
       ]);
       onSaved(saved);
     } catch (err: unknown) {
+      if (isStaleVersionError(err)) {
+        void queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+      }
       if (isApiError(err)) {
         const emailDetail = err.details.find((d) => d.field === "email");
         if (emailDetail) {
@@ -142,6 +169,7 @@ export function UserModal({
         setErrorMsg(formatApiError(err, fallbackMsg));
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }

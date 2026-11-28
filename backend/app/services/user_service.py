@@ -13,6 +13,7 @@ from app.models.user import User
 from app.repositories.contract_repository import escape_like
 from app.schemas.auth import UserCreate, UserUpdate
 from app.services.audit_service import record_audit_event
+from app.services.concurrency_service import check_expected_version
 
 
 def _normalize_email(email: str) -> str:
@@ -82,7 +83,13 @@ def get_user(db: Session, user_id: uuid.UUID) -> User:
     return user
 
 
-def create_user(db: Session, payload: UserCreate, actor: User) -> User:
+def create_user(
+    db: Session,
+    payload: UserCreate,
+    actor: User,
+    *,
+    commit: bool = True,
+) -> User:
     """Create a new internal user and record USER_CREATED."""
     email = _normalize_email(str(payload.email))
     _check_email_unique(db, email=email)
@@ -96,7 +103,15 @@ def create_user(db: Session, payload: UserCreate, actor: User) -> User:
         active=payload.active,
     )
     db.add(user)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise AppError(
+            409,
+            "USER_EMAIL_DUPLICATE",
+            "A user with this email already exists.",
+        ) from exc
 
     record_audit_event(
         db,
@@ -110,17 +125,18 @@ def create_user(db: Session, payload: UserCreate, actor: User) -> User:
             "active": user.active,
         },
     )
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise AppError(
-            409,
-            "USER_EMAIL_DUPLICATE",
-            "A user with this email already exists.",
-        ) from exc
-
-    db.refresh(user)
+    db.flush()
+    if commit:
+        try:
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            raise AppError(
+                409,
+                "USER_EMAIL_DUPLICATE",
+                "A user with this email already exists.",
+            ) from exc
+        db.refresh(user)
     return user
 
 
@@ -159,9 +175,22 @@ def update_user(
     user_id: uuid.UUID,
     payload: UserUpdate,
     actor: User,
+    *,
+    expected_version: int | None = None,
+    commit: bool = True,
 ) -> User:
     """Partially update a user's profile, role, active state, or password."""
-    user = get_user(db, user_id)
+    user = db.scalar(select(User).where(User.id == user_id).with_for_update())
+    if user is None:
+        raise AppError(404, "USER_NOT_FOUND", "User not found.")
+
+    check_expected_version(
+        user.version,
+        expected_version,
+        entity_label="User",
+        error_code="STALE_USER_VERSION",
+    )
+
     updates = payload.model_dump(exclude_unset=True)
     if not updates:
         return user
@@ -175,6 +204,7 @@ def update_user(
     changed_fields = _apply_user_updates(user, updates)
 
     if changed_fields:
+        user.version += 1
         record_audit_event(
             db,
             entity_type="USER",
@@ -189,7 +219,9 @@ def update_user(
             },
         )
     try:
-        db.commit()
+        db.flush()
+        if commit:
+            db.commit()
     except IntegrityError as exc:
         db.rollback()
         raise AppError(
@@ -198,5 +230,6 @@ def update_user(
             "A user with this email already exists.",
         ) from exc
 
-    db.refresh(user)
+    if commit:
+        db.refresh(user)
     return user

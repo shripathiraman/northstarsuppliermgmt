@@ -24,6 +24,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["ETag", "Idempotency-Replayed"],
     )
 
     register_exception_handlers(app)

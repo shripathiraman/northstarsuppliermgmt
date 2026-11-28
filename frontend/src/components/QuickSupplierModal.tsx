@@ -1,12 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState, useRef, type FormEvent } from "react";
 import {
   createSupplier,
   isApiError,
   updateSupplier,
+  withRequestConcurrency,
   type Supplier,
 } from "../api";
+import { isStaleVersionError, useStableIdempotencyKey } from "../utils/concurrency";
 import {
   COUNTRIES,
   filterCountries,
@@ -67,9 +69,12 @@ export function QuickSupplierModal({
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const { getKeyFor, clearKey } = useStableIdempotencyKey();
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (submittingRef.current) return;
     setErrorMsg(null);
 
     const trimmedName = name.trim();
@@ -104,26 +109,45 @@ export function QuickSupplierModal({
       ? "Unable to update supplier. Please try again."
       : "Unable to register supplier. Please try again.";
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const saved = isEditing
-        ? await updateSupplier(supplier.id, {
-            name: trimmedName,
-            country: resolvedCountry,
-            category: trimmedCategory,
-            erp_reference: erpReference.trim() || null,
-            contact_name: contactName.trim() || null,
-            contact_email: contactEmail.trim() || null,
-          })
-        : await createSupplier({
-            name: trimmedName,
-            country: resolvedCountry,
-            category: trimmedCategory,
-            erp_reference: erpReference.trim() || undefined,
-            contact_name: contactName.trim() || undefined,
-            contact_email: contactEmail.trim() || undefined,
-          });
+        ? await (() => {
+            const payload = {
+              name: trimmedName,
+              country: resolvedCountry,
+              category: trimmedCategory,
+              erp_reference: erpReference.trim() || null,
+              contact_name: contactName.trim() || null,
+              contact_email: contactEmail.trim() || null,
+            };
+            const idempotencyKey = getKeyFor({
+              id: supplier.id,
+              version: supplier.version,
+              payload,
+            });
+            return withRequestConcurrency(
+              { idempotencyKey, ifMatch: supplier.version },
+              () => updateSupplier(supplier.id, payload),
+            );
+          })()
+        : await (() => {
+            const payload = {
+              name: trimmedName,
+              country: resolvedCountry,
+              category: trimmedCategory,
+              erp_reference: erpReference.trim() || undefined,
+              contact_name: contactName.trim() || undefined,
+              contact_email: contactEmail.trim() || undefined,
+            };
+            const idempotencyKey = getKeyFor(payload);
+            return withRequestConcurrency({ idempotencyKey }, () =>
+              createSupplier(payload),
+            );
+          })();
 
+      clearKey();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["suppliers"] }),
         queryClient.invalidateQueries({ queryKey: ["contracts"] }),
@@ -131,6 +155,9 @@ export function QuickSupplierModal({
       ]);
       onSaved(saved);
     } catch (err: unknown) {
+      if (isStaleVersionError(err)) {
+        void queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+      }
       if (isApiError(err)) {
         const nameDetail = err.details.find((d) => d.field === "name");
         const countryDetail = err.details.find((d) => d.field === "country");
@@ -169,6 +196,7 @@ export function QuickSupplierModal({
         setErrorMsg(formatApiError(err, fallbackMsg));
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }

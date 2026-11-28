@@ -35,6 +35,7 @@ from app.schemas.contract import (
 from app.schemas.supplier import SupplierOut
 from app.services.audit_service import format_activity_label, record_audit_event
 from app.services.bucket_service import business_today, compute_contract_bucket
+from app.services.concurrency_service import check_expected_version
 
 
 def _next_contract_ref(db: Session, year: int) -> str:
@@ -310,10 +311,17 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
             ApprovalOut.model_validate(a)
             for a in sorted(contract.approvals, key=lambda item: item.sequence)
         ],
+        version=contract.version,
     )
 
 
-def create_contract(db: Session, payload: ContractCreate, actor: User) -> ContractDetailOut:
+def create_contract(
+    db: Session,
+    payload: ContractCreate,
+    actor: User,
+    *,
+    commit: bool = True,
+) -> ContractDetailOut:
     """Register a new contract, calculate notice_deadline, and record audit event."""
     if payload.status not in (ContractStatus.DRAFT, ContractStatus.IN_REVIEW):
         raise AppError(
@@ -380,7 +388,9 @@ def create_contract(db: Session, payload: ContractCreate, actor: User) -> Contra
         actor_user_id=actor.id,
         details={"contract_ref": contract.contract_ref, "title": contract.title},
     )
-    db.commit()
+    db.flush()
+    if commit:
+        db.commit()
 
     loaded = get_visible_contract(db, actor, contract.id)
     if loaded is None:
@@ -414,6 +424,9 @@ def update_contract(
     contract_id: uuid.UUID,
     payload: ContractUpdate,
     actor: User,
+    *,
+    expected_version: int | None = None,
+    commit: bool = True,
 ) -> ContractDetailOut:
     """Partially update a contract; notice_deadline is recalculated by PostgreSQL."""
     contract = db.scalar(
@@ -421,6 +434,13 @@ def update_contract(
     )
     if contract is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+
+    check_expected_version(
+        contract.version,
+        expected_version,
+        entity_label="Contract",
+        error_code="STALE_CONTRACT_VERSION",
+    )
 
     today = business_today()
     updates = payload.model_dump(exclude_unset=True)
@@ -439,6 +459,7 @@ def update_contract(
         _validate_status_transition(db, contract, updates, today)
         changed_fields = _apply_contract_updates(contract, updates)
         if changed_fields:
+            contract.version += 1
             record_audit_event(
                 db,
                 entity_type="CONTRACT",
@@ -448,7 +469,9 @@ def update_contract(
                 actor_user_id=actor.id,
                 details={"changed_fields": changed_fields},
             )
-        db.commit()
+        db.flush()
+        if commit:
+            db.commit()
         db.expire(contract)
 
     loaded = get_visible_contract(db, actor, contract_id)

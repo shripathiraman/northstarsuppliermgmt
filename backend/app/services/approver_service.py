@@ -21,6 +21,7 @@ from app.models.user import User
 from app.repositories.contract_repository import require_visible_contract
 from app.schemas.contract import ApprovalInput
 from app.services.audit_service import record_audit_event, record_permission_denied
+from app.services.concurrency_service import check_expected_version
 from app.services.contract_service import select_current_version
 
 
@@ -191,6 +192,9 @@ def replace_approvers(
     contract_id: uuid.UUID,
     approvers: list[ApprovalInput],
     actor: User,
+    *,
+    expected_version: int | None = None,
+    commit: bool = True,
 ) -> list[ContractApproval]:
     """Diff-update the approver list while preserving existing decisions and full audit history."""
     contract = db.scalar(
@@ -198,6 +202,13 @@ def replace_approvers(
     )
     if contract is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+
+    check_expected_version(
+        contract.version,
+        expected_version,
+        entity_label="Contract",
+        error_code="STALE_CONTRACT_VERSION",
+    )
 
     if contract.status in (
         ContractStatus.SIGNED,
@@ -222,9 +233,11 @@ def replace_approvers(
     )
     final_rows, diff_details = _apply_approver_diff(db, contract_id, existing_rows, approvers)
 
+    status_changed = False
     all_done = bool(final_rows) and all(r.status == ApprovalStatus.DONE for r in final_rows)
     if contract.status == ContractStatus.APPROVED and not all_done:
         contract.status = ContractStatus.IN_REVIEW
+        status_changed = True
         record_audit_event(
             db,
             entity_type="CONTRACT",
@@ -235,6 +248,9 @@ def replace_approvers(
             details={"changed_fields": ["status"]},
         )
 
+    if diff_details["added"] or diff_details["removed"] or diff_details["updated"] or status_changed:
+        contract.version += 1
+
     record_audit_event(
         db,
         entity_type="CONTRACT",
@@ -244,7 +260,9 @@ def replace_approvers(
         actor_user_id=actor.id,
         details=diff_details,
     )
-    db.commit()
+    db.flush()
+    if commit:
+        db.commit()
 
     return list(
         db.scalars(
@@ -354,6 +372,9 @@ def submit_decision(
     decision: ApprovalStatus,
     note: str | None,
     actor: User,
+    expected_version: int | None = None,
+    expected_version_id: uuid.UUID | None = None,
+    commit: bool = True,
 ) -> list[ContractApproval]:
     """Record the signed-in approver's DONE/RETURNED decision and promote version when complete."""
     if decision not in (ApprovalStatus.DONE, ApprovalStatus.RETURNED):
@@ -372,6 +393,13 @@ def submit_decision(
     )
     if contract is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+
+    check_expected_version(
+        contract.version,
+        expected_version,
+        entity_label="Contract",
+        error_code="STALE_CONTRACT_VERSION",
+    )
 
     if contract.owner_user_id == actor.id:
         raise AppError(
@@ -404,44 +432,75 @@ def submit_decision(
         )
         raise AppError(403, "FORBIDDEN", "You are not assigned as an approver on this contract.")
 
-    if decision == ApprovalStatus.DONE and not db.scalar(
-        select(ContractVersion.id).where(ContractVersion.contract_id == contract_id).limit(1)
+    versions = list(
+        db.scalars(
+            select(ContractVersion).where(ContractVersion.contract_id == contract_id)
+        ).all()
+    )
+    unsigned_versions = [v for v in versions if not v.is_signed]
+    review_target = (
+        max(unsigned_versions, key=lambda v: v.version_no)
+        if unsigned_versions
+        else select_current_version(versions)[0]
+    )
+    if expected_version_id is not None and (
+        review_target is None or review_target.id != expected_version_id
     ):
+        raise AppError(
+            409,
+            "DOCUMENT_CHANGED",
+            "The contract document changed since you opened it. Reload and review the latest version before deciding.",
+            details=[
+                {
+                    "field": "expected_version_id",
+                    "issue": f"expected {expected_version_id}, current is {review_target.id if review_target else None}",
+                }
+            ],
+        )
+
+    if decision == ApprovalStatus.DONE and not versions:
         raise AppError(
             422,
             "NO_DOCUMENT_TO_APPROVE",
             "A document version must be uploaded before approving.",
         )
 
-    previous_status = my_approval.status
-    my_approval.status = decision
-    details = _build_decision_details(db, contract_id, my_approval, decision, previous_status, note)
-
-    record_audit_event(
-        db,
-        entity_type="CONTRACT_APPROVAL",
-        entity_id=my_approval.id,
-        contract_id=contract_id,
-        action=AuditAction.APPROVAL_DECIDED,
-        actor_user_id=actor.id,
-        details=details,
-    )
-
-    if decision == ApprovalStatus.DONE and all(a.status == ApprovalStatus.DONE for a in approvals):
-        _promote_latest_draft_on_full_approval(db, contract, actor)
-    elif decision == ApprovalStatus.RETURNED and contract.status == ContractStatus.APPROVED:
-        contract.status = ContractStatus.IN_REVIEW
-        record_audit_event(
-            db,
-            entity_type="CONTRACT",
-            entity_id=contract_id,
-            contract_id=contract_id,
-            action=AuditAction.CONTRACT_UPDATED,
-            actor_user_id=actor.id,
-            details={"changed_fields": ["status"]},
+    # Guard against duplicate repeat approvals (Q63/Q64) when status already matches
+    if my_approval.status != decision:
+        previous_status = my_approval.status
+        my_approval.status = decision
+        contract.version += 1
+        details = _build_decision_details(
+            db, contract_id, my_approval, decision, previous_status, note
         )
 
-    db.commit()
+        record_audit_event(
+            db,
+            entity_type="CONTRACT_APPROVAL",
+            entity_id=my_approval.id,
+            contract_id=contract_id,
+            action=AuditAction.APPROVAL_DECIDED,
+            actor_user_id=actor.id,
+            details=details,
+        )
+
+        if decision == ApprovalStatus.DONE and all(a.status == ApprovalStatus.DONE for a in approvals):
+            _promote_latest_draft_on_full_approval(db, contract, actor)
+        elif decision == ApprovalStatus.RETURNED and contract.status == ContractStatus.APPROVED:
+            contract.status = ContractStatus.IN_REVIEW
+            record_audit_event(
+                db,
+                entity_type="CONTRACT",
+                entity_id=contract_id,
+                contract_id=contract_id,
+                action=AuditAction.CONTRACT_UPDATED,
+                actor_user_id=actor.id,
+                details={"changed_fields": ["status"]},
+            )
+
+        db.flush()
+        if commit:
+            db.commit()
 
     return list(
         db.scalars(

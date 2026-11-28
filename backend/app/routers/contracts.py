@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user, require_role
@@ -21,6 +21,12 @@ from app.schemas.contract import (
 )
 from app.services import contract_service
 from app.services.bucket_service import business_today
+from app.services.concurrency_service import (
+    compute_request_hash,
+    format_etag,
+    parse_if_match,
+    run_idempotent,
+)
 
 router = APIRouter(prefix="/contracts", tags=["Contracts", "Workspace"])
 WRITE_ROLES = require_role(UserRole.PROCUREMENT, UserRole.ADMIN)
@@ -51,32 +57,79 @@ def list_contracts(
 @router.post("", response_model=ContractDetailOut, status_code=status.HTTP_201_CREATED)
 def create_contract(
     payload: ContractCreate,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(WRITE_ROLES),
     db: Session = Depends(get_db),
-) -> ContractDetailOut:
+):
     """Register a contract (PROCUREMENT, ADMIN)."""
-    return contract_service.create_contract(db, payload, current_user)
+
+    def _exec():
+        detail = contract_service.create_contract(db, payload, current_user, commit=False)
+        return detail, {"ETag": format_etag(detail.version)}
+
+    return run_idempotent(
+        db,
+        actor=current_user,
+        method="POST",
+        path="/api/v1/contracts",
+        idempotency_key=idempotency_key,
+        request_hash=compute_request_hash(payload.model_dump(mode="json")),
+        status_code=status.HTTP_201_CREATED,
+        execute=_exec,
+    )
 
 
 @router.get("/{contract_id}", response_model=ContractDetailOut)
 def get_contract(
     contract_id: uuid.UUID,
+    response: Response,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ContractDetailOut:
     """Get full contract detail (404 if missing or not visible)."""
-    return contract_service.get_contract_detail(db, contract_id, current_user)
+    detail = contract_service.get_contract_detail(db, contract_id, current_user)
+    response.headers["ETag"] = format_etag(detail.version)
+    return detail
 
 
 @router.patch("/{contract_id}", response_model=ContractDetailOut)
 def update_contract(
     contract_id: uuid.UUID,
     payload: ContractUpdate,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(WRITE_ROLES),
     db: Session = Depends(get_db),
-) -> ContractDetailOut:
+):
     """Partially update a contract (PROCUREMENT, ADMIN)."""
-    return contract_service.update_contract(db, contract_id, payload, current_user)
+    expected_version = parse_if_match(if_match)
+
+    def _exec():
+        detail = contract_service.update_contract(
+            db,
+            contract_id,
+            payload,
+            current_user,
+            expected_version=expected_version,
+            commit=False,
+        )
+        return detail, {"ETag": format_etag(detail.version)}
+
+    return run_idempotent(
+        db,
+        actor=current_user,
+        method="PATCH",
+        path=f"/api/v1/contracts/{contract_id}",
+        idempotency_key=idempotency_key,
+        request_hash=compute_request_hash(
+            {
+                "if_match": expected_version,
+                "body": payload.model_dump(mode="json", exclude_unset=True),
+            }
+        ),
+        status_code=status.HTTP_200_OK,
+        execute=_exec,
+    )
 
 
 @router.get("/{contract_id}/activity", response_model=list[ActivityEventOut])

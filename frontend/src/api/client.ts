@@ -89,6 +89,51 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 
 export interface ApiRequestOptions extends RequestInit {
   skipAuth?: boolean;
+  idempotencyKey?: string;
+  ifMatch?: string | number | null;
+}
+
+export interface RequestConcurrencyMeta {
+  idempotencyKey?: string;
+  ifMatch?: string | number | null;
+}
+
+let pendingConcurrencyMeta: RequestConcurrencyMeta | null = null;
+let lastResponseVersion: number | null = null;
+
+export function createIdempotencyKey(): string {
+  if (
+    typeof globalThis.crypto !== "undefined" &&
+    typeof globalThis.crypto.randomUUID === "function"
+  ) {
+    return globalThis.crypto.randomUUID();
+  }
+  return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+export function withRequestConcurrency<T>(
+  meta: RequestConcurrencyMeta,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const previous = pendingConcurrencyMeta;
+  pendingConcurrencyMeta = meta;
+  try {
+    return fn();
+  } finally {
+    pendingConcurrencyMeta = previous;
+  }
+}
+
+export function getLastResponseVersion(): number | null {
+  return lastResponseVersion;
+}
+
+function parseEtagVersion(etag: string | null): number | null {
+  if (!etag) return null;
+  const cleaned = etag.trim().replace(/^W\//, "").replace(/^"|"$/g, "");
+  if (!/^\d+$/.test(cleaned)) return null;
+  const parsed = Number(cleaned);
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : null;
 }
 
 async function parseErrorResponse(response: Response): Promise<ApiError> {
@@ -113,10 +158,23 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
   );
 }
 
-function buildHeaders(options: ApiRequestOptions, isJsonBody: boolean): Headers {
+function buildHeaders(
+  options: ApiRequestOptions,
+  isJsonBody: boolean,
+  concurrencyMeta: RequestConcurrencyMeta | null,
+): Headers {
   const headers = new Headers(options.headers);
   if (isJsonBody && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
+  }
+  const idempotencyKey =
+    options.idempotencyKey ?? concurrencyMeta?.idempotencyKey;
+  if (idempotencyKey && !headers.has("Idempotency-Key")) {
+    headers.set("Idempotency-Key", idempotencyKey);
+  }
+  const ifMatch = options.ifMatch ?? concurrencyMeta?.ifMatch;
+  if (ifMatch !== undefined && ifMatch !== null && !headers.has("If-Match")) {
+    headers.set("If-Match", `"${String(ifMatch).replace(/^"|"$/g, "")}"`);
   }
   const token = getAccessToken();
   if (!options.skipAuth && token) {
@@ -131,12 +189,16 @@ export async function apiFetch<T>(
 ): Promise<T> {
   const isJsonBody =
     options.body !== undefined && !(options.body instanceof FormData);
-  const headers = buildHeaders(options, isJsonBody);
+  const concurrencyMeta = pendingConcurrencyMeta;
+  pendingConcurrencyMeta = null;
+  const headers = buildHeaders(options, isJsonBody, concurrencyMeta);
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers,
   });
+
+  lastResponseVersion = parseEtagVersion(response.headers?.get?.("ETag") ?? null);
 
   if (!response.ok) {
     const err = await parseErrorResponse(response);

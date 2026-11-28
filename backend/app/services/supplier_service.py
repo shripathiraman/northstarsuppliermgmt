@@ -13,6 +13,7 @@ from app.models.user import User
 from app.repositories.contract_repository import escape_like
 from app.schemas.supplier import SupplierCreate, SupplierUpdate
 from app.services.audit_service import record_audit_event
+from app.services.concurrency_service import check_expected_version
 
 
 def _next_supplier_code(db: Session) -> str:
@@ -75,7 +76,13 @@ def _raise_supplier_integrity_error(exc: IntegrityError, country: str) -> None:
     ) from exc
 
 
-def create_supplier(db: Session, payload: SupplierCreate, actor: User) -> Supplier:
+def create_supplier(
+    db: Session,
+    payload: SupplierCreate,
+    actor: User,
+    *,
+    commit: bool = True,
+) -> Supplier:
     """Create a new supplier and record SUPPLIER_CREATED."""
     clean_name = payload.name.strip()
     clean_country = payload.country.strip().upper()
@@ -98,7 +105,11 @@ def create_supplier(db: Session, payload: SupplierCreate, actor: User) -> Suppli
         status=SupplierStatus.ACTIVE,
     )
     db.add(supplier)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        _raise_supplier_integrity_error(exc, clean_country)
 
     record_audit_event(
         db,
@@ -108,13 +119,14 @@ def create_supplier(db: Session, payload: SupplierCreate, actor: User) -> Suppli
         actor_user_id=actor.id,
         details={"supplier_code": supplier.supplier_code, "name": supplier.name},
     )
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        _raise_supplier_integrity_error(exc, clean_country)
-
-    db.refresh(supplier)
+    db.flush()
+    if commit:
+        try:
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            _raise_supplier_integrity_error(exc, clean_country)
+        db.refresh(supplier)
     return supplier
 
 
@@ -187,9 +199,24 @@ def update_supplier(
     supplier_id: uuid.UUID,
     payload: SupplierUpdate,
     actor: User,
+    *,
+    expected_version: int | None = None,
+    commit: bool = True,
 ) -> Supplier:
     """Partially update or deactivate a supplier."""
-    supplier = get_supplier(db, supplier_id)
+    supplier = db.scalar(
+        select(Supplier).where(Supplier.id == supplier_id).with_for_update()
+    )
+    if supplier is None:
+        raise AppError(404, "SUPPLIER_NOT_FOUND", "Supplier not found.")
+
+    check_expected_version(
+        supplier.version,
+        expected_version,
+        entity_label="Supplier",
+        error_code="STALE_SUPPLIER_VERSION",
+    )
+
     updates = payload.model_dump(exclude_unset=True)
     if not updates:
         return supplier
@@ -212,6 +239,7 @@ def update_supplier(
     changed_fields = _apply_supplier_updates(supplier, updates)
 
     if changed_fields:
+        supplier.version += 1
         record_audit_event(
             db,
             entity_type="SUPPLIER",
@@ -221,10 +249,13 @@ def update_supplier(
             details={"changed_fields": changed_fields, "status": supplier.status.value},
         )
     try:
-        db.commit()
+        db.flush()
+        if commit:
+            db.commit()
     except IntegrityError as exc:
         db.rollback()
         _raise_supplier_integrity_error(exc, new_country)
 
-    db.refresh(supplier)
+    if commit:
+        db.refresh(supplier)
     return supplier

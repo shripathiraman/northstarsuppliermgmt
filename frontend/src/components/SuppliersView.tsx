@@ -7,11 +7,14 @@ import {
 import { Building2, Pencil, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
+  ApiError,
   fetchSuppliers,
   updateSupplier,
+  withRequestConcurrency,
   type Supplier,
   type SupplierStatus,
 } from "../api";
+import { isStaleVersionError } from "../utils/concurrency";
 import { getCountryName } from "../utils/countries";
 import { usePagedSearch } from "../utils/useDebouncedValue";
 import { PaginationBar } from "./PaginationBar";
@@ -37,6 +40,7 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
   );
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const suppliersQuery = useQuery({
     queryKey: ["suppliers", debouncedSearch, statusFilter, page, pageSize],
@@ -52,11 +56,26 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
 
   const toggleStatusMutation = useMutation({
     mutationFn: (sup: Supplier) =>
-      updateSupplier(sup.id, {
-        status: sup.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
-      }),
+      withRequestConcurrency({ ifMatch: sup.version }, () =>
+        updateSupplier(sup.id, {
+          status: sup.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
+        }),
+      ),
+    onMutate: () => {
+      setActionError(null);
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+    },
+    onError: (err: unknown) => {
+      if (isStaleVersionError(err)) {
+        void queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+      }
+      if (err instanceof ApiError) {
+        setActionError(err.message);
+      } else {
+        setActionError("Unable to update supplier status. Please try again.");
+      }
     },
   });
 
@@ -138,6 +157,15 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
             )}
           </div>
         </div>
+
+        {actionError && (
+          <div
+            role="alert"
+            className="mx-5 mt-3 rounded-lg border border-[#f5c2bd] bg-[#fdecea] px-3 py-2 text-xs text-[#b42318]"
+          >
+            {actionError}
+          </div>
+        )}
 
         <div className="flex-1 overflow-auto" aria-busy={suppliersQuery.isFetching}>
           {suppliersQuery.isLoading ? (

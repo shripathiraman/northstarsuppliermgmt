@@ -46,4 +46,5 @@ class SupplierOut(OrmSchema):
     contact_name: str | None = None
     contact_email: ValidEmail | None = None
     status: SupplierStatus
+    version: int = 1
     created_at: datetime

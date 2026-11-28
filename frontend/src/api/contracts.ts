@@ -27,6 +27,7 @@ export interface Supplier {
   contact_name: string | null;
   contact_email: string | null;
   status: SupplierStatus;
+  version?: number;
   created_at: string;
 }
 
@@ -103,6 +104,7 @@ export interface ContractDetail extends ContractListItem {
   has_signed_copy?: boolean;
   signed_version?: ContractVersion | null;
   approvals: Approval[];
+  version?: number;
 }
 
 export interface ActivityEvent {
@@ -234,10 +236,15 @@ export function submitApprovalDecision(
   contractId: string,
   decision: "DONE" | "RETURNED",
   note?: string,
+  expectedVersionId?: string,
 ): Promise<Approval[]> {
   return apiFetch<Approval[]>(`/contracts/${contractId}/approvers/decision`, {
     method: "POST",
-    body: JSON.stringify({ decision, note: note?.trim() || undefined }),
+    body: JSON.stringify({
+      decision,
+      note: note?.trim() || undefined,
+      expected_version_id: expectedVersionId,
+    }),
   });
 }
 

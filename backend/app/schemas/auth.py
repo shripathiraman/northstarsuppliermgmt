@@ -44,6 +44,7 @@ class UserSummary(OrmSchema):
 
 class UserDetailOut(UserSummary):
     active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
 

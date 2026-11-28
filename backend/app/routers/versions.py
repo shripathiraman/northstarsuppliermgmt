@@ -2,15 +2,23 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, Response, UploadFile, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user, require_role
 from app.db.session import get_db
+from app.models.contract import Contract
 from app.models.enums import UserRole, VersionStatus
 from app.models.user import User
 from app.schemas.contract import ContractVersionOut
 from app.services import version_service
+from app.services.concurrency_service import (
+    compute_request_hash,
+    format_etag,
+    parse_if_match,
+    run_idempotent,
+)
 from app.services.version_service import PDF_MIME, get_storage
 from app.storage.postgres import PostgresDocumentStorage
 
@@ -36,22 +44,67 @@ def upload_contract_version(
     version_status: VersionStatus = Form(default=VersionStatus.DRAFT),
     is_signed: bool = Form(default=False),
     note: str | None = Form(default=None, max_length=500),
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(WRITE_ROLES),
     db: Session = Depends(get_db),
     storage: PostgresDocumentStorage = Depends(get_storage),
-) -> ContractVersionOut:
+):
     """Upload a PDF/DOCX document version (PROCUREMENT, ADMIN)."""
-    version = version_service.upload_version(
+    expected_version = parse_if_match(if_match)
+    if version_status != VersionStatus.DRAFT:
+        # Preserve existing 422 VERSION_APPROVAL_REQUIRES_REVIEW check before reading upload
+        version_service.upload_version(
+            db,
+            contract_id=contract_id,
+            upload=file,
+            version_status=version_status,
+            is_signed=is_signed,
+            note=note,
+            actor=current_user,
+            storage=storage,
+            expected_version=expected_version,
+        )
+
+    pre_read = version_service.validate_and_read_upload(file)
+    safe_name, _, _, digest = pre_read
+
+    def _exec():
+        version = version_service.upload_version(
+            db,
+            contract_id=contract_id,
+            version_status=version_status,
+            is_signed=is_signed,
+            note=note,
+            actor=current_user,
+            storage=storage,
+            expected_version=expected_version,
+            commit=False,
+            pre_read=pre_read,
+        )
+        contract_ver = db.scalar(select(Contract.version).where(Contract.id == contract_id))
+        headers = {"ETag": format_etag(int(contract_ver))} if contract_ver is not None else None
+        return ContractVersionOut.model_validate(version), headers
+
+    return run_idempotent(
         db,
-        contract_id=contract_id,
-        upload=file,
-        version_status=version_status,
-        is_signed=is_signed,
-        note=note,
         actor=current_user,
-        storage=storage,
+        method="POST",
+        path=f"/api/v1/contracts/{contract_id}/versions",
+        idempotency_key=idempotency_key,
+        request_hash=compute_request_hash(
+            {
+                "if_match": expected_version,
+                "version_status": version_status.value,
+                "is_signed": is_signed,
+                "note": note,
+                "file_name": safe_name,
+                "sha256": digest,
+            }
+        ),
+        status_code=status.HTTP_201_CREATED,
+        execute=_exec,
     )
-    return ContractVersionOut.model_validate(version)
 
 
 @router.get("/{version_id}/file")

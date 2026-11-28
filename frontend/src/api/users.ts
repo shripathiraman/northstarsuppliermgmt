@@ -4,6 +4,7 @@ import type { PaginatedResponse } from "./contracts";
 
 export interface AdminUser extends UserSummary {
   active: boolean;
+  version?: number;
   created_at: string;
   updated_at: string;
 }

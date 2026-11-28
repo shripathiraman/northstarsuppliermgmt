@@ -10,9 +10,11 @@ import {
   ApiError,
   fetchAdminUsers,
   updateAdminUser,
+  withRequestConcurrency,
   type AdminUser,
   type UserRole,
 } from "../api";
+import { isStaleVersionError } from "../utils/concurrency";
 import { formatUserRole } from "../utils/format";
 import { usePagedSearch } from "../utils/useDebouncedValue";
 import { PaginationBar } from "./PaginationBar";
@@ -66,7 +68,9 @@ export function UsersView({ currentUserId }: UsersViewProps) {
 
   const toggleActiveMutation = useMutation({
     mutationFn: (target: AdminUser) =>
-      updateAdminUser(target.id, { active: !target.active }),
+      withRequestConcurrency({ ifMatch: target.version }, () =>
+        updateAdminUser(target.id, { active: !target.active }),
+      ),
     onMutate: () => {
       setActionError(null);
     },
@@ -77,6 +81,9 @@ export function UsersView({ currentUserId }: UsersViewProps) {
       ]);
     },
     onError: (err: unknown) => {
+      if (isStaleVersionError(err)) {
+        void queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+      }
       if (err instanceof ApiError) {
         setActionError(err.message);
       } else {

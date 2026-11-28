@@ -15,6 +15,7 @@ from app.models.enums import (
     UserRole,
     VersionStatus,
 )
+from app.models.idempotency_key import IdempotencyKey
 from app.models.supplier import Supplier
 from app.models.user import User
 
@@ -29,6 +30,7 @@ __all__ = [
     "ContractType",
     "ContractVersion",
     "ContractVersionFile",
+    "IdempotencyKey",
     "Supplier",
     "SupplierStatus",
     "User",

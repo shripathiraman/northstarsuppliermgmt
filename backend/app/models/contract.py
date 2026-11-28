@@ -90,6 +90,9 @@ class Contract(Base):
         UUID(as_uuid=True), ForeignKey("northstar.users.id", ondelete="RESTRICT"), nullable=True
     )
     next_action_due: Mapped[date | None] = mapped_column(Date, nullable=True)
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
