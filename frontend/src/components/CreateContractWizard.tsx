@@ -46,23 +46,28 @@ function calculateNoticeDeadline(
   startDate: string,
   expiryDate: string,
   noticeDays: number,
-): { deadline: string | null; error: string | null } {
-  if (!startDate || !expiryDate) return { deadline: null, error: null };
+): { deadline: string | null; error: string | null; dateRangeError: string | null } {
+  if (!startDate || !expiryDate) {
+    return { deadline: null, error: null, dateRangeError: null };
+  }
   const start = new Date(`${startDate}T00:00:00Z`);
   const expiry = new Date(`${expiryDate}T00:00:00Z`);
   if (Number.isNaN(start.getTime()) || Number.isNaN(expiry.getTime())) {
-    return { deadline: null, error: null };
+    return { deadline: null, error: null, dateRangeError: null };
   }
   if (expiry <= start) {
+    const msg = "Expiry date must be after start date.";
     return {
       deadline: null,
-      error: "Expiry date must be after start date.",
+      error: msg,
+      dateRangeError: msg,
     };
   }
   if (!Number.isFinite(noticeDays) || noticeDays < 0 || noticeDays > 730) {
     return {
       deadline: null,
       error: "Notice period must be between 0 and 730 days.",
+      dateRangeError: null,
     };
   }
   const notice = new Date(expiry.getTime() - noticeDays * 86400000);
@@ -70,9 +75,10 @@ function calculateNoticeDeadline(
     return {
       deadline: null,
       error: "Calculated notice deadline cannot be before start date.",
+      dateRangeError: null,
     };
   }
-  return { deadline: notice.toISOString().slice(0, 10), error: null };
+  return { deadline: notice.toISOString().slice(0, 10), error: null, dateRangeError: null };
 }
 
 export function CreateContractWizard({
@@ -494,7 +500,10 @@ export function CreateContractWizard({
                   type="date"
                   required
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    if (step1Error) setStep1Error(null);
+                  }}
                   className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
                 />
               </div>
@@ -511,9 +520,29 @@ export function CreateContractWizard({
                   type="date"
                   required
                   value={expiryDate}
-                  onChange={(e) => setExpiryDate(e.target.value)}
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                  aria-invalid={Boolean(noticeCalc.dateRangeError)}
+                  aria-describedby={
+                    noticeCalc.dateRangeError ? "c-expiry-error" : undefined
+                  }
+                  onChange={(e) => {
+                    setExpiryDate(e.target.value);
+                    if (step1Error) setStep1Error(null);
+                  }}
+                  className={`mt-1 h-9.5 w-full rounded-lg border px-3 text-sm focus:outline-2 ${
+                    noticeCalc.dateRangeError
+                      ? "border-[#b42318] focus:border-[#b42318] focus:outline-[#b42318]/25"
+                      : "border-[#d0d5dd] focus:border-[#1d4ed8] focus:outline-[#1d4ed8]/25"
+                  }`}
                 />
+                {noticeCalc.dateRangeError && (
+                  <p
+                    id="c-expiry-error"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-[#b42318]"
+                  >
+                    {noticeCalc.dateRangeError}
+                  </p>
+                )}
               </div>
 
               <div>

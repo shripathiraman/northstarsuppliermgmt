@@ -197,7 +197,7 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 7. **User Management (`ADMIN` only):** Sign in with `admin@northstar.test` / `Northstar#2026`, open the **Users** sidebar tab, and verify user search, role/status filters, creating a new user, editing profile/role/password, and activating/deactivating accounts (with self-deactivation and self-demotion guardrails).
 8. **Verify Tests:**
    - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`25` tests)
-   - Frontend: `npm test` inside `frontend/` (`18` tests)
+   - Frontend: `npm test` inside `frontend/` (`19` tests)
 
 ---
 

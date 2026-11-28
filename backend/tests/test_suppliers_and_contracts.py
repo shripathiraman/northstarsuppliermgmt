@@ -146,22 +146,36 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     assert r_patch.json()["notice_deadline"] == "2026-12-01"
     assert r_patch.json()["bucket"] == "AT_RISK"
 
-    # AC-8.3: expiry_date <= start_date -> INVALID_DATE_RANGE
-    r_bad_dates = client.post(
-        "/api/v1/contracts",
-        json={
-            "title": "Bad Dates",
-            "supplier_id": str(sup.id),
-            "owner_user_id": str(owner.id),
-            "contract_type": "SERVICES",
-            "start_date": "2026-11-01",
-            "expiry_date": "2026-11-01",
-            "notice_period_days": 0,
-        },
+    # AC-8.3: expiry_date <= start_date (equal or earlier) -> INVALID_DATE_RANGE on POST & PATCH
+    for bad_start, bad_expiry in (
+        ("2026-11-01", "2026-11-01"),
+        ("2026-11-01", "2026-10-15"),
+    ):
+        r_bad_dates = client.post(
+            "/api/v1/contracts",
+            json={
+                "title": "Bad Dates",
+                "supplier_id": str(sup.id),
+                "owner_user_id": str(owner.id),
+                "contract_type": "SERVICES",
+                "start_date": bad_start,
+                "expiry_date": bad_expiry,
+                "notice_period_days": 0,
+            },
+            headers=meera_hdr,
+        )
+        assert r_bad_dates.status_code == 422
+        assert r_bad_dates.json()["error"]["code"] == "INVALID_DATE_RANGE"
+        assert r_bad_dates.json()["error"]["message"] == "Expiry date must be after start date."
+        assert r_bad_dates.json()["error"]["details"][0]["field"] == "expiry_date"
+
+    r_patch_bad_dates = client.patch(
+        f"/api/v1/contracts/{c1.id}",
+        json={"start_date": "2028-01-01"},
         headers=meera_hdr,
     )
-    assert r_bad_dates.status_code == 422
-    assert r_bad_dates.json()["error"]["code"] == "INVALID_DATE_RANGE"
+    assert r_patch_bad_dates.status_code == 422
+    assert r_patch_bad_dates.json()["error"]["code"] == "INVALID_DATE_RANGE"
 
     # AC-8.4: notice_deadline < start_date -> NOTICE_BEFORE_START
     r_notice = client.post(

@@ -40,16 +40,21 @@ def _validate_dates(start_date: date, expiry_date: date, notice_period_days: int
         raise AppError(
             422,
             "INVALID_DATE_RANGE",
-            "expiry_date must be after start_date.",
-            details=[{"field": "expiry_date", "issue": "must be > start_date"}],
+            "Expiry date must be after start date.",
+            details=[{"field": "expiry_date", "issue": "Expiry date must be after start date."}],
         )
     notice_deadline = expiry_date - timedelta(days=notice_period_days)
     if notice_deadline < start_date:
         raise AppError(
             422,
             "NOTICE_BEFORE_START",
-            "Calculated notice_deadline cannot be before start_date.",
-            details=[{"field": "notice_period_days", "issue": "notice_deadline < start_date"}],
+            "Calculated notice deadline cannot be before start date.",
+            details=[
+                {
+                    "field": "notice_period_days",
+                    "issue": "Calculated notice deadline cannot be before start date.",
+                }
+            ],
         )
 
 
