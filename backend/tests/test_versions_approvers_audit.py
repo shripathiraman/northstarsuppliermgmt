@@ -1,0 +1,245 @@
+"""Tests for US-6, US-9, US-10, AC-X.1, and AC-X.2 (Versions, View source, Approvers, Audit)."""
+
+import io
+from pathlib import Path
+
+import pytest
+from docx import Document
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
+
+from app.main import app
+from app.models.contract import Contract
+from app.models.enums import VersionStatus
+from app.models.user import User
+from app.services.version_service import get_storage
+from app.storage.local import LocalFileStorage, StorageUnavailableError
+
+
+def _make_docx_bytes() -> bytes:
+    doc = Document()
+    doc.add_paragraph("Northstar test DOCX")
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def test_version_upload_supersede_and_view_source(client, db_session, auth_headers):
+    """AC-6.1..AC-6.5, AC-9.1..AC-9.2, AC-9.7: Upload DRAFT/APPROVED, supersede previous, stream PDF/DOCX + audit."""
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    c1 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
+    c3 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0003"))
+    assert c1 and c3
+
+    # Upload v4 DRAFT PDF
+    pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+    r_v4 = client.post(
+        f"/api/v1/contracts/{c1.id}/versions",
+        data={"version_status": "DRAFT", "note": "Redline v4"},
+        files={"file": ("Apex_v4.pdf", pdf_bytes, "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert r_v4.status_code == 201
+    v4 = r_v4.json()
+    assert v4["version_no"] == 4
+    assert v4["version_status"] == "DRAFT"
+    assert v4["note"] == "Redline v4"
+
+    # Upload v5 APPROVED PDF -> supersedes v3
+    r_v5 = client.post(
+        f"/api/v1/contracts/{c1.id}/versions",
+        data={"version_status": "APPROVED"},
+        files={"file": ("Apex_v5.pdf", pdf_bytes, "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert r_v5.status_code == 201
+    v5 = r_v5.json()
+    assert v5["version_no"] == 5
+    assert v5["version_status"] == "APPROVED"
+
+    versions = client.get(f"/api/v1/contracts/{c1.id}/versions", headers=meera_hdr).json()
+    by_no = {v["version_no"]: v for v in versions}
+    assert by_no[3]["version_status"] == "SUPERSEDED"
+    assert by_no[5]["version_status"] == "APPROVED"
+
+    # View source PDF -> inline + DOCUMENT_VIEWED audit event
+    r_pdf = client.get(f"/api/v1/contracts/{c1.id}/versions/{v5['id']}/file", headers=meera_hdr)
+    assert r_pdf.status_code == 200
+    assert r_pdf.headers["content-type"].startswith("application/pdf")
+    assert "inline" in r_pdf.headers["content-disposition"]
+
+    activity = client.get(f"/api/v1/contracts/{c1.id}/activity?limit=5", headers=meera_hdr).json()
+    assert activity[0]["action"] == "DOCUMENT_VIEWED"
+
+    # View source DOCX (C3 v1) -> attachment
+    c3_v1 = c3.versions[0]
+    r_docx = client.get(f"/api/v1/contracts/{c3.id}/versions/{c3_v1.id}/file", headers=meera_hdr)
+    assert r_docx.status_code == 200
+    assert "attachment" in r_docx.headers["content-disposition"]
+
+    # Upload valid DOCX
+    r_up_docx = client.post(
+        f"/api/v1/contracts/{c3.id}/versions",
+        data={"version_status": "APPROVED"},
+        files={
+            "file": (
+                "Vertex_v2.docx",
+                _make_docx_bytes(),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
+        headers=meera_hdr,
+    )
+    assert r_up_docx.status_code == 201
+    assert r_up_docx.json()["version_no"] == 2
+
+
+def test_version_upload_negative_and_storage_errors(client, db_session, auth_headers, tmp_path: Path):
+    """AC-9.3..AC-9.6, AC-9.8, AC-6.6: Spoofed MIME, >20MB, 0-byte, storage 503 rollback, missing file 404."""
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    legal_hdr = auth_headers("daniel.weber@northstar.test")
+    c1 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
+    assert c1 is not None
+
+    # AC-9.8: Legal cannot upload
+    r_forbid = client.post(
+        f"/api/v1/contracts/{c1.id}/versions",
+        data={"version_status": "DRAFT"},
+        files={"file": ("x.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")},
+        headers=legal_hdr,
+    )
+    assert r_forbid.status_code == 403
+
+    # AC-9.3: .exe renamed to .pdf -> 415 UNSUPPORTED_FILE_TYPE
+    r_exe = client.post(
+        f"/api/v1/contracts/{c1.id}/versions",
+        data={"version_status": "DRAFT"},
+        files={"file": ("malware.pdf", b"MZ\x90\x00\x03\x00\x00\x00", "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert r_exe.status_code == 415
+    assert r_exe.json()["error"]["code"] == "UNSUPPORTED_FILE_TYPE"
+
+    # AC-9.5: 0-byte file -> 422 EMPTY_FILE
+    r_empty = client.post(
+        f"/api/v1/contracts/{c1.id}/versions",
+        data={"version_status": "DRAFT"},
+        files={"file": ("empty.pdf", b"", "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert r_empty.status_code == 422
+    assert r_empty.json()["error"]["code"] == "EMPTY_FILE"
+
+    # AC-9.4: > 20 MB -> 413 FILE_TOO_LARGE
+    big = b"%PDF-1.4\n" + (b"0" * (20 * 1024 * 1024 + 10))
+    r_big = client.post(
+        f"/api/v1/contracts/{c1.id}/versions",
+        data={"version_status": "DRAFT"},
+        files={"file": ("big.pdf", big, "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert r_big.status_code == 413
+    assert r_big.json()["error"]["code"] == "FILE_TOO_LARGE"
+
+    # AC-9.6: Storage write fails -> 503 STORAGE_UNAVAILABLE and no row created
+    class FailingStorage(LocalFileStorage):
+        def save_from_path(self, storage_key: str, src_path: Path) -> Path:
+            raise StorageUnavailableError("Disk offline")
+
+    app.dependency_overrides[get_storage] = lambda: FailingStorage(tmp_path)
+    r_503 = client.post(
+        f"/api/v1/contracts/{c1.id}/versions",
+        data={"version_status": "DRAFT"},
+        files={"file": ("v4.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert r_503.status_code == 503
+    assert r_503.json()["error"]["code"] == "STORAGE_UNAVAILABLE"
+
+    # AC-6.6: Missing file on disk -> 404 FILE_NOT_FOUND
+    empty_dir = tmp_path / "missing_store"
+    empty_dir.mkdir()
+    app.dependency_overrides[get_storage] = lambda: LocalFileStorage(empty_dir)
+    c1_v3 = next(v for v in c1.versions if v.version_status == VersionStatus.APPROVED)
+    r_missing = client.get(f"/api/v1/contracts/{c1.id}/versions/{c1_v3.id}/file", headers=meera_hdr)
+    assert r_missing.status_code == 404
+    assert r_missing.json()["error"]["code"] == "FILE_NOT_FOUND"
+
+
+def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth_headers):
+    """AC-10.1..AC-10.6: Replace approvers, reject self-approval and duplicates, enforce RBAC."""
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    owner_hdr = auth_headers("kavya.rao@northstar.test")
+
+    c4 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
+    meera = db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    sofia = db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
+    lucas = db_session.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
+    kavya = db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    assert c4 and meera and sofia and lucas and kavya
+
+    # AC-10.6: Business owner cannot PUT approvers
+    r_forbid = client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={"approvers": []},
+        headers=owner_hdr,
+    )
+    assert r_forbid.status_code == 403
+
+    # AC-10.3: Self-approval (Kavya owns C4)
+    r_self = client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={
+            "approvers": [
+                {"approver_user_id": str(kavya.id), "approver_role": "LEGAL", "sequence": 1, "status": "PENDING"}
+            ]
+        },
+        headers=meera_hdr,
+    )
+    assert r_self.status_code == 422
+    assert r_self.json()["error"]["code"] == "SELF_APPROVAL_NOT_ALLOWED"
+
+    # AC-10.4: Duplicate approver
+    r_dup = client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={
+            "approvers": [
+                {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 1, "status": "PENDING"},
+                {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
+            ]
+        },
+        headers=meera_hdr,
+    )
+    assert r_dup.status_code == 422
+    assert r_dup.json()["error"]["code"] == "DUPLICATE_APPROVER"
+
+    # AC-10.1: Assign Meera DONE, Sofia PENDING, Lucas PENDING
+    r_put = client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={
+            "approvers": [
+                {"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT", "sequence": 1, "status": "DONE"},
+                {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
+                {"approver_user_id": str(lucas.id), "approver_role": "SECURITY", "sequence": 3, "status": "PENDING"},
+            ]
+        },
+        headers=meera_hdr,
+    )
+    assert r_put.status_code == 200
+    assert len(r_put.json()) == 3
+
+    lucas_summary = client.get("/api/v1/workspace/summary", headers=auth_headers("lucas.klein@northstar.test")).json()
+    assert lucas_summary["awaiting_me"] == 2  # C3 + C4
+
+
+def test_audit_events_append_only_in_db(db_session):
+    """AC-X.2: UPDATE and DELETE on northstar.audit_events are refused by PostgreSQL."""
+    with pytest.raises(DBAPIError):
+        db_session.execute(text("UPDATE northstar.audit_events SET entity_type = 'TAMPERED'"))
+        db_session.flush()
+    db_session.rollback()
+
+    with pytest.raises(DBAPIError):
+        db_session.execute(text("DELETE FROM northstar.audit_events"))
+        db_session.flush()
+    db_session.rollback()

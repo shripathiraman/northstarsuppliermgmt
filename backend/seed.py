@@ -3,7 +3,7 @@
 import hashlib
 import io
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import bcrypt
@@ -460,7 +460,7 @@ def seed_database() -> None:
                 VersionStatus.SUPERSEDED,
                 "Apex_Support_Renewal_v1.pdf",
                 PDF_MIME,
-                datetime(2026, 9, 2, 10, 0, tzinfo=timezone.utc),
+                datetime(2026, 9, 2, 10, 0, tzinfo=UTC),
                 "Initial renewal draft from supplier.",
             ),
             (
@@ -469,7 +469,7 @@ def seed_database() -> None:
                 VersionStatus.SUPERSEDED,
                 "Apex_Support_Renewal_v2.pdf",
                 PDF_MIME,
-                datetime(2026, 10, 10, 14, 30, tzinfo=timezone.utc),
+                datetime(2026, 10, 10, 14, 30, tzinfo=UTC),
                 "Updated SLA credits and notice clause.",
             ),
             (
@@ -478,7 +478,7 @@ def seed_database() -> None:
                 VersionStatus.APPROVED,
                 "Apex_Support_Renewal_v3.pdf",
                 PDF_MIME,
-                datetime(2026, 11, 12, 9, 14, tzinfo=timezone.utc),
+                datetime(2026, 11, 12, 9, 14, tzinfo=UTC),
                 "Approved commercial terms for renewal.",
             ),
             (
@@ -487,7 +487,7 @@ def seed_database() -> None:
                 VersionStatus.APPROVED,
                 "Orbit_Courier_SLA_v1.pdf",
                 PDF_MIME,
-                datetime(2026, 10, 20, 11, 0, tzinfo=timezone.utc),
+                datetime(2026, 10, 20, 11, 0, tzinfo=UTC),
                 "Baseline executed Courier SLA.",
             ),
             (
@@ -496,7 +496,7 @@ def seed_database() -> None:
                 VersionStatus.DRAFT,
                 "Orbit_Courier_SLA_v2.pdf",
                 PDF_MIME,
-                datetime(2026, 11, 18, 16, 15, tzinfo=timezone.utc),
+                datetime(2026, 11, 18, 16, 15, tzinfo=UTC),
                 "Draft amendment for Q1 rate card.",
             ),
             (
@@ -505,7 +505,7 @@ def seed_database() -> None:
                 VersionStatus.DRAFT,
                 "Vertex_Licence_Renewal_v1.docx",
                 DOCX_MIME,
-                datetime(2026, 11, 15, 10, 30, tzinfo=timezone.utc),
+                datetime(2026, 11, 15, 10, 30, tzinfo=UTC),
                 "Redlined licence renewal draft awaiting security review.",
             ),
             (
@@ -514,7 +514,7 @@ def seed_database() -> None:
                 VersionStatus.APPROVED,
                 "Northwind_Hosting_v1.pdf",
                 PDF_MIME,
-                datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc),
+                datetime(2026, 11, 1, 9, 0, tzinfo=UTC),
                 "Approved cloud hosting master agreement.",
             ),
             (
@@ -523,7 +523,7 @@ def seed_database() -> None:
                 VersionStatus.APPROVED,
                 "Meridian_Cleaning_v1.pdf",
                 PDF_MIME,
-                datetime(2025, 9, 25, 15, 0, tzinfo=timezone.utc),
+                datetime(2025, 9, 25, 15, 0, tzinfo=UTC),
                 "Executed facilities cleaning agreement.",
             ),
         ]
@@ -533,7 +533,7 @@ def seed_database() -> None:
         audit_rows: list[AuditEvent] = []
 
         # Supplier + Contract creation audit events
-        for skey, sup in suppliers_spec.items():
+        for sup in suppliers_spec.values():
             audit_rows.append(
                 AuditEvent(
                     entity_type="SUPPLIER",
@@ -541,12 +541,12 @@ def seed_database() -> None:
                     contract_id=None,
                     action=AuditAction.SUPPLIER_CREATED,
                     actor_user_id=meera_id,
-                    occurred_at=datetime(2026, 9, 1, 9, 0, tzinfo=timezone.utc),
+                    occurred_at=datetime(2026, 9, 1, 9, 0, tzinfo=UTC),
                     details={"supplier_code": sup.supplier_code, "name": sup.name},
                 )
             )
 
-        for ckey, con in contracts_spec.items():
+        for con in contracts_spec.values():
             audit_rows.append(
                 AuditEvent(
                     entity_type="CONTRACT",
@@ -554,7 +554,7 @@ def seed_database() -> None:
                     contract_id=con.id,
                     action=AuditAction.CONTRACT_CREATED,
                     actor_user_id=meera_id,
-                    occurred_at=datetime(2026, 9, 1, 10, 0, tzinfo=timezone.utc),
+                    occurred_at=datetime(2026, 9, 1, 10, 0, tzinfo=UTC),
                     details={"contract_ref": con.contract_ref, "title": con.title},
                 )
             )
@@ -628,7 +628,7 @@ def seed_database() -> None:
                     contract_id=con.id,
                     action=AuditAction.APPROVERS_ASSIGNED,
                     actor_user_id=meera_id,
-                    occurred_at=datetime(2026, 11, 19, 10, 0, tzinfo=timezone.utc),
+                    occurred_at=datetime(2026, 11, 19, 10, 0, tzinfo=UTC),
                     details={"contract_ref": con.contract_ref},
                 )
             )

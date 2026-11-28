@@ -1,0 +1,287 @@
+"""Contract registration, update, and detail assembly."""
+
+import uuid
+from datetime import date, timedelta
+from decimal import Decimal
+
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session, joinedload
+
+from app.errors import AppError
+from app.models.audit_event import AuditEvent
+from app.models.contract import Contract
+from app.models.contract_version import ContractVersion
+from app.models.enums import AuditAction, SupplierStatus, VersionStatus
+from app.models.supplier import Supplier
+from app.models.user import User
+from app.repositories.contract_repository import get_visible_contract
+from app.schemas.auth import UserSummary
+from app.schemas.contract import (
+    ActivityEventOut,
+    ApprovalOut,
+    ContractCreate,
+    ContractDetailOut,
+    ContractUpdate,
+    ContractVersionOut,
+    NextActionOut,
+)
+from app.schemas.supplier import SupplierOut
+from app.services.audit_service import format_activity_label, record_audit_event
+from app.services.bucket_service import business_today, compute_contract_bucket
+
+
+def _next_contract_ref(db: Session, year: int) -> str:
+    seq_val = db.execute(text("SELECT nextval('northstar.contract_ref_seq')")).scalar_one()
+    return f"NS-{year}-{int(seq_val):04d}"
+
+
+def _validate_dates(start_date: date, expiry_date: date, notice_period_days: int) -> None:
+    if expiry_date <= start_date:
+        raise AppError(
+            422,
+            "INVALID_DATE_RANGE",
+            "expiry_date must be after start_date.",
+            details=[{"field": "expiry_date", "issue": "must be > start_date"}],
+        )
+    notice_deadline = expiry_date - timedelta(days=notice_period_days)
+    if notice_deadline < start_date:
+        raise AppError(
+            422,
+            "NOTICE_BEFORE_START",
+            "Calculated notice_deadline cannot be before start_date.",
+            details=[{"field": "notice_period_days", "issue": "notice_deadline < start_date"}],
+        )
+
+
+def _require_user(db: Session, user_id: uuid.UUID, code: str, field: str) -> User:
+    user = db.get(User, user_id)
+    if user is None or not user.active:
+        raise AppError(
+            422,
+            code,
+            f"Referenced user ({field}) was not found.",
+            details=[{"field": field, "issue": "unknown or inactive user"}],
+        )
+    return user
+
+
+def select_current_version(versions: list[ContractVersion]) -> tuple[ContractVersion | None, bool]:
+    """Apply BR-9: latest APPROVED version, else latest DRAFT."""
+    approved = [v for v in versions if v.version_status == VersionStatus.APPROVED]
+    if approved:
+        latest = max(approved, key=lambda v: v.version_no)
+        return latest, True
+    drafts = [v for v in versions if v.version_status == VersionStatus.DRAFT]
+    if drafts:
+        latest = max(drafts, key=lambda v: v.version_no)
+        return latest, False
+    return None, False
+
+
+def build_contract_detail(contract: Contract, viewer: User, today: date) -> ContractDetailOut:
+    """Serialize a Contract ORM object into ContractDetailOut."""
+    bucket, days_to_notice, is_expired = compute_contract_bucket(
+        contract.status,
+        contract.expiry_date,
+        contract.notice_deadline,
+        today,
+    )
+    awaiting_me = any(
+        a.approver_user_id == viewer.id and a.status.value in ("PENDING", "IN_REVIEW")
+        for a in contract.approvals
+    )
+
+    next_action = None
+    if contract.next_action_text or contract.next_action_owner or contract.next_action_due:
+        next_action = NextActionOut(
+            text=contract.next_action_text or "",
+            owner=(
+                UserSummary.model_validate(contract.next_action_owner)
+                if contract.next_action_owner
+                else None
+            ),
+            due_date=contract.next_action_due,
+        )
+
+    current_ver, current_is_approved = select_current_version(contract.versions)
+    current_ver_out = ContractVersionOut.model_validate(current_ver) if current_ver else None
+
+    return ContractDetailOut(
+        id=contract.id,
+        contract_ref=contract.contract_ref,
+        title=contract.title,
+        supplier_name=contract.supplier.name,
+        notice_deadline=contract.notice_deadline,
+        days_to_notice=days_to_notice,
+        bucket=bucket,
+        awaiting_me=awaiting_me,
+        status=contract.status,
+        supplier=SupplierOut.model_validate(contract.supplier),
+        owner=UserSummary.model_validate(contract.owner),
+        contract_type=contract.contract_type,
+        start_date=contract.start_date,
+        expiry_date=contract.expiry_date,
+        notice_period_days=contract.notice_period_days,
+        is_expired=is_expired,
+        value=float(contract.value) if contract.value is not None else None,
+        currency=contract.currency,
+        next_action=next_action,
+        current_version=current_ver_out,
+        current_version_is_approved=current_is_approved,
+        approvals=[
+            ApprovalOut.model_validate(a)
+            for a in sorted(contract.approvals, key=lambda item: item.sequence)
+        ],
+    )
+
+
+def create_contract(db: Session, payload: ContractCreate, actor: User) -> ContractDetailOut:
+    """Register a new contract, calculate notice_deadline, and record audit event."""
+    _validate_dates(payload.start_date, payload.expiry_date, payload.notice_period_days)
+
+    supplier = db.get(Supplier, payload.supplier_id)
+    if supplier is None:
+        raise AppError(
+            422,
+            "SUPPLIER_NOT_FOUND",
+            "Supplier does not exist.",
+            details=[{"field": "supplier_id", "issue": "not found"}],
+        )
+    if supplier.status != SupplierStatus.ACTIVE:
+        raise AppError(
+            422,
+            "SUPPLIER_INACTIVE",
+            "Cannot create a contract for an inactive supplier.",
+            details=[{"field": "supplier_id", "issue": "supplier is INACTIVE"}],
+        )
+
+    _require_user(db, payload.owner_user_id, "OWNER_NOT_FOUND", "owner_user_id")
+    if payload.next_action_owner_id is not None:
+        _require_user(db, payload.next_action_owner_id, "USER_NOT_FOUND", "next_action_owner_id")
+
+    today = business_today()
+    contract = Contract(
+        contract_ref=_next_contract_ref(db, today.year),
+        title=payload.title.strip(),
+        supplier_id=supplier.id,
+        owner_user_id=payload.owner_user_id,
+        contract_type=payload.contract_type,
+        status=payload.status,
+        start_date=payload.start_date,
+        expiry_date=payload.expiry_date,
+        notice_period_days=payload.notice_period_days,
+        value=Decimal(str(payload.value)) if payload.value is not None else None,
+        currency=payload.currency,
+        next_action_text=payload.next_action_text,
+        next_action_owner_id=payload.next_action_owner_id,
+        next_action_due=payload.next_action_due,
+    )
+    db.add(contract)
+    db.flush()
+
+    record_audit_event(
+        db,
+        entity_type="CONTRACT",
+        entity_id=contract.id,
+        contract_id=contract.id,
+        action=AuditAction.CONTRACT_CREATED,
+        actor_user_id=actor.id,
+        details={"contract_ref": contract.contract_ref, "title": contract.title},
+    )
+    db.commit()
+
+    loaded = get_visible_contract(db, actor, contract.id)
+    assert loaded is not None
+    return build_contract_detail(loaded, actor, today)
+
+
+def get_contract_detail(db: Session, contract_id: uuid.UUID, viewer: User) -> ContractDetailOut:
+    """Return full detail for a visible contract or raise 404 CONTRACT_NOT_FOUND."""
+    contract = get_visible_contract(db, viewer, contract_id)
+    if contract is None:
+        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+    return build_contract_detail(contract, viewer, business_today())
+
+
+def update_contract(
+    db: Session,
+    contract_id: uuid.UUID,
+    payload: ContractUpdate,
+    actor: User,
+) -> ContractDetailOut:
+    """Partially update a contract; notice_deadline is recalculated by PostgreSQL."""
+    contract = db.get(Contract, contract_id)
+    if contract is None:
+        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+
+    updates = payload.model_dump(exclude_unset=True)
+    if updates:
+        if "owner_user_id" in updates and updates["owner_user_id"] is not None:
+            _require_user(db, updates["owner_user_id"], "OWNER_NOT_FOUND", "owner_user_id")
+        if "next_action_owner_id" in updates and updates["next_action_owner_id"] is not None:
+            _require_user(db, updates["next_action_owner_id"], "USER_NOT_FOUND", "next_action_owner_id")
+
+        new_start = updates.get("start_date", contract.start_date)
+        new_expiry = updates.get("expiry_date", contract.expiry_date)
+        new_notice = updates.get("notice_period_days", contract.notice_period_days)
+        _validate_dates(new_start, new_expiry, new_notice)
+
+        changed_fields: list[str] = []
+        for field, val in updates.items():
+            if field == "title" and val is not None:
+                val = val.strip()
+            elif field == "value" and val is not None:
+                val = Decimal(str(val))
+            if getattr(contract, field) != val:
+                setattr(contract, field, val)
+                changed_fields.append(field)
+
+        if changed_fields:
+            record_audit_event(
+                db,
+                entity_type="CONTRACT",
+                entity_id=contract.id,
+                contract_id=contract.id,
+                action=AuditAction.CONTRACT_UPDATED,
+                actor_user_id=actor.id,
+                details={"changed_fields": changed_fields},
+            )
+        db.commit()
+        db.expire(contract)
+
+    loaded = get_visible_contract(db, actor, contract_id)
+    assert loaded is not None
+    return build_contract_detail(loaded, actor, business_today())
+
+
+def list_contract_activity(
+    db: Session,
+    contract_id: uuid.UUID,
+    viewer: User,
+    *,
+    limit: int = 10,
+) -> list[ActivityEventOut]:
+    """Return newest audit events for a visible contract."""
+    contract = get_visible_contract(db, viewer, contract_id)
+    if contract is None:
+        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+
+    events = list(
+        db.scalars(
+            select(AuditEvent)
+            .options(joinedload(AuditEvent.actor))
+            .where(AuditEvent.contract_id == contract_id)
+            .order_by(AuditEvent.occurred_at.desc())
+            .limit(limit)
+        ).all()
+    )
+    return [
+        ActivityEventOut(
+            id=ev.id,
+            action=ev.action.value,
+            label=format_activity_label(ev),
+            actor=UserSummary.model_validate(ev.actor),
+            occurred_at=ev.occurred_at,
+        )
+        for ev in events
+    ]

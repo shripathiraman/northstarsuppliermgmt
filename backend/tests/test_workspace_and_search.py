@@ -1,0 +1,157 @@
+"""Tests for US-2, US-3, US-4, and US-5 (Summary, Buckets, List order, Search, Detail)."""
+
+from datetime import date, timedelta
+
+from sqlalchemy import select
+
+from app.models.contract import Contract
+from app.models.enums import ContractType
+from app.models.supplier import Supplier
+from app.models.user import User
+
+
+def test_workspace_summary_counts_under_all(client, auth_headers):
+    """AC-2.1, AC-2.2, AC-2.12, AC-2.14: Summary counts match list totals for every user."""
+    expected_awaiting = {
+        "meera.iyer@northstar.test": 2,
+        "daniel.weber@northstar.test": 2,
+        "sofia.marques@northstar.test": 2,
+        "lucas.klein@northstar.test": 1,
+        "kavya.rao@northstar.test": 0,
+        "tom.becker@northstar.test": 0,
+        "nina.patel@northstar.test": 0,
+    }
+    for email, exp_awaiting in expected_awaiting.items():
+        hdr = auth_headers(email)
+        summary = client.get("/api/v1/workspace/summary", headers=hdr).json()
+        assert summary["as_of"] == "2026-11-28"
+        assert summary["due_soon"] == 3
+        assert summary["at_risk"] == 1
+        assert summary["awaiting_me"] == exp_awaiting
+
+        # AC-2.14: tile counts equal list totals
+        for bucket, count in [
+            ("DUE_SOON", summary["due_soon"]),
+            ("AWAITING_ME", summary["awaiting_me"]),
+            ("AT_RISK", summary["at_risk"]),
+        ]:
+            lst = client.get(f"/api/v1/contracts?bucket={bucket}", headers=hdr).json()
+            assert lst["total"] == count
+
+
+def test_list_sort_order_and_expired_last(client, auth_headers):
+    """AC-3.1, AC-2.9: Contracts sorted by nearest notice_deadline with expired C6 last."""
+    resp = client.get("/api/v1/contracts", headers=auth_headers("meera.iyer@northstar.test"))
+    assert resp.status_code == 200
+    refs = [item["contract_ref"] for item in resp.json()["items"]]
+    assert refs == [
+        "NS-2026-0002",  # C2: 2026-12-17
+        "NS-2026-0004",  # C4: 2027-01-05
+        "NS-2026-0001",  # C1: 2027-01-30
+        "NS-2026-0003",  # C3: 2027-02-20
+        "NS-2026-0005",  # C5: 2027-07-02
+        "NS-2026-0006",  # C6: EXPIRED
+    ]
+    c6_item = resp.json()["items"][-1]
+    assert c6_item["bucket"] == "EXPIRED"
+
+
+def test_bucket_boundary_dates(client, db_session, auth_headers):
+    """AC-2.5, AC-2.6, AC-2.7, AC-2.8: Exact 30/31/90/91 and passed-notice boundaries."""
+    today = date(2026, 11, 28)
+    sup = db_session.scalar(select(Supplier).where(Supplier.supplier_code == "SUP-0001"))
+    owner = db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    assert sup is not None and owner is not None
+
+    cases = [
+        ("Boundary 30d", 30, "AT_RISK"),
+        ("Boundary 31d", 31, "DUE_SOON"),
+        ("Boundary 90d", 90, "DUE_SOON"),
+        ("Boundary 91d", 91, None),
+        ("Notice passed 5d", -5, "AT_RISK"),
+    ]
+    hdr = auth_headers("meera.iyer@northstar.test")
+    for idx, (label, days_away, expected_bucket) in enumerate(cases, start=1):
+        notice_deadline = today + timedelta(days=days_away)
+        expiry = notice_deadline + timedelta(days=30)
+        if expiry <= today:
+            expiry = today + timedelta(days=10)
+            notice_period = (expiry - notice_deadline).days
+        else:
+            notice_period = 30
+
+        c = Contract(
+            contract_ref=f"NS-2026-990{idx}",
+            title=label,
+            supplier_id=sup.id,
+            owner_user_id=owner.id,
+            contract_type=ContractType.SERVICES,
+            start_date=date(2025, 1, 1),
+            expiry_date=expiry,
+            notice_period_days=notice_period,
+        )
+        db_session.add(c)
+        db_session.flush()
+
+        detail = client.get(f"/api/v1/contracts/{c.id}", headers=hdr)
+        assert detail.status_code == 200
+        body = detail.json()
+        assert body["bucket"] == expected_bucket
+        assert body["days_to_notice"] == days_away
+        assert body["is_expired"] is False
+
+
+def test_search_matching_combined_filter_and_special_chars(client, auth_headers):
+    """AC-4.1..AC-4.7: Search by supplier/ref/title, AND with bucket, <2 chars rejected, special chars safe."""
+    hdr = auth_headers("meera.iyer@northstar.test")
+
+    assert [i["contract_ref"] for i in client.get("/api/v1/contracts?q=apex", headers=hdr).json()["items"]] == ["NS-2026-0001"]
+    assert [i["contract_ref"] for i in client.get("/api/v1/contracts?q=NS-2026-0004", headers=hdr).json()["items"]] == ["NS-2026-0004"]
+    assert [i["contract_ref"] for i in client.get("/api/v1/contracts?q=LICENCE", headers=hdr).json()["items"]] == ["NS-2026-0003"]
+
+    # Combined with bucket
+    r_combo = client.get("/api/v1/contracts?bucket=DUE_SOON&q=north", headers=hdr).json()
+    assert [i["contract_ref"] for i in r_combo["items"]] == ["NS-2026-0004"]
+
+    # <2 chars rejected with 422
+    r_short = client.get("/api/v1/contracts?q=a", headers=hdr)
+    assert r_short.status_code == 422
+    assert r_short.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # Special chars handled literally (AC-4.7)
+    r_special = client.get("/api/v1/contracts", params={"q": "%_'\";--"}, headers=hdr)
+    assert r_special.status_code == 200
+    assert r_special.json()["total"] == 0
+
+
+def test_contract_detail_and_activity(client, db_session, auth_headers):
+    """AC-5.1..AC-5.6: Full contract detail, current version logic, and activity feed."""
+    hdr = auth_headers("meera.iyer@northstar.test")
+    c1 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
+    c3 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0003"))
+    c6 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0006"))
+    assert c1 and c3 and c6
+
+    d1 = client.get(f"/api/v1/contracts/{c1.id}", headers=hdr).json()
+    assert d1["owner"]["full_name"] == "Kavya Rao"
+    assert d1["notice_deadline"] == "2027-01-30"
+    assert d1["days_to_notice"] == 63
+    assert d1["current_version"]["version_no"] == 3
+    assert d1["current_version_is_approved"] is True
+    assert len(d1["approvals"]) == 3
+
+    # C3 has only DRAFT v1 -> current_version_is_approved is False
+    d3 = client.get(f"/api/v1/contracts/{c3.id}", headers=hdr).json()
+    assert d3["current_version"]["version_no"] == 1
+    assert d3["current_version_is_approved"] is False
+
+    # C6 has no versions, no approvers, no next action, and is expired
+    d6 = client.get(f"/api/v1/contracts/{c6.id}", headers=hdr).json()
+    assert d6["current_version"] is None
+    assert d6["approvals"] == []
+    assert d6["next_action"] is None
+    assert d6["is_expired"] is True
+
+    act = client.get(f"/api/v1/contracts/{c1.id}/activity?limit=10", headers=hdr)
+    assert act.status_code == 200
+    assert len(act.json()) >= 1
