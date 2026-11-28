@@ -443,6 +443,7 @@ def submit_decision(
         expected_version,
         entity_label="Contract",
         error_code="STALE_CONTRACT_VERSION",
+        required=False,
     )
 
     if contract.owner_user_id == actor.id:

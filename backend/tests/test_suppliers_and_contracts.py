@@ -72,11 +72,11 @@ def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
     assert r_bad.status_code == 422
     assert r_bad.json()["error"]["code"] == "VALIDATION_ERROR"
 
-    # Deactivate supplier
+    # Deactivate supplier (use ETag from create response)
     r_patch = client.patch(
         f"/api/v1/suppliers/{sup['id']}",
         json={"status": "INACTIVE"},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": r_create.headers.get("ETag", f'"{sup["version"]}"')},
     )
     assert r_patch.status_code == 200
     assert r_patch.json()["status"] == "INACTIVE"
@@ -156,10 +156,11 @@ def test_supplier_country_iso_alpha2_validation(client, auth_headers):
         assert err["details"] == [{"field": "country", "issue": expected_msg}]
 
     # Valid PATCH updates country as uppercase ISO alpha-2
+    r_sup_ver = client.get(f"/api/v1/suppliers/{sup_id}", headers=meera_hdr)
     r_patch_ok = client.patch(
         f"/api/v1/suppliers/{sup_id}",
         json={"country": "gb"},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": r_sup_ver.headers.get("ETag", f'"{r_sup_ver.json()["version"]}"')},
     )
     assert r_patch_ok.status_code == 200
     assert r_patch_ok.json()["country"] == "GB"
@@ -215,10 +216,11 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     # AC-8.2: Patch notice_period_days on C1 -> recalculates notice_deadline & moves to AT_RISK
     c1 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
     assert c1 is not None
+    c1_etag = client.get(f"/api/v1/contracts/{c1.id}", headers=meera_hdr).headers.get("ETag", f'"{c1.version}"')
     r_patch = client.patch(
         f"/api/v1/contracts/{c1.id}",
         json={"notice_period_days": 120},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": c1_etag},
     )
     assert r_patch.status_code == 200
     assert r_patch.json()["notice_deadline"] == "2026-12-01"
@@ -250,7 +252,7 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     r_patch_bad_dates = client.patch(
         f"/api/v1/contracts/{c1.id}",
         json={"start_date": "2028-01-01"},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": r_patch.headers.get("ETag", f'"{r_patch.json()["version"]}"')},
     )
     assert r_patch_bad_dates.status_code == 422
     assert r_patch_bad_dates.json()["error"]["code"] == "INVALID_DATE_RANGE"
@@ -282,7 +284,8 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     assert r_ro.json()["error"]["code"] == "READ_ONLY_FIELD"
 
     # AC-8.5: Inactive supplier -> 422 SUPPLIER_INACTIVE
-    client.patch(f"/api/v1/suppliers/{sup.id}", json={"status": "INACTIVE"}, headers=meera_hdr)
+    sup_ver = client.get(f"/api/v1/suppliers/{sup.id}", headers=meera_hdr).json()["version"]
+    client.patch(f"/api/v1/suppliers/{sup.id}", json={"status": "INACTIVE"}, headers={**meera_hdr, "If-Match": f'"{sup_ver}"'})
     r_inactive = client.post(
         "/api/v1/contracts",
         json={
@@ -395,13 +398,15 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
     )
     assert r_create.status_code == 201
     cid = r_create.json()["id"]
+    # Track the current ETag across all mutations
+    current_etag = r_create.headers.get("ETag", f'"{r_create.json()["version"]}"')
 
     # Cannot PATCH to SIGNED or ACTIVE while reviews are missing/incomplete
     for target in ("SIGNED", "ACTIVE"):
         r_no_rev = client.patch(
             f"/api/v1/contracts/{cid}",
             json={"status": target},
-            headers=meera_hdr,
+            headers={**meera_hdr, "If-Match": current_etag},
         )
         assert r_no_rev.status_code == 422
         assert r_no_rev.json()["error"]["code"] == "REVIEWS_INCOMPLETE"
@@ -412,9 +417,11 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
         f"/api/v1/contracts/{cid}/versions",
         data={"version_status": "DRAFT"},
         files={"file": ("sla_v1.pdf", pdf_bytes, "application/pdf")},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": current_etag},
     )
     assert r_draft.status_code == 201
+    # version upload bumps the ETag
+    current_etag = r_draft.headers.get("ETag", current_etag)
 
     r_assign = client.put(
         f"/api/v1/contracts/{cid}/approvers",
@@ -428,15 +435,16 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
                 }
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": current_etag},
     )
     assert r_assign.status_code == 200
+    current_etag = r_assign.headers.get("ETag", current_etag)
 
     # Still blocked while Daniel's review is IN_REVIEW
     r_incomplete = client.patch(
         f"/api/v1/contracts/{cid}",
         json={"status": "SIGNED"},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": current_etag},
     )
     assert r_incomplete.status_code == 422
     assert r_incomplete.json()["error"]["code"] == "REVIEWS_INCOMPLETE"
@@ -449,12 +457,14 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
     )
     assert r_done.status_code == 200
     assert client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr).json()["status"] == "APPROVED"
+    # Refresh ETag after approval (contract version bumped)
+    current_etag = client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr).headers.get("ETag", current_etag)
 
     # Still blocked from SIGNED/ACTIVE without a signed copy
     r_no_signed = client.patch(
         f"/api/v1/contracts/{cid}",
         json={"status": "SIGNED", "effective_date": "2026-11-28"},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": current_etag},
     )
     assert r_no_signed.status_code == 422
     assert r_no_signed.json()["error"]["code"] == "SIGNED_COPY_REQUIRED"
@@ -464,16 +474,17 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
         f"/api/v1/contracts/{cid}/versions",
         data={"version_status": "DRAFT", "is_signed": "true", "note": "Countersigned PDF"},
         files={"file": ("sla_signed.pdf", pdf_bytes, "application/pdf")},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": current_etag},
     )
     assert r_signed_ver.status_code == 201
     assert r_signed_ver.json()["is_signed"] is True
+    current_etag = r_signed_ver.headers.get("ETag", current_etag)
 
     # Still blocked from SIGNED/ACTIVE without effective_date
     r_no_eff = client.patch(
         f"/api/v1/contracts/{cid}",
         json={"status": "SIGNED"},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": current_etag},
     )
     assert r_no_eff.status_code == 422
     assert r_no_eff.json()["error"]["code"] == "EFFECTIVE_DATE_REQUIRED"
@@ -482,16 +493,17 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
     r_signed_ok = client.patch(
         f"/api/v1/contracts/{cid}",
         json={"status": "SIGNED", "effective_date": "2026-12-15"},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": current_etag},
     )
     assert r_signed_ok.status_code == 200
     assert r_signed_ok.json()["status"] == "SIGNED"
     assert r_signed_ok.json()["has_signed_copy"] is True
+    current_etag = r_signed_ok.headers.get("ETag", f'"{r_signed_ok.json()["version"]}"')
 
     r_future_active = client.patch(
         f"/api/v1/contracts/{cid}",
         json={"status": "ACTIVE"},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": current_etag},
     )
     assert r_future_active.status_code == 422
     assert r_future_active.json()["error"]["code"] == "EFFECTIVE_DATE_IN_FUTURE"
@@ -500,7 +512,7 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
     r_active_ok = client.patch(
         f"/api/v1/contracts/{cid}",
         json={"status": "ACTIVE", "effective_date": "2026-11-28"},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": current_etag},
     )
     assert r_active_ok.status_code == 200
     assert r_active_ok.json()["status"] == "ACTIVE"

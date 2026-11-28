@@ -53,11 +53,12 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
     assert r_direct_approved.json()["error"]["code"] == "VERSION_APPROVAL_REQUIRES_REVIEW"
 
     # Upload v4 DRAFT PDF -> resets Meera's prior DONE review on v3 to PENDING
+    c1_etag = client.get(f"/api/v1/contracts/{c1.id}", headers=meera_hdr).headers.get("ETag", f'"{c1.version}"')
     r_v4 = client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT", "note": "Redline v4"},
         files={"file": ("Apex_v4.pdf", pdf_bytes, "application/pdf")},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": c1_etag},
     )
     assert r_v4.status_code == 201
     v4 = r_v4.json()
@@ -66,11 +67,12 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
     assert v4["note"] == "Redline v4"
 
     # Upload v5 DRAFT PDF
+    c1_etag = r_v4.headers.get("ETag", f'"{c1.version + 1}"')
     r_v5 = client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT"},
         files={"file": ("Apex_v5.pdf", pdf_bytes, "application/pdf")},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": c1_etag},
     )
     assert r_v5.status_code == 201
     v5 = r_v5.json()
@@ -116,6 +118,7 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
 
     # Upload valid DOCX as DRAFT
     docx_bytes = _make_docx_bytes()
+    c3_etag = client.get(f"/api/v1/contracts/{c3.id}", headers=meera_hdr).headers.get("ETag", f'"{c3.version}"')
     r_up_docx = client.post(
         f"/api/v1/contracts/{c3.id}/versions",
         data={"version_status": "DRAFT"},
@@ -126,7 +129,7 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             )
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": c3_etag},
     )
     assert r_up_docx.status_code == 201
     assert r_up_docx.json()["version_no"] == 2
@@ -190,12 +193,13 @@ def test_version_upload_negative_and_storage_errors(client, db_session, auth_hea
         def save(self, db, version_id, content):
             raise StorageUnavailableError("DB bytea storage error")
 
+    c1_etag = client.get(f"/api/v1/contracts/{c1.id}", headers=meera_hdr).headers.get("ETag", f'"{c1.version}"')
     app.dependency_overrides[get_storage] = lambda: FailingStorage()
     r_503 = client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT"},
         files={"file": ("v4.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": c1_etag},
     )
     assert r_503.status_code == 503
     assert r_503.json()["error"]["code"] == "STORAGE_UNAVAILABLE"
@@ -242,13 +246,16 @@ def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth
     kavya = db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
     assert c4 and meera and sofia and lucas and kavya
 
-    # AC-10.6: Business owner cannot PUT approvers
+    # AC-10.6: Business owner cannot PUT approvers (RBAC check fires before version check)
     r_forbid = client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={"approvers": []},
         headers=owner_hdr,
     )
     assert r_forbid.status_code == 403
+
+    # Fetch current ETag for version-required calls
+    c4_etag = client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).headers.get("ETag", f'"{c4.version}"')
 
     # AC-10.3: Self-approval (Kavya owns C4)
     r_self = client.put(
@@ -258,7 +265,7 @@ def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth
                 {"approver_user_id": str(kavya.id), "approver_role": "LEGAL", "sequence": 1, "status": "PENDING"}
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": c4_etag},
     )
     assert r_self.status_code == 422
     assert r_self.json()["error"]["code"] == "SELF_APPROVAL_NOT_ALLOWED"
@@ -272,7 +279,7 @@ def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": c4_etag},
     )
     assert r_dup.status_code == 422
     assert r_dup.json()["error"]["code"] == "DUPLICATE_APPROVER"
@@ -291,7 +298,7 @@ def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth
                 {"approver_user_id": str(lucas.id), "approver_role": "SECURITY", "sequence": 3, "status": "PENDING"},
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": c4_etag},
     )
     assert r_put.status_code == 200
     assert len(r_put.json()) == 3
@@ -313,6 +320,10 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
     lucas = db_session.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
     assert c4 and meera and sofia and lucas
 
+    # Fetch current ETag once; version-bumping calls will update it
+    def _c4_etag() -> str:
+        return client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).headers.get("ETag", f'"{c4.version}"')
+
     # AC-10.5: Unknown user -> 422 USER_NOT_FOUND
     r_unk = client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
@@ -321,12 +332,12 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
                 {"approver_user_id": str(uuid.uuid4()), "approver_role": "LEGAL", "sequence": 1, "status": "PENDING"}
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": _c4_etag()},
     )
     assert r_unk.status_code == 422
     assert r_unk.json()["error"]["code"] == "USER_NOT_FOUND"
 
-    # AC-10.5: Invalid status "APPROVED" -> 422 VALIDATION_ERROR
+    # AC-10.5: Invalid status "APPROVED" -> 422 VALIDATION_ERROR (caught by schema before service)
     r_bad_status = client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
@@ -334,7 +345,7 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 1, "status": "APPROVED"}
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": _c4_etag()},
     )
     assert r_bad_status.status_code == 422
     assert r_bad_status.json()["error"]["code"] == "VALIDATION_ERROR"
@@ -363,7 +374,7 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
                     },
                 ]
             },
-            headers=meera_hdr,
+            headers={**meera_hdr, "If-Match": _c4_etag()},
         )
         assert r_decision.status_code == 422
         assert r_decision.json()["error"]["code"] == "VALIDATION_ERROR"
@@ -379,13 +390,16 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
         due_date=None,
     )
     with pytest.raises(AppError) as exc_info:
-        approver_service.replace_approvers(db_session, c4.id, [bypass_item], meera)
+        approver_service.replace_approvers(
+            db_session, c4.id, [bypass_item], meera, expected_version=c4.version
+        )
     assert exc_info.value.status_code == 422
     assert exc_info.value.code == "APPROVAL_DECISION_NOT_ALLOWED"
 
     # AC-10.2: Assign 3 approvers (incl. Lucas), then replace with 2 (without Lucas) under SCOPED
     monkeypatch.setattr(get_settings(), "visibility_mode", "SCOPED")
-    client.put(
+    etag = _c4_etag()
+    r_assign3 = client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
@@ -394,10 +408,11 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
                 {"approver_user_id": str(lucas.id), "approver_role": "SECURITY", "sequence": 3, "status": "PENDING"},
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": etag},
     )
     assert client.get(f"/api/v1/contracts/{c4.id}", headers=lucas_hdr).status_code == 200
 
+    etag = r_assign3.headers.get("ETag", _c4_etag())
     client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
@@ -406,7 +421,7 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": etag},
     )
     assert client.get(f"/api/v1/contracts/{c4.id}", headers=lucas_hdr).status_code == 404
 
@@ -437,12 +452,13 @@ def test_version_upload_holds_contract_row_lock(client, db_session, auth_headers
                 probe_eng.dispose()
             return rec
 
+    c1_etag = client.get(f"/api/v1/contracts/{c1.id}", headers=meera_hdr).headers.get("ETag", f'"{c1.version}"')
     app.dependency_overrides[get_storage] = lambda: LockInspectingStorage()
     resp = client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT"},
         files={"file": ("locked.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": c1_etag},
     )
     assert resp.status_code == 201
     assert lock_verified is True
@@ -581,11 +597,12 @@ def test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval(
     assert r_unassigned.json()["error"]["code"] == "FORBIDDEN"
 
     # Signed copy cannot be uploaded before all reviews are DONE
+    c4_etag = client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).headers.get("ETag", f'"{c4.version}"')
     r_early_signed = client.post(
         f"/api/v1/contracts/{c4.id}/versions",
         data={"version_status": "DRAFT", "is_signed": "true"},
         files={"file": ("C4_signed.pdf", pdf_bytes, "application/pdf")},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": c4_etag},
     )
     assert r_early_signed.status_code == 422
     assert r_early_signed.json()["error"]["code"] == "SIGNED_COPY_REQUIRES_APPROVAL"
@@ -597,14 +614,16 @@ def test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval(
         headers=sofia_hdr,
     )
     assert r_sofia_done.status_code == 200
-    assert client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).json()["status"] == "APPROVED"
+    c4_after_done = client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr)
+    assert c4_after_done.json()["status"] == "APPROVED"
 
     # Uploading a new non-signed draft resets prior DONE reviews and reverts APPROVED -> IN_REVIEW
+    c4_etag = c4_after_done.headers.get("ETag", f'"{c4_after_done.json()["version"]}"')
     r_new_draft = client.post(
         f"/api/v1/contracts/{c4.id}/versions",
         data={"version_status": "DRAFT", "note": "Updated clause"},
         files={"file": ("C4_v2_draft.pdf", pdf_bytes, "application/pdf")},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": c4_etag},
     )
     assert r_new_draft.status_code == 201
     detail_after_draft = client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).json()
@@ -646,6 +665,10 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
     assert before_by_user[str(meera.id)]["status"] == "DONE"
     assert before_by_user[str(sofia.id)]["status"] == "PENDING"
 
+    # Helper: get current ETag for C4
+    def _c4_etag() -> str:
+        return client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).headers.get("ETag", f'"{c4.version}"')
+
     # D2: Removing an approver who has already decided (DONE) is rejected -> 409 DECIDED_APPROVER_LOCKED
     r_remove_done = client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
@@ -654,7 +677,7 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 1, "status": "PENDING"}
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": _c4_etag()},
     )
     assert r_remove_done.status_code == 409
     assert r_remove_done.json()["error"]["code"] == "DECIDED_APPROVER_LOCKED"
@@ -668,7 +691,7 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
                 {"approver_user_id": str(lucas.id), "approver_role": "SECURITY", "sequence": 2, "status": "IN_REVIEW"},
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": _c4_etag()},
     )
     assert r_put.status_code == 200
     after_by_user = {row["approver_user_id"]: row for row in r_put.json()}
@@ -729,7 +752,7 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": _c4_etag()},
     )
     assert r_remove_returned.status_code == 409
     assert r_remove_returned.json()["error"]["code"] == "DECIDED_APPROVER_LOCKED"
@@ -745,7 +768,7 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
         f"/api/v1/contracts/{c4.id}/versions",
         data={"version_status": "DRAFT", "note": "Clarified SLA cap"},
         files={"file": ("C4_v2.pdf", pdf_bytes, "application/pdf")},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": _c4_etag()},
     )
     assert r_draft.status_code == 201
     ver_ev = db_session.scalar(
@@ -781,12 +804,13 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": r_draft.headers.get("ETag", _c4_etag())},
     )
     assert r_put_after_reset.status_code == 200
 
     # Post-signature/active/terminated contracts lock approver edits (422 APPROVALS_LOCKED)
     for locked_contract in (c5, c6):
+        locked_etag = client.get(f"/api/v1/contracts/{locked_contract.id}", headers=meera_hdr).headers.get("ETag", f'"{locked_contract.version}"')
         r_locked = client.put(
             f"/api/v1/contracts/{locked_contract.id}/approvers",
             json={
@@ -794,7 +818,7 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
                     {"approver_user_id": str(daniel.id), "approver_role": "LEGAL", "sequence": 1, "status": "PENDING"}
                 ]
             },
-            headers=meera_hdr,
+            headers={**meera_hdr, "If-Match": locked_etag},
         )
         assert r_locked.status_code == 422
         assert r_locked.json()["error"]["code"] == "APPROVALS_LOCKED"

@@ -235,6 +235,7 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     ).json()["access_token"]
 
     # Update profile, role, clear department, and reset password
+    user_ver = r_create.json()["version"]
     r_patch = client.patch(
         f"/api/v1/admin/users/{user_id}",
         json={
@@ -243,7 +244,7 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
             "department": "",
             "password": "UpdatedPass#2026",
         },
-        headers=admin_hdr,
+        headers={**admin_hdr, "If-Match": f'"{user_ver}"'},
     )
     assert r_patch.status_code == 200
     updated = r_patch.json()
@@ -281,10 +282,11 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     assert "User updated" in format_activity_label(upd_ev)
 
     # Email conflict on update -> 409 USER_EMAIL_DUPLICATE
+    user_ver = updated["version"]
     r_dup = client.patch(
         f"/api/v1/admin/users/{user_id}",
         json={"email": "MEERA.IYER@northstar.test"},
-        headers=admin_hdr,
+        headers={**admin_hdr, "If-Match": f'"{user_ver}"'},
     )
     assert r_dup.status_code == 409
     assert r_dup.json()["error"]["code"] == "USER_EMAIL_DUPLICATE"
@@ -293,7 +295,7 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     r_null = client.patch(
         f"/api/v1/admin/users/{user_id}",
         json={"full_name": None},
-        headers=admin_hdr,
+        headers={**admin_hdr, "If-Match": f'"{user_ver}"'},
     )
     assert r_null.status_code == 422
     assert r_null.json()["error"]["code"] == "VALIDATION_ERROR"
@@ -302,7 +304,7 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     r_deact = client.patch(
         f"/api/v1/admin/users/{user_id}",
         json={"active": False},
-        headers=admin_hdr,
+        headers={**admin_hdr, "If-Match": f'"{user_ver}"'},
     )
     assert r_deact.status_code == 200
     assert r_deact.json()["active"] is False
@@ -312,10 +314,11 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     )
 
     # Self-deactivation and self-demotion guardrails -> 409
+    admin_ver = client.get(f"/api/v1/admin/users/{admin.id}", headers=admin_hdr).json()["version"]
     r_self_deact = client.patch(
         f"/api/v1/admin/users/{admin.id}",
         json={"active": False},
-        headers=admin_hdr,
+        headers={**admin_hdr, "If-Match": f'"{admin_ver}"'},
     )
     assert r_self_deact.status_code == 409
     assert r_self_deact.json()["error"]["code"] == "SELF_DEACTIVATION_FORBIDDEN"
@@ -323,7 +326,7 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     r_self_demote = client.patch(
         f"/api/v1/admin/users/{admin.id}",
         json={"role": "PROCUREMENT"},
-        headers=admin_hdr,
+        headers={**admin_hdr, "If-Match": f'"{admin_ver}"'},
     )
     assert r_self_demote.status_code == 409
     assert r_self_demote.json()["error"]["code"] == "SELF_ROLE_CHANGE_FORBIDDEN"

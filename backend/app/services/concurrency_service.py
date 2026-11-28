@@ -58,9 +58,25 @@ def check_expected_version(
     *,
     entity_label: str,
     error_code: str = "STALE_VERSION",
+    required: bool = True,
 ) -> None:
-    """Raise 409 Conflict when the client's expected version is stale."""
-    if expected_version is not None and current_version != expected_version:
+    """Raise 409 Conflict when the client's expected version is stale.
+
+    When *required* is True (the default) and no version is provided, raises
+    428 Precondition Required so callers cannot silently skip the stale-version
+    check.  Pass ``required=False`` only from create (POST) paths where there
+    is no prior version to match against.
+    """
+    if expected_version is None:
+        if required:
+            raise AppError(
+                428,
+                "IF_MATCH_REQUIRED",
+                f"{entity_label} update requires an If-Match header with the current version.",
+                details=[{"field": "If-Match", "issue": "missing"}],
+            )
+        return
+    if current_version != expected_version:
         raise AppError(
             409,
             error_code,

@@ -66,6 +66,15 @@ def test_q62_optimistic_locking_if_match_and_expected_version_id(
     assert r_bad_if_match.status_code == 422
     assert r_bad_if_match.json()["error"]["code"] == "INVALID_IF_MATCH"
 
+    # Missing If-Match on PATCH /contracts -> 428 IF_MATCH_REQUIRED
+    r_missing_if_match = client.patch(
+        f"/api/v1/contracts/{c1.id}",
+        json={"title": "Missing header"},
+        headers=meera_hdr,
+    )
+    assert r_missing_if_match.status_code == 428
+    assert r_missing_if_match.json()["error"]["code"] == "IF_MATCH_REQUIRED"
+
     # Stale If-Match also blocks PUT /approvers and POST /versions
     r_stale_put = client.put(
         f"/api/v1/contracts/{c1.id}/approvers",
@@ -112,13 +121,16 @@ def test_q62_optimistic_locking_if_match_and_expected_version_id(
     )
     assert r_c.status_code == 201
     cid = r_c.json()["id"]
+    c_etag = r_c.headers.get("ETag", f'"{r_c.json()["version"]}"')
 
     v1 = client.post(
         f"/api/v1/contracts/{cid}/versions",
         data={"version_status": "DRAFT", "note": "v1"},
         files={"file": ("doc_v1.pdf", pdf_bytes, "application/pdf")},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": c_etag},
     ).json()
+    # Refresh ETag after v1 upload (contract version bumped)
+    cid_etag_after_v1 = client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr).headers.get("ETag", '"2"')
     client.put(
         f"/api/v1/contracts/{cid}/approvers",
         json={
@@ -131,13 +143,14 @@ def test_q62_optimistic_locking_if_match_and_expected_version_id(
                 }
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": cid_etag_after_v1},
     )
+    cid_etag_after_assign = client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr).headers.get("ETag", cid_etag_after_v1)
     v2 = client.post(
         f"/api/v1/contracts/{cid}/versions",
         data={"version_status": "DRAFT", "note": "v2 updated terms"},
         files={"file": ("doc_v2.pdf", pdf_bytes, "application/pdf")},
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": cid_etag_after_assign},
     ).json()
 
     r_stale_doc_approve = client.post(
@@ -260,13 +273,14 @@ def test_q63_q64_q80_idempotency_keys_prevent_duplicate_writes_and_allow_retry_a
         def save(self, db, version_id, content):
             raise StorageUnavailableError("simulated outage")
 
+    c_etag_q80 = r1.headers.get("ETag", f'"{r1.json()["version"]}"')
     client.app.dependency_overrides[get_storage] = lambda: FailingStorage()
     try:
         r_fail = client.post(
             f"/api/v1/contracts/{cid}/versions",
             data={"version_status": "DRAFT", "note": "Retryable upload"},
             files={"file": ("retry.pdf", pdf_bytes, "application/pdf")},
-            headers={**meera_hdr, "Idempotency-Key": upload_key},
+            headers={**meera_hdr, "Idempotency-Key": upload_key, "If-Match": c_etag_q80},
         )
         assert r_fail.status_code == 503
     finally:
@@ -276,13 +290,13 @@ def test_q63_q64_q80_idempotency_keys_prevent_duplicate_writes_and_allow_retry_a
         f"/api/v1/contracts/{cid}/versions",
         data={"version_status": "DRAFT", "note": "Retryable upload"},
         files={"file": ("retry.pdf", pdf_bytes, "application/pdf")},
-        headers={**meera_hdr, "Idempotency-Key": upload_key},
+        headers={**meera_hdr, "Idempotency-Key": upload_key, "If-Match": c_etag_q80},
     )
     r_up2 = client.post(
         f"/api/v1/contracts/{cid}/versions",
         data={"version_status": "DRAFT", "note": "Retryable upload"},
         files={"file": ("retry.pdf", pdf_bytes, "application/pdf")},
-        headers={**meera_hdr, "Idempotency-Key": upload_key},
+        headers={**meera_hdr, "Idempotency-Key": upload_key, "If-Match": c_etag_q80},
     )
     assert r_up1.status_code == 201
     assert r_up2.status_code == 201
@@ -297,6 +311,7 @@ def test_q63_q64_q80_idempotency_keys_prevent_duplicate_writes_and_allow_retry_a
     )
 
     # 3. Q63 & Q64: Approval decision never happens twice (with Idempotency-Key AND on refresh without key)
+    cid_etag_q63 = client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr).headers.get("ETag", '"2"')
     client.put(
         f"/api/v1/contracts/{cid}/approvers",
         json={
@@ -309,7 +324,7 @@ def test_q63_q64_q80_idempotency_keys_prevent_duplicate_writes_and_allow_retry_a
                 }
             ]
         },
-        headers=meera_hdr,
+        headers={**meera_hdr, "If-Match": cid_etag_q63},
     )
 
     decide_key = str(uuid.uuid4())
