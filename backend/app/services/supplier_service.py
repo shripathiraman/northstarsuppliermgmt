@@ -53,21 +53,47 @@ def _check_supplier_uniqueness(
             )
 
 
+def _clean_optional(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    return cleaned or None
+
+
+def _raise_supplier_integrity_error(exc: IntegrityError, country: str) -> None:
+    msg = str(exc.orig)
+    if "erp_reference" in msg:
+        raise AppError(
+            409,
+            "ERP_REFERENCE_DUPLICATE",
+            "This ERP reference is already assigned to another supplier.",
+        ) from exc
+    raise AppError(
+        409,
+        "SUPPLIER_DUPLICATE",
+        f"A supplier with this name already exists in {country}.",
+    ) from exc
+
+
 def create_supplier(db: Session, payload: SupplierCreate, actor: User) -> Supplier:
     """Create a new supplier and record SUPPLIER_CREATED."""
+    clean_name = payload.name.strip()
+    clean_country = payload.country.strip().upper()
+    clean_erp = _clean_optional(payload.erp_reference)
+
     _check_supplier_uniqueness(
         db,
-        name=payload.name.strip(),
-        country=payload.country,
-        erp_reference=payload.erp_reference,
+        name=clean_name,
+        country=clean_country,
+        erp_reference=clean_erp,
     )
     supplier = Supplier(
         supplier_code=_next_supplier_code(db),
-        name=payload.name.strip(),
-        country=payload.country,
+        name=clean_name,
+        country=clean_country,
         category=payload.category.strip(),
-        erp_reference=payload.erp_reference,
-        contact_name=payload.contact_name,
+        erp_reference=clean_erp,
+        contact_name=_clean_optional(payload.contact_name),
         contact_email=str(payload.contact_email) if payload.contact_email else None,
         status=SupplierStatus.ACTIVE,
     )
@@ -86,10 +112,7 @@ def create_supplier(db: Session, payload: SupplierCreate, actor: User) -> Suppli
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        msg = str(exc.orig)
-        if "erp_reference" in msg:
-            raise AppError(409, "ERP_REFERENCE_DUPLICATE", "This ERP reference already exists.") from exc
-        raise AppError(409, "SUPPLIER_DUPLICATE", "Duplicate supplier.") from exc
+        _raise_supplier_integrity_error(exc, clean_country)
 
     db.refresh(supplier)
     return supplier
@@ -137,6 +160,28 @@ def get_supplier(db: Session, supplier_id: uuid.UUID) -> Supplier:
     return supplier
 
 
+def _normalize_supplier_field(field: str, val: object) -> object:
+    if field in {"name", "category"} and isinstance(val, str):
+        return val.strip()
+    if field in {"erp_reference", "contact_name"}:
+        return _clean_optional(val if isinstance(val, str) or val is None else str(val))
+    if field == "country" and isinstance(val, str):
+        return val.strip().upper()
+    if field == "contact_email" and val is not None:
+        return str(val)
+    return val
+
+
+def _apply_supplier_updates(supplier: Supplier, updates: dict[str, object]) -> list[str]:
+    changed_fields: list[str] = []
+    for field, raw_val in updates.items():
+        val = _normalize_supplier_field(field, raw_val)
+        if getattr(supplier, field) != val:
+            setattr(supplier, field, val)
+            changed_fields.append(field)
+    return changed_fields
+
+
 def update_supplier(
     db: Session,
     supplier_id: uuid.UUID,
@@ -149,9 +194,13 @@ def update_supplier(
     if not updates:
         return supplier
 
-    new_name = updates.get("name", supplier.name).strip()
-    new_country = updates.get("country", supplier.country)
-    new_erp = updates.get("erp_reference", supplier.erp_reference)
+    new_name = (updates.get("name") or supplier.name).strip()
+    new_country = (updates.get("country") or supplier.country).strip().upper()
+    new_erp = (
+        _clean_optional(updates["erp_reference"])
+        if "erp_reference" in updates
+        else supplier.erp_reference
+    )
     _check_supplier_uniqueness(
         db,
         name=new_name,
@@ -160,15 +209,7 @@ def update_supplier(
         exclude_id=supplier.id,
     )
 
-    changed_fields: list[str] = []
-    for field, val in updates.items():
-        if field in {"name", "category"} and val is not None:
-            val = val.strip()
-        elif field == "contact_email" and val is not None:
-            val = str(val)
-        if getattr(supplier, field) != val:
-            setattr(supplier, field, val)
-            changed_fields.append(field)
+    changed_fields = _apply_supplier_updates(supplier, updates)
 
     if changed_fields:
         record_audit_event(
@@ -183,10 +224,7 @@ def update_supplier(
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        msg = str(exc.orig)
-        if "erp_reference" in msg:
-            raise AppError(409, "ERP_REFERENCE_DUPLICATE", "This ERP reference already exists.") from exc
-        raise AppError(409, "SUPPLIER_DUPLICATE", "Duplicate supplier.") from exc
+        _raise_supplier_integrity_error(exc, new_country)
 
     db.refresh(supplier)
     return supplier

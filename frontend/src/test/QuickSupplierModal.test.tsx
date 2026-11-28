@@ -59,4 +59,46 @@ describe("QuickSupplierModal email validation", () => {
       ),
     );
   });
+
+  it("displays backend 409 duplicate supplier message via fetch and clear message when server is unreachable", async () => {
+    const user = userEvent.setup();
+    api.setAccessToken("fake-token");
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: "SUPPLIER_DUPLICATE",
+              message: "A supplier with this name already exists in LU.",
+              details: [],
+            },
+          }),
+          { status: 409, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    renderModal();
+    const dialog = screen.getByRole("dialog", { name: "Register new supplier" });
+
+    await user.type(within(dialog).getByLabelText("Supplier name *"), "Apex IT Services");
+    await user.type(within(dialog).getByLabelText("Category *"), "IT Services");
+    await user.click(within(dialog).getByRole("button", { name: "Register supplier" }));
+
+    expect(
+      await within(dialog).findByText("A supplier with this name already exists in LU."),
+    ).toBeInTheDocument();
+
+    // Network failure shows server-unreachable guidance rather than generic fallback
+    await user.click(within(dialog).getByRole("button", { name: "Register supplier" }));
+    expect(
+      await within(dialog).findByText(
+        "Unable to reach the server. Check that the backend API is running and try again.",
+      ),
+    ).toBeInTheDocument();
+
+    fetchSpy.mockRestore();
+  });
 });

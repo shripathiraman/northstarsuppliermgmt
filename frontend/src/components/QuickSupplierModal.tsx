@@ -2,8 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import {
-  ApiError,
   createSupplier,
+  isApiError,
   updateSupplier,
   type Supplier,
 } from "../api";
@@ -101,7 +101,7 @@ export function QuickSupplierModal({
       ]);
       onSaved(saved);
     } catch (err: unknown) {
-      if (err instanceof ApiError) {
+      if (isApiError(err)) {
         const emailDetail = err.details.find(
           (d) => d.field === "contact_email",
         );
@@ -114,7 +114,7 @@ export function QuickSupplierModal({
           setErrorMsg(formatApiError(err, fallbackMsg));
         }
       } else {
-        setErrorMsg(fallbackMsg);
+        setErrorMsg(formatApiError(err, fallbackMsg));
       }
     } finally {
       setSubmitting(false);

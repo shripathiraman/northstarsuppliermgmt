@@ -1,4 +1,4 @@
-import { ApiError, type UserRole } from "../api";
+import { isApiError, type UserRole } from "../api";
 import type {
   ApprovalStatus,
   ApproverRole,
@@ -117,7 +117,7 @@ export function getInitials(fullName: string): string {
 }
 
 export function formatApiError(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
+  if (isApiError(err)) {
     if (err.details.length === 1 && err.details[0].issue === err.message) {
       return err.message;
     }
@@ -126,6 +126,9 @@ export function formatApiError(err: unknown, fallback: string): string {
         ? ` (${err.details.map((d) => `${d.field}: ${d.issue}`).join("; ")})`
         : "";
     return `${err.message}${details}`;
+  }
+  if (err instanceof TypeError) {
+    return "Unable to reach the server. Check that the backend API is running and try again.";
   }
   return fallback;
 }

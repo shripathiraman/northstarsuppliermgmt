@@ -2,8 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import {
-  ApiError,
   createAdminUser,
+  isApiError,
   updateAdminUser,
   type AdminUser,
   type UserRole,
@@ -110,7 +110,7 @@ export function UserModal({
       ]);
       onSaved(saved);
     } catch (err: unknown) {
-      if (err instanceof ApiError) {
+      if (isApiError(err)) {
         const emailDetail = err.details.find((d) => d.field === "email");
         if (emailDetail) {
           setEmailError(emailDetail.issue);
@@ -121,7 +121,7 @@ export function UserModal({
           setErrorMsg(formatApiError(err, fallbackMsg));
         }
       } else {
-        setErrorMsg(fallbackMsg);
+        setErrorMsg(formatApiError(err, fallbackMsg));
       }
     } finally {
       setSubmitting(false);

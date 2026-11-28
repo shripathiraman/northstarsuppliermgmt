@@ -48,15 +48,20 @@ def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
     )
     assert r_dup.status_code == 409
     assert r_dup.json()["error"]["code"] == "SUPPLIER_DUPLICATE"
+    assert r_dup.json()["error"]["message"] == "A supplier with this name already exists in BE."
 
-    # Duplicate ERP reference -> 409 ERP_REFERENCE_DUPLICATE
+    # Duplicate ERP reference (including surrounding spaces) -> 409 ERP_REFERENCE_DUPLICATE
     r_erp = client.post(
         "/api/v1/suppliers",
-        json={"name": "Gamma Co", "country": "FR", "category": "IT", "erp_reference": "ERP-BETA-01"},
+        json={"name": "Gamma Co", "country": "FR", "category": "IT", "erp_reference": "  ERP-BETA-01  "},
         headers=meera_hdr,
     )
     assert r_erp.status_code == 409
     assert r_erp.json()["error"]["code"] == "ERP_REFERENCE_DUPLICATE"
+    assert (
+        r_erp.json()["error"]["message"]
+        == "This ERP reference is already assigned to another supplier."
+    )
 
     # Invalid country / email -> 422 VALIDATION_ERROR
     r_bad = client.post(

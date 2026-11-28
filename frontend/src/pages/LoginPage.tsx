@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ApiError, login, type UserSummary } from "../api";
+import { isApiError, login, type UserSummary } from "../api";
 import { formatApiError } from "../utils/format";
 import { validateEmailFormat } from "../utils/validation";
 
@@ -39,7 +39,7 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
       const res = await login({ email: email.trim(), password });
       onLoginSuccess(res.user);
     } catch (err: unknown) {
-      if (err instanceof ApiError) {
+      if (isApiError(err)) {
         const emailDetail = err.details.find((d) => d.field === "email");
         if (emailDetail) {
           setEmailError(emailDetail.issue);
@@ -54,7 +54,9 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
           );
         }
       } else {
-        setErrorMsg("Unable to reach the server. Please try again.");
+        setErrorMsg(
+          formatApiError(err, "Unable to sign in. Please try again."),
+        );
       }
     } finally {
       setSubmitting(false);

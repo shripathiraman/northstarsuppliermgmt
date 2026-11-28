@@ -32,6 +32,17 @@ export class ApiError extends Error {
   }
 }
 
+export function isApiError(err: unknown): err is ApiError {
+  return (
+    err instanceof ApiError ||
+    (err instanceof Error &&
+      "status" in err &&
+      "code" in err &&
+      typeof (err as { code?: unknown }).code === "string" &&
+      Array.isArray((err as { details?: unknown }).details))
+  );
+}
+
 const TOKEN_STORAGE_KEY = "northstar_access_token";
 
 function readStoredToken(): string | null {
