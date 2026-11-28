@@ -20,7 +20,7 @@ nothstarsuppliermgmt/
 │   │   ├── models/         # ORM models (users, suppliers, contracts, versions, files, approvals, audit)
 │   │   ├── repositories/   # Shared visibility predicate (BR-7) and bucket/search queries
 │   │   ├── routers/        # /api/v1 endpoints (auth, admin_users, workspace, suppliers, contracts, versions, approvers)
-│   │   ├── schemas/        # Strict Pydantic v2 schemas (extra="forbid")
+│   │   ├── schemas/        # Strict Pydantic v2 schemas (extra="forbid", ISO 3166-1 alpha-2 country & email validation)
 │   │   ├── services/       # Business rules (BR-1..BR-12), audit logging, validation
 │   │   └── storage/        # PostgresDocumentStorage (BYTEA storage in northstar.contract_version_files)
 │   ├── tests/              # Pytest suite covering AC-1..AC-10 and AC-X.1..AC-X.2
@@ -38,7 +38,7 @@ nothstarsuppliermgmt/
 │   │   │                   # SuppliersView, QuickSupplierModal, UsersView, UserModal
 │   │   ├── pages/          # LoginPage, WorkspacePage
 │   │   ├── test/           # Vitest + Testing Library UI test suite
-│   │   └── utils/          # Date, currency, role, status formatters, email validation, error formatting
+│   │   └── utils/          # Date, currency, role, status formatters, ISO country list/validation, email validation, error formatting
 │   ├── eslint.config.js
 │   ├── index.html
 │   ├── package.json
@@ -193,11 +193,11 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 3. **Inspect Workspace (`S2`):** Confirm top tiles show **Due soon `3`**, **Awaiting me `2`**, **At risk `1`**, with `6` contracts sorted by nearest `notice_deadline` (`Orbit Logistics` first, expired `Helix Print` last).
 4. **Filter & Search (`S3`):** Click **At risk** (shows `Orbit Logistics – Courier SLA`), click again to clear, and type `apex` or `licence` in the search bar (`≥ 2` chars).
 5. **Inspect Detail & View Source (`S4`):** Select `Apex IT Services – Support Renewal`, review owner, `notice_deadline`, `next_action`, approvals, and recent activity, then click **View source** to open `v3 · Approved version` inline and switch to `v1` to verify the `"Superseded – not the current version"` banner (and new `Document viewed` audit event).
-6. **Contract Creation & Suppliers (Procurement/Admin):** Use the collapsible left sidebar to open **Suppliers** (create, edit, deactivate/activate) or **Contract Creation** (3-step wizard: Contract Details → Document Upload → Assign Approvers excluding owner per BR-11) and verify the new contract opens directly in **Workspace**.
+6. **Contract Creation & Suppliers (Procurement/Admin):** Use the collapsible left sidebar to open **Suppliers** (create/edit with searchable 249-country ISO 3166-1 alpha-2 dropdown & mandatory/ISO code validation, deactivate/activate) or **Contract Creation** (3-step wizard: Contract Details → Document Upload → Assign Approvers excluding owner per BR-11) and verify the new contract opens directly in **Workspace**.
 7. **User Management (`ADMIN` only):** Sign in with `admin@northstar.test` / `Northstar#2026`, open the **Users** sidebar tab, and verify user search, role/status filters, creating a new user, editing profile/role/password, and activating/deactivating accounts (with self-deactivation and self-demotion guardrails).
 8. **Verify Tests:**
-   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`25` tests)
-   - Frontend: `npm test` inside `frontend/` (`20` tests)
+   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`26` tests)
+   - Frontend: `npm test` inside `frontend/` (`22` tests)
 
 ---
 

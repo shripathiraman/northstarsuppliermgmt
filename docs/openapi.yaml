@@ -707,8 +707,14 @@ components:
       additionalProperties: false
       properties:
         name: { type: string, minLength: 2, maxLength: 150 }
-        country: { type: string, pattern: '^[A-Z]{2}$' }
-        category: { type: string, maxLength: 80 }
+        country:
+          type: string
+          minLength: 2
+          maxLength: 2
+          pattern: '^[A-Z]{2}$'
+          example: LU
+          description: Mandatory ISO 3166-1 alpha-2 country code (trimmed and uppercased; validated against all 249 official codes).
+        category: { type: string, minLength: 1, maxLength: 80 }
         erp_reference: { type: string, maxLength: 40 }
         contact_name: { type: string, maxLength: 120 }
         contact_email: { type: string, format: email }
@@ -717,9 +723,15 @@ components:
       type: object
       additionalProperties: false
       properties:
-        name: { type: string }
-        country: { type: string, pattern: '^[A-Z]{2}$' }
-        category: { type: string }
+        name: { type: string, minLength: 2, maxLength: 150 }
+        country:
+          type: string
+          minLength: 2
+          maxLength: 2
+          pattern: '^[A-Z]{2}$'
+          example: DE
+          description: Non-null ISO 3166-1 alpha-2 country code (trimmed and uppercased; validated against all 249 official codes).
+        category: { type: string, minLength: 1, maxLength: 80 }
         erp_reference: { type: string, nullable: true }
         contact_name: { type: string, nullable: true }
         contact_email: { type: string, format: email, nullable: true }

@@ -212,7 +212,7 @@ These are the single source of truth for tile logic. Every story and test refers
 
 #### Supplier Management API
 
-- FR-17: Create a supplier. Required: name, country, category. Optional: ERP reference, contact name, contact email. A unique supplier code is generated (e.g. `SUP-0001`).
+- FR-17: Create a supplier. Required: name, country (mandatory, validated against all 249 official ISO 3166-1 alpha-2 codes and stored as uppercase alpha-2; searchable country/code dropdown in the UI), category. Optional: ERP reference, contact name, contact email. A unique supplier code is generated (e.g. `SUP-0001`).
 - FR-18: Reject a duplicate supplier: same name (case-insensitive) and same country, or an ERP reference that already exists (409).
 - FR-19: List suppliers (search by name or code, filter by status, paged); get one supplier; update one; deactivate (status `INACTIVE`, no hard delete).
 - FR-20: Only `PROCUREMENT` and `ADMIN` can create or update suppliers. Any signed-in user can read them.

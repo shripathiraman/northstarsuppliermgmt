@@ -282,6 +282,68 @@
           }
         },
         {
+          "name": "Blank country refused (422 VALIDATION_ERROR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('422 Country is mandatory', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  const err = pm.response.json().error;",
+                  "  pm.expect(err.code).to.eql('VALIDATION_ERROR');",
+                  "  pm.expect(err.message).to.eql('Country is mandatory.');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Blank Country Supplier\", \"country\": \"\", \"category\": \"IT\"}"
+            },
+            "url": "{{baseUrl}}/suppliers"
+          }
+        },
+        {
+          "name": "Invalid ISO country code refused (422 VALIDATION_ERROR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('422 Invalid ISO country', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  const err = pm.response.json().error;",
+                  "  pm.expect(err.code).to.eql('VALIDATION_ERROR');",
+                  "  pm.expect(err.details[0].field).to.eql('country');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Invalid Country Supplier\", \"country\": \"XX\", \"category\": \"IT\"}"
+            },
+            "url": "{{baseUrl}}/suppliers"
+          }
+        },
+        {
           "name": "Legal create supplier refused (403 FORBIDDEN)",
           "event": [
             {

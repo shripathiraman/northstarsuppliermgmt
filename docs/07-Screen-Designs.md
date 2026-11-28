@@ -45,6 +45,6 @@ These are mockups for business owner approval. They use the seed data (today = 2
 Beyond the core workspace screens (`S1`–`S5`), the collapsible left `Sidebar` provides:
 
 - **Contract Creation** (`PROCUREMENT` and `ADMIN`): 3-step wizard (`Contract Details` → `Initial Document` → `Assign Approvers` excluding contract owner per BR-11) with inline Quick Supplier creation.
-- **Suppliers** (all users view; `PROCUREMENT` and `ADMIN` can create, edit, and activate/deactivate via `SuppliersView` and `QuickSupplierModal`).
+- **Suppliers** (all users view; `PROCUREMENT` and `ADMIN` can create, edit, and activate/deactivate via `SuppliersView` and `QuickSupplierModal`, using a searchable 249-country ISO 3166-1 alpha-2 dropdown filterable by country name or code that sends the uppercase alpha-2 code to the API).
 - **Users** (`ADMIN` only): search by name/email/department, filter by role and active status, create/edit users, reset passwords, and toggle active status (`UsersView` and `UserModal`), with self-deactivation and self-role-demotion protection.
-- **Email validation**: Login (`S1`), Supplier (`QuickSupplierModal`), and User (`UserModal`) enforce unified email format validation with inline field-level error feedback (`aria-invalid` + alert text).
+- **Field validation**: Login (`S1`), Supplier (`QuickSupplierModal`), and User (`UserModal`) enforce unified email format validation, and `QuickSupplierModal` validates Country (ISO alpha-2) with inline field-level error feedback (`aria-invalid` + alert text for `"Country is mandatory."` or invalid ISO alpha-2 codes, plus backend `422` `country` errors).

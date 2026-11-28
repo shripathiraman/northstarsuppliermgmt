@@ -57,9 +57,9 @@ flowchart LR
 | | `ContractDetail` | Owner, dates, status, next action, View source, greyed-out Review contract |
 | | `ApprovalsPanel`, `ActivityFeed` | Approvals with status; last 10 audit events |
 | | `DocumentViewer` | PDF inline, DOCX download, version selector, Superseded banner |
-| | `CreateContractWizard`, `SuppliersView`, `QuickSupplierModal` | 3-step contract creation wizard and supplier directory with create/edit/deactivate modals (`PROCUREMENT`/`ADMIN`) |
+| | `CreateContractWizard`, `SuppliersView`, `QuickSupplierModal` | 3-step contract creation wizard and supplier directory with create/edit/deactivate modals (`PROCUREMENT`/`ADMIN`), searchable 249-country ISO alpha-2 dropdown, and inline country/email validation |
 | | `UsersView`, `UserModal` | `ADMIN`-only user search, role/status filtering, create/edit/password reset, and self-lockout protection |
-| | API client & `validation.ts` | One fetch wrapper (adds token, 401 redirect, React Query caching) plus shared `validateEmailFormat` |
+| | API client, `countries.ts` & `validation.ts` | One fetch wrapper (adds token, 401 redirect, React Query caching), ISO 3166-1 alpha-2 country list/filtering/validation, and shared `validateEmailFormat` |
 | **Backend** (FastAPI) | Routers | HTTP only: validate input (Pydantic, `extra="forbid"`), call a service, shape the response |
 | | Security layer | `get_current_user()` (JWT); `require_role(PROCUREMENT, ADMIN)` on writes; `require_role(ADMIN)` on `/admin/users`; `visible_contracts(user)` applies `VISIBILITY_MODE` |
 | | `bucket_service` | BR-1 to BR-6, BR-12: notice deadline, days to notice, bucket, awaiting_me; one `today()` in Europe/Luxembourg |

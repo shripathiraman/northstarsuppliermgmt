@@ -409,10 +409,10 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 **When** a supplier is created with it
 **Then** the API returns 409 `ERP_REFERENCE_DUPLICATE`
 
-**AC-7.7 (N) Invalid email or country**
-**Given** contact_email "abc" or country "Luxembourg"
-**When** POST is called
-**Then** the API returns 422; country must be ISO 3166-1 alpha-2
+**AC-7.7 (N) Invalid email or blank/invalid country**
+**Given** `contact_email` `"abc"`, blank/`null` `country`, or non-ISO `country` (`"Luxembourg"`, `"XX"`, `"ZZ"`)
+**When** POST or PATCH is called
+**Then** the API returns `422 VALIDATION_ERROR`: blank/`null` `country` returns `"Country is mandatory."` and any non-ISO 3166-1 alpha-2 value returns `"Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US)."`
 
 ### Permission
 

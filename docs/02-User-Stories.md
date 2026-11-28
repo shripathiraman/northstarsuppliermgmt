@@ -349,7 +349,7 @@ The brief's "wrong version risk" incident: Legal reviewed an older draft while F
 ### Technical Notes
 
 - Endpoints: POST, GET (list), GET {id} and PATCH /api/v1/suppliers. Deactivating means PATCH status=INACTIVE. There is no DELETE.
-- UI: `SuppliersView` & `QuickSupplierModal` (Create / Edit / Activate / Deactivate for `PROCUREMENT`/`ADMIN`, with inline `contact_email` format validation).
+- UI: `SuppliersView` & `QuickSupplierModal` (Create / Edit / Activate / Deactivate for `PROCUREMENT`/`ADMIN`, featuring a searchable 249-country ISO 3166-1 alpha-2 dropdown filterable by code or country name plus inline mandatory/ISO country and `contact_email` validation).
 
 ### Out of Scope
 
