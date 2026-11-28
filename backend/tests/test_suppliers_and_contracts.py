@@ -92,6 +92,79 @@ def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
     assert r_unknown.json()["error"]["code"] == "SUPPLIER_NOT_FOUND"
 
 
+def test_supplier_country_iso_alpha2_validation(client, auth_headers):
+    """Supplier country must be a valid ISO 3166-1 alpha-2 code on create and update."""
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+
+    # Lowercase ISO code with surrounding whitespace is normalized and saved as uppercase alpha-2
+    r_ok = client.post(
+        "/api/v1/suppliers",
+        json={"name": "Nordic Freight", "country": " de ", "category": "Logistics"},
+        headers=meera_hdr,
+    )
+    assert r_ok.status_code == 201
+    sup_id = r_ok.json()["id"]
+    assert r_ok.json()["country"] == "DE"
+
+    # Blank country returns mandatory error message
+    for blank_country in ("", "   "):
+        r_blank_create = client.post(
+            "/api/v1/suppliers",
+            json={"name": "Blank Country Co", "country": blank_country, "category": "IT"},
+            headers=meera_hdr,
+        )
+        assert r_blank_create.status_code == 422
+        err = r_blank_create.json()["error"]
+        assert err["code"] == "VALIDATION_ERROR"
+        assert err["details"] == [{"field": "country", "issue": "Country is mandatory."}]
+        assert err["message"] == "Country is mandatory."
+
+    # Non-ISO 2-letter codes, full country names, and 3-letter codes are rejected with ISO error
+    for bad_country in ("XX", "ZZ", "EU", "UK", "Luxembourg", "LUX"):
+        r_bad_create = client.post(
+            "/api/v1/suppliers",
+            json={"name": f"Bad {bad_country}", "country": bad_country, "category": "IT"},
+            headers=meera_hdr,
+        )
+        assert r_bad_create.status_code == 422
+        err = r_bad_create.json()["error"]
+        assert err["code"] == "VALIDATION_ERROR"
+        assert err["details"] == [
+            {
+                "field": "country",
+                "issue": "Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US).",
+            }
+        ]
+        assert err["message"] == "Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US)."
+
+    # PATCH also rejects blank/null and invalid ISO codes with the corresponding message
+    for bad_patch, expected_msg in (
+        ("", "Country is mandatory."),
+        ("   ", "Country is mandatory."),
+        (None, "Country is mandatory."),
+        ("ZZ", "Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US)."),
+        ("Germany", "Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US)."),
+    ):
+        r_bad_patch = client.patch(
+            f"/api/v1/suppliers/{sup_id}",
+            json={"country": bad_patch},
+            headers=meera_hdr,
+        )
+        assert r_bad_patch.status_code == 422
+        err = r_bad_patch.json()["error"]
+        assert err["code"] == "VALIDATION_ERROR"
+        assert err["details"] == [{"field": "country", "issue": expected_msg}]
+
+    # Valid PATCH updates country as uppercase ISO alpha-2
+    r_patch_ok = client.patch(
+        f"/api/v1/suppliers/{sup_id}",
+        json={"country": "gb"},
+        headers=meera_hdr,
+    )
+    assert r_patch_ok.status_code == 200
+    assert r_patch_ok.json()["country"] == "GB"
+
+
 def test_contract_create_update_and_validations(client, db_session, auth_headers):
     """AC-8.1..AC-8.8: Contract creation, notice_deadline recalc, validations, read-only fields, RBAC."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")

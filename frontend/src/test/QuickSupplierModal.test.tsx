@@ -102,3 +102,125 @@ describe("QuickSupplierModal email validation", () => {
     fetchSpy.mockRestore();
   });
 });
+
+describe("QuickSupplierModal country dropdown and ISO alpha-2 validation", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("lists all countries in dropdown, filters by country name or ISO code, and submits ISO alpha-2 code", async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    const createSpy = vi.spyOn(api, "createSupplier").mockResolvedValueOnce({
+      id: "sup-1",
+      supplier_code: "SUP-0099",
+      name: "Berlin Cloud GmbH",
+      country: "DE",
+      category: "Cloud",
+      erp_reference: null,
+      contact_name: null,
+      contact_email: null,
+      status: "ACTIVE",
+      created_at: "2026-11-28T10:00:00Z",
+    });
+
+    renderModal(onSaved);
+    const dialog = screen.getByRole("dialog", { name: "Register new supplier" });
+    const countryInput = within(dialog).getByLabelText("Country (ISO alpha-2) *");
+
+    expect(countryInput).toHaveValue("Luxembourg (LU)");
+
+    // Opening dropdown lists all 249 ISO 3166-1 alpha-2 countries
+    await user.click(countryInput);
+    const listbox = within(dialog).getByRole("listbox", { name: "Countries" });
+    expect(within(listbox).getAllByRole("option")).toHaveLength(249);
+
+    // Filter by ISO alpha-2 code
+    await user.clear(countryInput);
+    await user.type(countryInput, "JP");
+    expect(within(listbox).getByRole("option", { name: /JP\s+Japan/ })).toBeInTheDocument();
+    expect(within(listbox).queryByRole("option", { name: /LU\s+Luxembourg/ })).not.toBeInTheDocument();
+
+    // Filter by country name and select Germany (DE)
+    await user.clear(countryInput);
+    await user.type(countryInput, "Germany");
+    const germanyOption = within(listbox).getByRole("option", { name: /DE\s+Germany/ });
+    await user.click(germanyOption);
+
+    expect(countryInput).toHaveValue("Germany (DE)");
+
+    await user.type(within(dialog).getByLabelText("Supplier name *"), "Berlin Cloud GmbH");
+    await user.type(within(dialog).getByLabelText("Category *"), "Cloud");
+    await user.click(within(dialog).getByRole("button", { name: "Register supplier" }));
+
+    await waitFor(() =>
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Berlin Cloud GmbH",
+          country: "DE",
+          category: "Cloud",
+        }),
+      ),
+    );
+    expect(onSaved).toHaveBeenCalledWith(
+      expect.objectContaining({ country: "DE" }),
+    );
+  });
+
+  it("displays mandatory message when country is blank and ISO error when code is wrong or rejected by API", async () => {
+    const user = userEvent.setup();
+    const createSpy = vi
+      .spyOn(api, "createSupplier")
+      .mockRejectedValueOnce(
+        new ApiError(
+          422,
+          "VALIDATION_ERROR",
+          "Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US).",
+          [
+            {
+              field: "country",
+              issue: "Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US).",
+            },
+          ],
+        ),
+      );
+
+    renderModal();
+    const dialog = screen.getByRole("dialog", { name: "Register new supplier" });
+    const countryInput = within(dialog).getByLabelText("Country (ISO alpha-2) *");
+
+    await user.type(within(dialog).getByLabelText("Supplier name *"), "Atlantis Corp");
+    await user.type(within(dialog).getByLabelText("Category *"), "IT");
+
+    // Blank country displays mandatory error
+    await user.clear(countryInput);
+    await user.click(within(dialog).getByRole("button", { name: "Register supplier" }));
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(countryInput).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Country is mandatory.",
+    );
+
+    // Wrong ISO code displays ISO alpha-2 error
+    await user.type(countryInput, "XX");
+    expect(within(dialog).getByText("No matching countries found.")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Register supplier" }));
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(countryInput).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US).",
+    );
+
+    // Fix to a valid country and verify API 422 country detail surfaces inline
+    await user.clear(countryInput);
+    await user.type(countryInput, "FR");
+    await user.click(within(dialog).getByRole("button", { name: "Register supplier" }));
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole("alert")).toHaveTextContent(
+        "Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US).",
+      ),
+    );
+  });
+});

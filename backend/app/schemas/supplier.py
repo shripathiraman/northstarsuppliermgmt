@@ -3,15 +3,16 @@
 import uuid
 from datetime import datetime
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.models.enums import SupplierStatus
 from app.schemas.common import OrmSchema, StrictSchema, ValidEmail
+from app.schemas.countries import REQUIRED_COUNTRY_MESSAGE, ValidCountryCode
 
 
 class SupplierCreate(StrictSchema):
     name: str = Field(min_length=2, max_length=150)
-    country: str = Field(pattern=r"^[A-Z]{2}$")
+    country: ValidCountryCode
     category: str = Field(min_length=1, max_length=80)
     erp_reference: str | None = Field(default=None, max_length=40)
     contact_name: str | None = Field(default=None, max_length=120)
@@ -20,12 +21,19 @@ class SupplierCreate(StrictSchema):
 
 class SupplierUpdate(StrictSchema):
     name: str | None = Field(default=None, min_length=2, max_length=150)
-    country: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
+    country: ValidCountryCode | None = None
     category: str | None = Field(default=None, min_length=1, max_length=80)
     erp_reference: str | None = Field(default=None, max_length=40)
     contact_name: str | None = Field(default=None, max_length=120)
     contact_email: ValidEmail | None = None
     status: SupplierStatus | None = None
+
+    @field_validator("country", mode="before")
+    @classmethod
+    def _reject_null_country(cls, value: object) -> object:
+        if value is None:
+            raise ValueError(REQUIRED_COUNTRY_MESSAGE)
+        return value
 
 
 class SupplierOut(OrmSchema):
