@@ -11,7 +11,7 @@ export function SearchBar({ value, onChange, onClear }: SearchBarProps) {
   const showMinLengthHint = trimmedLength === 1;
 
   return (
-    <div className="relative flex-1 max-w-xl">
+    <div className="relative w-full max-w-xl">
       <label htmlFor="contract-search" className="sr-only">
         Search by contract reference, title or supplier
       </label>

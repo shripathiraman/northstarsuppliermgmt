@@ -57,8 +57,12 @@ describe("App session restoration across page refresh", () => {
 
     renderApp();
 
-    expect(await screen.findByText("Meera Iyer")).toBeInTheDocument();
+    const profileBtn = await screen.findByRole("button", { name: "Profile" });
     expect(screen.queryByRole("heading", { name: "Sign in" })).not.toBeInTheDocument();
+
+    await user.click(profileBtn);
+    expect(screen.getByText("Meera Iyer")).toBeInTheDocument();
+    expect(screen.getByText("Procurement")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 

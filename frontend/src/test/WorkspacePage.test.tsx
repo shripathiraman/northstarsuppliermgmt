@@ -342,4 +342,56 @@ describe("WorkspacePage (S2–S5)", () => {
     await screen.findByRole("button", { name: "Workspace" });
     expect(screen.queryByRole("button", { name: "Contract Creation" })).not.toBeInTheDocument();
   });
+
+  it("displays Profile icon with hover username tooltip and click popover containing name, role, and Sign out", async () => {
+    const user = userEvent.setup();
+    const onSignOut = vi.fn();
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={qc}>
+        <WorkspacePage user={MEERA} onSignOut={onSignOut} />
+      </QueryClientProvider>,
+    );
+
+    const profileBtn = await screen.findByRole("button", { name: "Profile" });
+    expect(screen.queryByText("Meera Iyer")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
+
+    // Hover displays user name tooltip
+    await user.hover(profileBtn);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Meera Iyer");
+
+    await user.unhover(profileBtn);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    // Click displays user name, role, and Sign out button
+    await user.click(profileBtn);
+    const details = screen.getByRole("region", { name: "Profile details" });
+    expect(within(details).getByText("Meera Iyer")).toBeInTheDocument();
+    expect(within(details).getByText("Procurement")).toBeInTheDocument();
+    const signOutBtn = within(details).getByRole("button", { name: "Sign out" });
+
+    await user.click(signOutBtn);
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders centered search and separates Approvals and Recent Activity into equal-height cards", async () => {
+    renderWorkspace(MEERA);
+
+    const searchInput = await screen.findByLabelText(
+      "Search by contract reference, title or supplier",
+    );
+    const header = searchInput.closest("header");
+    expect(header).toHaveClass("grid");
+
+    const aside = screen.getByLabelText("Approvals and activity");
+    expect(aside).toHaveClass("grid", "grid-rows-2", "gap-4");
+
+    const approvalsCard = within(aside).getByRole("region", { name: "Approvals" });
+    const activityCard = within(aside).getByRole("region", { name: "Recent activity" });
+    expect(approvalsCard).toHaveClass("rounded-xl", "border", "bg-white");
+    expect(activityCard).toHaveClass("rounded-xl", "border", "bg-white");
+  });
 });

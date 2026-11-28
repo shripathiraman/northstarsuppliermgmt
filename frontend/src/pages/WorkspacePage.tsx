@@ -1,5 +1,4 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   ApiError,
@@ -17,12 +16,12 @@ import { ContractDetail } from "../components/ContractDetail";
 import { ContractList } from "../components/ContractList";
 import { CreateContractWizard } from "../components/CreateContractWizard";
 import { DocumentViewer } from "../components/DocumentViewer";
+import { ProfileMenu } from "../components/ProfileMenu";
 import { SearchBar } from "../components/SearchBar";
 import { Sidebar, type WorkspaceView } from "../components/Sidebar";
 import { StatusTiles } from "../components/StatusTiles";
 import { SuppliersView } from "../components/SuppliersView";
 import { UsersView } from "../components/UsersView";
-import { formatUserRole, getInitials } from "../utils/format";
 
 interface WorkspacePageProps {
   user: UserSummary;
@@ -175,43 +174,26 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   return (
     <div className="flex h-screen flex-col bg-[#f5f6f8] text-[#1c2333]">
       {/* Header */}
-      <header className="flex h-15 shrink-0 items-center gap-6 bg-[#14213d] px-6 text-white">
-        <div className="flex shrink-0 items-center gap-2.5 text-base font-bold tracking-tight">
+      <header className="grid h-15 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,36rem)_minmax(max-content,1fr)] items-center gap-4 bg-[#14213d] px-6 text-white">
+        <div className="flex items-center gap-2.5 justify-self-start text-base font-bold tracking-tight">
           <span className="grid h-6.5 w-6.5 place-items-center rounded-md bg-[#0b6e4f] text-sm text-white">
             ✦
           </span>
           <span>Northstar Contracts</span>
         </div>
 
-        {activeView === "workspace" && (
-          <SearchBar
-            value={searchInput}
-            onChange={setSearchInput}
-            onClear={handleClearSearch}
-          />
-        )}
+        <div className="flex w-full justify-center">
+          {activeView === "workspace" && (
+            <SearchBar
+              value={searchInput}
+              onChange={setSearchInput}
+              onClear={handleClearSearch}
+            />
+          )}
+        </div>
 
-        <div className="ml-auto flex shrink-0 items-center gap-3 text-sm">
-          <span className="rounded-full bg-[#1f2f52] px-2.5 py-0.5 text-xs font-medium text-[#cdd6ea]">
-            {formatUserRole(user.role)}
-          </span>
-          <span className="hidden font-medium sm:inline">{user.full_name}</span>
-          <div
-            aria-hidden="true"
-            className="grid h-8 w-8 place-items-center rounded-full bg-[#33508a] text-xs font-semibold"
-          >
-            {getInitials(user.full_name)}
-          </div>
-          <button
-            type="button"
-            onClick={onSignOut}
-            aria-label="Sign out"
-            title="Sign out"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-[#cdd6ea] hover:bg-[#1f2f52] hover:text-white focus-visible:outline-2 focus-visible:outline-white"
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden md:inline">Sign out</span>
-          </button>
+        <div className="justify-self-end">
+          <ProfileMenu user={user} onSignOut={onSignOut} />
         </div>
       </header>
 
@@ -273,7 +255,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
 
               <aside
                 aria-label="Approvals and activity"
-                className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-[#e4e7ec] bg-white"
+                className="grid min-h-0 grid-rows-2 gap-4"
               >
                 <ApprovalsPanel
                   approvals={detailQuery.data?.approvals}
