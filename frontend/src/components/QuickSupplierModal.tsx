@@ -16,7 +16,12 @@ import {
   resolveCountryCode,
 } from "../utils/countries";
 import { formatApiError } from "../utils/format";
-import { validateEmailFormat } from "../utils/validation";
+import {
+  getFieldInputClass,
+  validateEmailFormat,
+  validateRequiredField,
+} from "../utils/validation";
+import { FieldError } from "./FieldError";
 import {
   SearchableSelect,
   type SearchableSelectOption,
@@ -45,9 +50,11 @@ export function QuickSupplierModal({
   const initialCountry = supplier?.country?.trim().toUpperCase() ?? "LU";
 
   const [name, setName] = useState(supplier?.name ?? "");
+  const [nameError, setNameError] = useState<string | null>(null);
   const [country, setCountry] = useState(initialCountry);
   const [countryError, setCountryError] = useState<string | null>(null);
   const [category, setCategory] = useState(supplier?.category ?? "");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   const [erpReference, setErpReference] = useState(
     supplier?.erp_reference ?? "",
   );
@@ -69,30 +76,29 @@ export function QuickSupplierModal({
     const resolvedCountry = resolveCountryCode(country);
     const trimmedCategory = category.trim();
 
-    if (trimmedName.length < 2) {
-      setErrorMsg("Supplier name must be at least 2 characters.");
-      return;
-    }
-    if (!resolvedCountry) {
-      setCountryError((prev) => prev ?? REQUIRED_COUNTRY_ERROR);
-      return;
-    }
-    setCountry(resolvedCountry);
-    setCountryError(null);
-
-    if (!trimmedCategory) {
-      setErrorMsg("Category is required.");
-      return;
-    }
-
+    const nextNameErr = validateRequiredField(name, "Supplier name", {
+      minLength: 2,
+    });
+    const nextCountryErr = resolvedCountry
+      ? null
+      : (countryError ?? REQUIRED_COUNTRY_ERROR);
+    const nextCategoryErr = validateRequiredField(category, "Category");
     const nextEmailErr = validateEmailFormat(contactEmail, {
       required: false,
     });
-    if (nextEmailErr) {
-      setContactEmailError(nextEmailErr);
+
+    setNameError(nextNameErr);
+    setCountryError(nextCountryErr);
+    setCategoryError(nextCategoryErr);
+    setContactEmailError(nextEmailErr);
+
+    if (nextNameErr || nextCountryErr || nextCategoryErr || nextEmailErr) {
       return;
     }
-    setContactEmailError(null);
+    if (!resolvedCountry) {
+      return;
+    }
+    setCountry(resolvedCountry);
 
     const fallbackMsg = isEditing
       ? "Unable to update supplier. Please try again."
@@ -126,22 +132,36 @@ export function QuickSupplierModal({
       onSaved(saved);
     } catch (err: unknown) {
       if (isApiError(err)) {
+        const nameDetail = err.details.find((d) => d.field === "name");
         const countryDetail = err.details.find((d) => d.field === "country");
+        const categoryDetail = err.details.find((d) => d.field === "category");
         const emailDetail = err.details.find(
           (d) => d.field === "contact_email",
         );
+        if (nameDetail) {
+          setNameError(nameDetail.issue);
+        }
         if (countryDetail) {
           setCountryError(countryDetail.issue);
+        }
+        if (categoryDetail) {
+          setCategoryError(categoryDetail.issue);
         }
         if (emailDetail) {
           setContactEmailError(emailDetail.issue);
         }
+        const handledFields = new Set([
+          "name",
+          "country",
+          "category",
+          "contact_email",
+        ]);
         const remainingDetails = err.details.filter(
-          (d) => d.field !== "country" && d.field !== "contact_email",
+          (d) => !handledFields.has(d.field),
         );
         if (
           remainingDetails.length > 0 ||
-          (!countryDetail && !emailDetail)
+          (!nameDetail && !countryDetail && !categoryDetail && !emailDetail)
         ) {
           setErrorMsg(formatApiError(err, fallbackMsg));
         }
@@ -205,10 +225,30 @@ export function QuickSupplierModal({
               minLength={2}
               maxLength={150}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              aria-invalid={Boolean(nameError)}
+              aria-describedby={nameError ? "sup-name-error" : undefined}
+              onChange={(e) => {
+                const next = e.target.value;
+                setName(next);
+                if (nameError) {
+                  setNameError(
+                    validateRequiredField(next, "Supplier name", {
+                      minLength: 2,
+                    }),
+                  );
+                }
+              }}
+              onBlur={() =>
+                setNameError(
+                  validateRequiredField(name, "Supplier name", {
+                    minLength: 2,
+                  }),
+                )
+              }
               placeholder="Apex IT Services"
-              className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+              className={getFieldInputClass(Boolean(nameError))}
             />
+            <FieldError id="sup-name-error" message={nameError} />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -273,10 +313,24 @@ export function QuickSupplierModal({
                 required
                 maxLength={80}
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                aria-invalid={Boolean(categoryError)}
+                aria-describedby={
+                  categoryError ? "sup-category-error" : undefined
+                }
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setCategory(next);
+                  if (categoryError) {
+                    setCategoryError(validateRequiredField(next, "Category"));
+                  }
+                }}
+                onBlur={() =>
+                  setCategoryError(validateRequiredField(category, "Category"))
+                }
                 placeholder="IT Services"
-                className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                className={getFieldInputClass(Boolean(categoryError))}
               />
+              <FieldError id="sup-category-error" message={categoryError} />
             </div>
           </div>
 

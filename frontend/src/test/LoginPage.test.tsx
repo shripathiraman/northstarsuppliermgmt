@@ -97,4 +97,22 @@ describe("LoginPage (S1)", () => {
     );
     loginSpy.mockRestore();
   });
+
+  it("displays inline mandatory errors when Work email or Password are left blank on blur", async () => {
+    const user = userEvent.setup();
+    render(<LoginPage sessionNotice={null} onLoginSuccess={vi.fn()} />);
+
+    const emailInput = screen.getByLabelText("Work email");
+    const passwordInput = screen.getByLabelText("Password");
+
+    await user.click(emailInput);
+    await user.tab();
+    expect(emailInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Work email is required.")).toBeInTheDocument();
+
+    await user.click(passwordInput);
+    await user.tab();
+    expect(passwordInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Password is required.")).toBeInTheDocument();
+  });
 });

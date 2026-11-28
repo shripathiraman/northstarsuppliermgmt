@@ -6,6 +6,39 @@ const DOMAIN_LABEL_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
 const TLD_RE = /^(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9-]{2,59})$/;
 
 /**
+ * Validate a mandatory text/date input consistently across all forms.
+ * Returns a user-facing error message or null when valid.
+ */
+export function validateRequiredField(
+  value: string,
+  label: string,
+  options: { minLength?: number } = {},
+): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return `${label} is required.`;
+  }
+  if (options.minLength !== undefined && trimmed.length < options.minLength) {
+    return `${label} must be at least ${options.minLength} characters.`;
+  }
+  return null;
+}
+
+/**
+ * Build consistent border/focus classes for inputs with optional inline errors.
+ */
+export function getFieldInputClass(
+  hasError: boolean,
+  baseClass = "mt-1 h-9.5 w-full rounded-lg border px-3 text-sm focus:outline-2",
+): string {
+  return `${baseClass} ${
+    hasError
+      ? "border-[#b42318] focus:border-[#b42318] focus:outline-[#b42318]/25"
+      : "border-[#d0d5dd] focus:border-[#1d4ed8] focus:outline-[#1d4ed8]/25"
+  }`;
+}
+
+/**
  * Validate email syntax consistently across all frontend forms.
  * Returns a user-facing error message or null when valid.
  */

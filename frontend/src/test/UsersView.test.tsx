@@ -242,4 +242,32 @@ describe("Admin Users management UI", () => {
       "Please enter a valid email address",
     );
   });
+
+  it("displays inline mandatory errors in UserModal when required fields are left blank on blur", async () => {
+    const user = userEvent.setup();
+    renderWithQueryClient(<UsersView currentUserId={ADMIN_USER.id} />);
+    await screen.findByText("Meera Iyer");
+
+    await user.click(screen.getByRole("button", { name: "New user" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create new user" });
+
+    const nameInput = within(dialog).getByLabelText("Full name *");
+    const emailInput = within(dialog).getByLabelText("Work email *");
+    const passwordInput = within(dialog).getByLabelText("Initial password *");
+
+    await user.click(nameInput);
+    await user.tab();
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByText("Full name is required.")).toBeInTheDocument();
+
+    await user.click(emailInput);
+    await user.tab();
+    expect(emailInput).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByText("Work email is required.")).toBeInTheDocument();
+
+    await user.click(passwordInput);
+    await user.tab();
+    expect(passwordInput).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByText("Initial password is required.")).toBeInTheDocument();
+  });
 });

@@ -223,4 +223,23 @@ describe("QuickSupplierModal country dropdown and ISO alpha-2 validation", () =>
       ),
     );
   });
+
+  it("displays inline mandatory errors when Supplier name or Category are left blank on blur", async () => {
+    const user = userEvent.setup();
+    renderModal();
+    const dialog = screen.getByRole("dialog", { name: "Register new supplier" });
+
+    const nameInput = within(dialog).getByLabelText("Supplier name *");
+    const categoryInput = within(dialog).getByLabelText("Category *");
+
+    await user.click(nameInput);
+    await user.tab();
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByText("Supplier name is required.")).toBeInTheDocument();
+
+    await user.click(categoryInput);
+    await user.tab();
+    expect(categoryInput).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByText("Category is required.")).toBeInTheDocument();
+  });
 });

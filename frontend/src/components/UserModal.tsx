@@ -9,7 +9,12 @@ import {
   type UserRole,
 } from "../api";
 import { formatApiError, formatUserRole } from "../utils/format";
-import { validateEmailFormat } from "../utils/validation";
+import {
+  getFieldInputClass,
+  validateEmailFormat,
+  validateRequiredField,
+} from "../utils/validation";
+import { FieldError } from "./FieldError";
 
 export const USER_ROLE_OPTIONS: UserRole[] = [
   "PROCUREMENT",
@@ -38,45 +43,58 @@ export function UserModal({
   const queryClient = useQueryClient();
 
   const [fullName, setFullName] = useState(user?.full_name ?? "");
+  const [fullNameError, setFullNameError] = useState<string | null>(null);
   const [email, setEmail] = useState(user?.email ?? "");
   const [role, setRole] = useState<UserRole>(user?.role ?? "BUSINESS_OWNER");
   const [department, setDepartment] = useState(user?.department ?? "");
   const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [active, setActive] = useState(user?.active ?? true);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  function validatePassword(val: string): string | null {
+    if (!isEditing) {
+      if (!val) {
+        return "Initial password is required.";
+      }
+      if (!val.trim()) {
+        return "Password cannot be blank.";
+      }
+      if (val.length < 8) {
+        return "Initial password must be at least 8 characters.";
+      }
+      return null;
+    }
+    if (val.length > 0 && !val.trim()) {
+      return "Password cannot be blank.";
+    }
+    if (val.length > 0 && val.length < 8) {
+      return "New password must be at least 8 characters.";
+    }
+    return null;
+  }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMsg(null);
 
     const trimmedName = fullName.trim();
-    if (trimmedName.length < 2) {
-      setErrorMsg("Full name must be at least 2 characters.");
-      return;
-    }
-
+    const nextNameError = validateRequiredField(fullName, "Full name", {
+      minLength: 2,
+    });
     const nextEmailError = validateEmailFormat(email, {
       required: true,
       label: "Work email",
     });
-    if (nextEmailError) {
-      setEmailError(nextEmailError);
-      return;
-    }
-    setEmailError(null);
+    const nextPasswordError = validatePassword(password);
 
-    if (!isEditing && password.length < 8) {
-      setErrorMsg("Initial password must be at least 8 characters.");
-      return;
-    }
-    if (isEditing && password.length > 0 && password.length < 8) {
-      setErrorMsg("New password must be at least 8 characters.");
-      return;
-    }
-    if (password && !password.trim()) {
-      setErrorMsg("Password cannot be blank.");
+    setFullNameError(nextNameError);
+    setEmailError(nextEmailError);
+    setPasswordError(nextPasswordError);
+
+    if (nextNameError || nextEmailError || nextPasswordError) {
       return;
     }
 
@@ -174,10 +192,30 @@ export function UserModal({
               minLength={2}
               maxLength={120}
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              aria-invalid={Boolean(fullNameError)}
+              aria-describedby={
+                fullNameError ? "user-full-name-error" : undefined
+              }
+              onChange={(e) => {
+                const next = e.target.value;
+                setFullName(next);
+                if (fullNameError) {
+                  setFullNameError(
+                    validateRequiredField(next, "Full name", { minLength: 2 }),
+                  );
+                }
+              }}
+              onBlur={() =>
+                setFullNameError(
+                  validateRequiredField(fullName, "Full name", {
+                    minLength: 2,
+                  }),
+                )
+              }
               placeholder="Priya Nair"
-              className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+              className={getFieldInputClass(Boolean(fullNameError))}
             />
+            <FieldError id="user-full-name-error" message={fullNameError} />
           </div>
 
           <div>
@@ -207,32 +245,18 @@ export function UserModal({
                   );
                 }
               }}
-              onBlur={() => {
-                if (email.trim().length > 0) {
-                  setEmailError(
-                    validateEmailFormat(email, {
-                      required: true,
-                      label: "Work email",
-                    }),
-                  );
-                }
-              }}
+              onBlur={() =>
+                setEmailError(
+                  validateEmailFormat(email, {
+                    required: true,
+                    label: "Work email",
+                  }),
+                )
+              }
               placeholder="priya.nair@northstar.test"
-              className={`mt-1 h-9.5 w-full rounded-lg border px-3 text-sm focus:outline-2 ${
-                emailError
-                  ? "border-[#b42318] focus:border-[#b42318] focus:outline-[#b42318]/25"
-                  : "border-[#d0d5dd] focus:border-[#1d4ed8] focus:outline-[#1d4ed8]/25"
-              }`}
+              className={getFieldInputClass(Boolean(emailError))}
             />
-            {emailError && (
-              <p
-                id="user-email-error"
-                role="alert"
-                className="mt-1 text-xs font-medium text-[#b42318]"
-              >
-                {emailError}
-              </p>
-            )}
+            <FieldError id="user-email-error" message={emailError} />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -296,14 +320,26 @@ export function UserModal({
               minLength={8}
               maxLength={128}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={Boolean(passwordError)}
+              aria-describedby={
+                passwordError ? "user-password-error" : undefined
+              }
+              onChange={(e) => {
+                const next = e.target.value;
+                setPassword(next);
+                if (passwordError) {
+                  setPasswordError(validatePassword(next));
+                }
+              }}
+              onBlur={() => setPasswordError(validatePassword(password))}
               placeholder={
                 isEditing
                   ? "Leave blank to keep existing password"
                   : "Minimum 8 characters"
               }
-              className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+              className={getFieldInputClass(Boolean(passwordError))}
             />
+            <FieldError id="user-password-error" message={passwordError} />
           </div>
 
           <div className="flex items-start gap-2.5 pt-1">

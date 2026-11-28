@@ -243,4 +243,45 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
     expect(within(approverStatusListbox).queryByRole("option", { name: "Pending" })).not.toBeInTheDocument();
     await user.click(within(approverStatusListbox).getByRole("option", { name: "Done" }));
   });
+
+  it("displays inline errors on mandatory Contract Creation fields when entered and left blank", async () => {
+    const user = userEvent.setup();
+    renderWizard();
+    await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+
+    const titleInput = screen.getByLabelText("Contract title *");
+    const supplierInput = screen.getByLabelText("Supplier (active) *");
+    const ownerInput = screen.getByLabelText("Contract owner *");
+    const startInput = screen.getByLabelText("Start date *");
+    const expiryInput = screen.getByLabelText("Expiry date *");
+    const noticeInput = screen.getByLabelText("Notice period (days) *");
+
+    await user.click(titleInput);
+    await user.tab();
+    expect(titleInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Contract title is required.")).toBeInTheDocument();
+
+    await user.click(supplierInput);
+    await user.click(ownerInput);
+    expect(supplierInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Please select an active supplier.")).toBeInTheDocument();
+
+    await user.click(startInput);
+    expect(ownerInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Please select a contract owner.")).toBeInTheDocument();
+
+    await user.click(expiryInput);
+    expect(startInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Start date is required.")).toBeInTheDocument();
+
+    await user.click(noticeInput);
+    expect(expiryInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Expiry date is required.")).toBeInTheDocument();
+
+    await user.clear(noticeInput);
+    await user.tab();
+    expect(noticeInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Notice period (days) is required.")).toBeInTheDocument();
+  });
 });

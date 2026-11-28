@@ -35,10 +35,11 @@ nothstarsuppliermgmt/
 │   │   ├── api/            # client.ts, auth.ts, contracts.ts, suppliers.ts, users.ts
 │   │   ├── components/     # Sidebar, StatusTiles, SearchBar, ContractList, ContractDetail,
 │   │   │                   # ApprovalsPanel, ActivityFeed, DocumentViewer, CreateContractWizard,
-│   │   │                   # SuppliersView, QuickSupplierModal, UsersView, UserModal
+│   │   │                   # SuppliersView, QuickSupplierModal, UsersView, UserModal,
+│   │   │                   # SearchableSelect, FieldError
 │   │   ├── pages/          # LoginPage, WorkspacePage
 │   │   ├── test/           # Vitest + Testing Library UI test suite
-│   │   └── utils/          # Date, currency, role, status formatters, ISO country list/validation, email validation, error formatting
+│   │   └── utils/          # Date, currency, role, status formatters, ISO country list/validation, required-field & email validation, error formatting
 │   ├── eslint.config.js
 │   ├── index.html
 │   ├── package.json
@@ -197,7 +198,7 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 7. **User Management (`ADMIN` only):** Sign in with `admin@northstar.test` / `Northstar#2026`, open the **Users** sidebar tab, and verify user search, role/status filters, creating a new user, editing profile/role/password, and activating/deactivating accounts (with self-deactivation and self-demotion guardrails).
 8. **Verify Tests:**
    - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`26` tests)
-   - Frontend: `npm test` inside `frontend/` (`22` tests)
+   - Frontend: `npm test` inside `frontend/` (`27` tests)
 
 ---
 

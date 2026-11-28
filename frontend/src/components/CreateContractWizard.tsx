@@ -23,6 +23,11 @@ import {
   type Supplier,
 } from "../api";
 import { formatApiError, formatDate, formatUserRole } from "../utils/format";
+import {
+  getFieldInputClass,
+  validateRequiredField,
+} from "../utils/validation";
+import { FieldError } from "./FieldError";
 import { QuickSupplierModal } from "./QuickSupplierModal";
 import {
   SearchableSelect,
@@ -132,6 +137,7 @@ export function CreateContractWizard({
 
   // Step 1 state
   const [title, setTitle] = useState("");
+  const [titleError, setTitleError] = useState<string | null>(null);
   const [supplierId, setSupplierId] = useState("");
   const [recentSupplier, setRecentSupplier] = useState<Supplier | null>(null);
   const [supplierError, setSupplierError] = useState<string | null>(null);
@@ -142,8 +148,13 @@ export function CreateContractWizard({
   const [status, setStatus] = useState<ContractStatus | "">("DRAFT");
   const [statusError, setStatusError] = useState<string | null>(null);
   const [startDate, setStartDate] = useState("");
+  const [startDateError, setStartDateError] = useState<string | null>(null);
   const [expiryDate, setExpiryDate] = useState("");
+  const [expiryDateError, setExpiryDateError] = useState<string | null>(null);
   const [noticePeriodDays, setNoticePeriodDays] = useState("60");
+  const [noticePeriodError, setNoticePeriodError] = useState<string | null>(
+    null,
+  );
   const [valueAmount, setValueAmount] = useState("");
   const [currency, setCurrency] = useState("EUR");
   const [nextActionText, setNextActionText] = useState("");
@@ -246,33 +257,60 @@ export function CreateContractWizard({
     setShowSupplierModal(false);
   }
 
+  function validateNoticePeriod(raw: string): string | null {
+    const reqErr = validateRequiredField(raw, "Notice period (days)");
+    if (reqErr) return reqErr;
+    const days = Number(raw);
+    if (!Number.isFinite(days) || days < 0 || days > 730) {
+      return "Notice period must be between 0 and 730 days.";
+    }
+    return null;
+  }
+
   async function handleStep1Submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (title.trim().length < 3) {
-      setStep1Error("Contract title must be at least 3 characters.");
+    const nextTitleErr = validateRequiredField(title, "Contract title", {
+      minLength: 3,
+    });
+    const nextSupplierErr = supplierId
+      ? null
+      : (supplierError ?? "Please select an active supplier.");
+    const nextOwnerErr = ownerUserId
+      ? null
+      : (ownerError ?? "Please select a contract owner.");
+    const nextTypeErr = contractType
+      ? null
+      : (contractTypeError ?? "Please select a contract type.");
+    const nextStatusErr = status
+      ? null
+      : (statusError ?? "Please select an initial status.");
+    const nextStartErr = validateRequiredField(startDate, "Start date");
+    const nextExpiryErr = validateRequiredField(expiryDate, "Expiry date");
+    const nextNoticeErr = validateNoticePeriod(noticePeriodDays);
+
+    setTitleError(nextTitleErr);
+    setSupplierError(nextSupplierErr);
+    setOwnerError(nextOwnerErr);
+    setContractTypeError(nextTypeErr);
+    setStatusError(nextStatusErr);
+    setStartDateError(nextStartErr);
+    setExpiryDateError(nextExpiryErr);
+    setNoticePeriodError(nextNoticeErr);
+
+    if (
+      nextTitleErr ||
+      nextSupplierErr ||
+      nextOwnerErr ||
+      nextTypeErr ||
+      nextStatusErr ||
+      nextActionOwnerError ||
+      nextStartErr ||
+      nextExpiryErr ||
+      nextNoticeErr
+    ) {
       return;
     }
-    if (!supplierId) {
-      setSupplierError((prev) => prev ?? "Please select an active supplier.");
-      return;
-    }
-    if (!ownerUserId) {
-      setOwnerError((prev) => prev ?? "Please select a contract owner.");
-      return;
-    }
-    if (!contractType) {
-      setContractTypeError((prev) => prev ?? "Please select a contract type.");
-      return;
-    }
-    if (!status) {
-      setStatusError((prev) => prev ?? "Please select an initial status.");
-      return;
-    }
-    if (nextActionOwnerError) {
-      return;
-    }
-    if (!startDate || !expiryDate) {
-      setStep1Error("Start date and expiry date are required.");
+    if (!supplierId || !ownerUserId || !contractType || !status) {
       return;
     }
     if (noticeCalc.error) {
@@ -501,10 +539,30 @@ export function CreateContractWizard({
                   minLength={3}
                   maxLength={200}
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  aria-invalid={Boolean(titleError)}
+                  aria-describedby={titleError ? "c-title-error" : undefined}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setTitle(next);
+                    if (titleError) {
+                      setTitleError(
+                        validateRequiredField(next, "Contract title", {
+                          minLength: 3,
+                        }),
+                      );
+                    }
+                  }}
+                  onBlur={() =>
+                    setTitleError(
+                      validateRequiredField(title, "Contract title", {
+                        minLength: 3,
+                      }),
+                    )
+                  }
                   placeholder="Apex IT Services – Support Renewal"
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                  className={getFieldInputClass(Boolean(titleError))}
                 />
+                <FieldError id="c-title-error" message={titleError} />
               </div>
 
               <div>
@@ -681,12 +739,26 @@ export function CreateContractWizard({
                   type="date"
                   required
                   value={startDate}
+                  aria-invalid={Boolean(startDateError)}
+                  aria-describedby={startDateError ? "c-start-error" : undefined}
                   onChange={(e) => {
-                    setStartDate(e.target.value);
+                    const next = e.target.value;
+                    setStartDate(next);
+                    if (startDateError) {
+                      setStartDateError(
+                        validateRequiredField(next, "Start date"),
+                      );
+                    }
                     if (step1Error) setStep1Error(null);
                   }}
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                  onBlur={() =>
+                    setStartDateError(
+                      validateRequiredField(startDate, "Start date"),
+                    )
+                  }
+                  className={getFieldInputClass(Boolean(startDateError))}
                 />
+                <FieldError id="c-start-error" message={startDateError} />
               </div>
 
               <div>
@@ -701,29 +773,37 @@ export function CreateContractWizard({
                   type="date"
                   required
                   value={expiryDate}
-                  aria-invalid={Boolean(noticeCalc.dateRangeError)}
+                  aria-invalid={Boolean(
+                    expiryDateError || noticeCalc.dateRangeError,
+                  )}
                   aria-describedby={
-                    noticeCalc.dateRangeError ? "c-expiry-error" : undefined
+                    expiryDateError || noticeCalc.dateRangeError
+                      ? "c-expiry-error"
+                      : undefined
                   }
                   onChange={(e) => {
-                    setExpiryDate(e.target.value);
+                    const next = e.target.value;
+                    setExpiryDate(next);
+                    if (expiryDateError) {
+                      setExpiryDateError(
+                        validateRequiredField(next, "Expiry date"),
+                      );
+                    }
                     if (step1Error) setStep1Error(null);
                   }}
-                  className={`mt-1 h-9.5 w-full rounded-lg border px-3 text-sm focus:outline-2 ${
-                    noticeCalc.dateRangeError
-                      ? "border-[#b42318] focus:border-[#b42318] focus:outline-[#b42318]/25"
-                      : "border-[#d0d5dd] focus:border-[#1d4ed8] focus:outline-[#1d4ed8]/25"
-                  }`}
+                  onBlur={() =>
+                    setExpiryDateError(
+                      validateRequiredField(expiryDate, "Expiry date"),
+                    )
+                  }
+                  className={getFieldInputClass(
+                    Boolean(expiryDateError || noticeCalc.dateRangeError),
+                  )}
                 />
-                {noticeCalc.dateRangeError && (
-                  <p
-                    id="c-expiry-error"
-                    role="alert"
-                    className="mt-1 text-xs font-medium text-[#b42318]"
-                  >
-                    {noticeCalc.dateRangeError}
-                  </p>
-                )}
+                <FieldError
+                  id="c-expiry-error"
+                  message={expiryDateError || noticeCalc.dateRangeError}
+                />
               </div>
 
               <div>
@@ -740,9 +820,23 @@ export function CreateContractWizard({
                   min={0}
                   max={730}
                   value={noticePeriodDays}
-                  onChange={(e) => setNoticePeriodDays(e.target.value)}
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                  aria-invalid={Boolean(noticePeriodError)}
+                  aria-describedby={
+                    noticePeriodError ? "c-notice-error" : undefined
+                  }
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setNoticePeriodDays(next);
+                    if (noticePeriodError) {
+                      setNoticePeriodError(validateNoticePeriod(next));
+                    }
+                  }}
+                  onBlur={() =>
+                    setNoticePeriodError(validateNoticePeriod(noticePeriodDays))
+                  }
+                  className={getFieldInputClass(Boolean(noticePeriodError))}
                 />
+                <FieldError id="c-notice-error" message={noticePeriodError} />
               </div>
 
               <div className="flex items-end">

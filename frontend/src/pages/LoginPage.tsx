@@ -1,7 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { isApiError, login, type UserSummary } from "../api";
+import { FieldError } from "../components/FieldError";
 import { formatApiError } from "../utils/format";
-import { validateEmailFormat } from "../utils/validation";
+import {
+  getFieldInputClass,
+  validateEmailFormat,
+  validateRequiredField,
+} from "../utils/validation";
 
 interface LoginPageProps {
   sessionNotice: string | null;
@@ -12,6 +17,7 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -23,14 +29,10 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
       required: true,
       label: "Work email",
     });
-    if (nextEmailError) {
-      setEmailError(nextEmailError);
-      return;
-    }
-    setEmailError(null);
-
-    if (!password) {
-      setErrorMsg("Password is required.");
+    const nextPasswordError = validateRequiredField(password, "Password");
+    setEmailError(nextEmailError);
+    setPasswordError(nextPasswordError);
+    if (nextEmailError || nextPasswordError) {
       return;
     }
 
@@ -41,14 +43,17 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
     } catch (err: unknown) {
       if (isApiError(err)) {
         const emailDetail = err.details.find((d) => d.field === "email");
+        const passwordDetail = err.details.find((d) => d.field === "password");
         if (emailDetail) {
           setEmailError(emailDetail.issue);
-          if (err.details.length > 1) {
-            setErrorMsg(
-              formatApiError(err, "Unable to sign in. Please try again."),
-            );
-          }
-        } else {
+        }
+        if (passwordDetail) {
+          setPasswordError(passwordDetail.issue);
+        }
+        const remaining = err.details.filter(
+          (d) => d.field !== "email" && d.field !== "password",
+        );
+        if (remaining.length > 0 || (!emailDetail && !passwordDetail)) {
           setErrorMsg(
             formatApiError(err, "Unable to sign in. Please try again."),
           );
@@ -116,32 +121,21 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
                   );
                 }
               }}
-              onBlur={() => {
-                if (email.trim().length > 0) {
-                  setEmailError(
-                    validateEmailFormat(email, {
-                      required: true,
-                      label: "Work email",
-                    }),
-                  );
-                }
-              }}
+              onBlur={() =>
+                setEmailError(
+                  validateEmailFormat(email, {
+                    required: true,
+                    label: "Work email",
+                  }),
+                )
+              }
               placeholder="meera.iyer@northstar.test"
-              className={`mt-1.5 h-10.5 w-full rounded-lg border px-3 text-sm text-[#1c2333] placeholder:text-[#98a2b3] focus:outline-2 focus:outline-offset-0 ${
-                emailError
-                  ? "border-[#b42318] focus:border-[#b42318] focus:outline-[#b42318]/25"
-                  : "border-[#d0d5dd] focus:border-[#1d4ed8] focus:outline-[#1d4ed8]/30"
-              }`}
+              className={getFieldInputClass(
+                Boolean(emailError),
+                "mt-1.5 h-10.5 w-full rounded-lg border px-3 text-sm text-[#1c2333] placeholder:text-[#98a2b3] focus:outline-2 focus:outline-offset-0",
+              )}
             />
-            {emailError && (
-              <p
-                id="login-email-error"
-                role="alert"
-                className="mt-1 text-xs font-medium text-[#b42318]"
-              >
-                {emailError}
-              </p>
-            )}
+            <FieldError id="login-email-error" message={emailError} />
           </div>
 
           <div>
@@ -157,10 +151,27 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
               required
               autoComplete="current-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={Boolean(passwordError)}
+              aria-describedby={
+                passwordError ? "login-password-error" : undefined
+              }
+              onChange={(e) => {
+                const next = e.target.value;
+                setPassword(next);
+                if (passwordError) {
+                  setPasswordError(validateRequiredField(next, "Password"));
+                }
+              }}
+              onBlur={() =>
+                setPasswordError(validateRequiredField(password, "Password"))
+              }
               placeholder="••••••••••••"
-              className="mt-1.5 h-10.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm text-[#1c2333] placeholder:text-[#98a2b3] focus:border-[#1d4ed8] focus:outline-2 focus:outline-offset-0 focus:outline-[#1d4ed8]/30"
+              className={getFieldInputClass(
+                Boolean(passwordError),
+                "mt-1.5 h-10.5 w-full rounded-lg border px-3 text-sm text-[#1c2333] placeholder:text-[#98a2b3] focus:outline-2 focus:outline-offset-0",
+              )}
             />
+            <FieldError id="login-password-error" message={passwordError} />
           </div>
 
           <button

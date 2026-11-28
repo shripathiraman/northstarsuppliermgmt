@@ -174,7 +174,7 @@ export function SearchableSelect({
     setIsFiltering(false);
 
     if (!isEditingText) {
-      if (!value && !allowEmpty && searchText.trim() === "" && error) {
+      if (!value && !allowEmpty) {
         onInvalid?.("empty", "");
       }
       return;
