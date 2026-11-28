@@ -32,6 +32,10 @@ class Contract(Base):
     __tablename__ = "contracts"
     __table_args__ = (
         CheckConstraint("expiry_date > start_date", name="contract_expiry_after_start"),
+        CheckConstraint(
+            "effective_date IS NULL OR effective_date < expiry_date",
+            name="contract_effective_before_expiry",
+        ),
         CheckConstraint("notice_period_days >= 0", name="contract_notice_period_non_negative"),
         CheckConstraint("value IS NULL OR value >= 0", name="contract_value_non_negative"),
         CheckConstraint("currency IS NULL OR currency ~ '^[A-Z]{3}$'", name="contract_currency_iso4217"),
@@ -71,6 +75,7 @@ class Contract(Base):
         server_default=text("'DRAFT'"),
     )
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    effective_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     expiry_date: Mapped[date] = mapped_column(Date, nullable=False)
     notice_period_days: Mapped[int] = mapped_column(Integer, nullable=False)
     notice_deadline: Mapped[date] = mapped_column(

@@ -348,3 +348,160 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     )
     assert r_bad_currency.status_code == 422
     assert r_bad_currency.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_q65_contract_status_signed_and_active_preconditions(client, db_session, auth_headers):
+    """Q65: SIGNED/ACTIVE require completed reviews, approved version, signed copy, and effective date."""
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    daniel_hdr = auth_headers("daniel.weber@northstar.test")
+
+    sup = db_session.scalar(select(Supplier).where(Supplier.supplier_code == "SUP-0001"))
+    owner = db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    daniel = db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
+    assert sup and owner and daniel
+
+    # Cannot create a contract directly in SIGNED or ACTIVE
+    for initial_status in ("SIGNED", "ACTIVE"):
+        r_bad_create = client.post(
+            "/api/v1/contracts",
+            json={
+                "title": f"Bypass {initial_status}",
+                "supplier_id": str(sup.id),
+                "owner_user_id": str(owner.id),
+                "contract_type": "SERVICES",
+                "status": initial_status,
+                "start_date": "2026-11-01",
+                "expiry_date": "2027-11-01",
+                "notice_period_days": 30,
+            },
+            headers=meera_hdr,
+        )
+        assert r_bad_create.status_code == 422
+        assert r_bad_create.json()["error"]["code"] == "INVALID_STATUS_TRANSITION"
+
+    # Create contract in DRAFT
+    r_create = client.post(
+        "/api/v1/contracts",
+        json={
+            "title": "Lifecycle Guarded SLA",
+            "supplier_id": str(sup.id),
+            "owner_user_id": str(owner.id),
+            "contract_type": "SLA",
+            "start_date": "2026-11-01",
+            "expiry_date": "2027-11-01",
+            "notice_period_days": 30,
+        },
+        headers=meera_hdr,
+    )
+    assert r_create.status_code == 201
+    cid = r_create.json()["id"]
+
+    # Cannot PATCH to SIGNED or ACTIVE while reviews are missing/incomplete
+    for target in ("SIGNED", "ACTIVE"):
+        r_no_rev = client.patch(
+            f"/api/v1/contracts/{cid}",
+            json={"status": target},
+            headers=meera_hdr,
+        )
+        assert r_no_rev.status_code == 422
+        assert r_no_rev.json()["error"]["code"] == "REVIEWS_INCOMPLETE"
+
+    # Upload DRAFT document & assign Daniel as approver
+    pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+    r_draft = client.post(
+        f"/api/v1/contracts/{cid}/versions",
+        data={"version_status": "DRAFT"},
+        files={"file": ("sla_v1.pdf", pdf_bytes, "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert r_draft.status_code == 201
+
+    r_assign = client.put(
+        f"/api/v1/contracts/{cid}/approvers",
+        json={
+            "approvers": [
+                {
+                    "approver_user_id": str(daniel.id),
+                    "approver_role": "LEGAL",
+                    "sequence": 1,
+                    "status": "IN_REVIEW",
+                }
+            ]
+        },
+        headers=meera_hdr,
+    )
+    assert r_assign.status_code == 200
+
+    # Still blocked while Daniel's review is IN_REVIEW
+    r_incomplete = client.patch(
+        f"/api/v1/contracts/{cid}",
+        json={"status": "SIGNED"},
+        headers=meera_hdr,
+    )
+    assert r_incomplete.status_code == 422
+    assert r_incomplete.json()["error"]["code"] == "REVIEWS_INCOMPLETE"
+
+    # Daniel approves -> v1 becomes APPROVED and contract moves to APPROVED
+    r_done = client.post(
+        f"/api/v1/contracts/{cid}/approvers/decision",
+        json={"decision": "DONE"},
+        headers=daniel_hdr,
+    )
+    assert r_done.status_code == 200
+    assert client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr).json()["status"] == "APPROVED"
+
+    # Still blocked from SIGNED/ACTIVE without a signed copy
+    r_no_signed = client.patch(
+        f"/api/v1/contracts/{cid}",
+        json={"status": "SIGNED", "effective_date": "2026-11-28"},
+        headers=meera_hdr,
+    )
+    assert r_no_signed.status_code == 422
+    assert r_no_signed.json()["error"]["code"] == "SIGNED_COPY_REQUIRED"
+
+    # Upload signed copy
+    r_signed_ver = client.post(
+        f"/api/v1/contracts/{cid}/versions",
+        data={"version_status": "DRAFT", "is_signed": "true", "note": "Countersigned PDF"},
+        files={"file": ("sla_signed.pdf", pdf_bytes, "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert r_signed_ver.status_code == 201
+    assert r_signed_ver.json()["is_signed"] is True
+
+    # Still blocked from SIGNED/ACTIVE without effective_date
+    r_no_eff = client.patch(
+        f"/api/v1/contracts/{cid}",
+        json={"status": "SIGNED"},
+        headers=meera_hdr,
+    )
+    assert r_no_eff.status_code == 422
+    assert r_no_eff.json()["error"]["code"] == "EFFECTIVE_DATE_REQUIRED"
+
+    # Can set SIGNED with a future effective_date, but ACTIVE is blocked until effective_date <= today (2026-11-28)
+    r_signed_ok = client.patch(
+        f"/api/v1/contracts/{cid}",
+        json={"status": "SIGNED", "effective_date": "2026-12-15"},
+        headers=meera_hdr,
+    )
+    assert r_signed_ok.status_code == 200
+    assert r_signed_ok.json()["status"] == "SIGNED"
+    assert r_signed_ok.json()["has_signed_copy"] is True
+
+    r_future_active = client.patch(
+        f"/api/v1/contracts/{cid}",
+        json={"status": "ACTIVE"},
+        headers=meera_hdr,
+    )
+    assert r_future_active.status_code == 422
+    assert r_future_active.json()["error"]["code"] == "EFFECTIVE_DATE_IN_FUTURE"
+
+    # Setting effective_date <= today allows transition to ACTIVE
+    r_active_ok = client.patch(
+        f"/api/v1/contracts/{cid}",
+        json={"status": "ACTIVE", "effective_date": "2026-11-28"},
+        headers=meera_hdr,
+    )
+    assert r_active_ok.status_code == 200
+    assert r_active_ok.json()["status"] == "ACTIVE"
+    assert r_active_ok.json()["effective_date"] == "2026-11-28"

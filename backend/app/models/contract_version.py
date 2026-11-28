@@ -6,6 +6,7 @@ from datetime import datetime
 from sqlalchemy import (
     CHAR,
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     Enum,
@@ -54,6 +55,9 @@ class ContractVersion(Base):
     version_status: Mapped[VersionStatus] = mapped_column(
         Enum(VersionStatus, name="version_status", schema="northstar", create_type=False),
         nullable=False,
+    )
+    is_signed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
     file_name: Mapped[str] = mapped_column(String(255), nullable=False)
     mime_type: Mapped[str] = mapped_column(String(120), nullable=False)

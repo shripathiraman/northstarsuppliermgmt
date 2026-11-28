@@ -66,6 +66,7 @@ export interface ContractVersion {
   id: string;
   version_no: number;
   version_status: VersionStatus;
+  is_signed?: boolean;
   file_name: string;
   mime_type: string;
   size_bytes: number;
@@ -90,6 +91,7 @@ export interface ContractDetail extends ContractListItem {
   owner: UserSummary;
   contract_type: ContractType;
   start_date: string;
+  effective_date?: string | null;
   expiry_date: string;
   notice_period_days: number;
   is_expired: boolean;
@@ -98,6 +100,8 @@ export interface ContractDetail extends ContractListItem {
   next_action: NextAction | null;
   current_version: ContractVersion | null;
   current_version_is_approved: boolean;
+  has_signed_copy?: boolean;
+  signed_version?: ContractVersion | null;
   approvals: Approval[];
 }
 
@@ -175,6 +179,7 @@ export interface ContractCreateRequest {
   contract_type: ContractType;
   status?: ContractStatus;
   start_date: string;
+  effective_date?: string;
   expiry_date: string;
   notice_period_days: number;
   value?: number;
@@ -205,19 +210,34 @@ export function uploadContractVersion(
   contractId: string,
   params: {
     file: File;
-    version_status: "DRAFT" | "APPROVED";
+    version_status?: "DRAFT";
+    is_signed?: boolean;
     note?: string;
   },
 ): Promise<ContractVersion> {
   const formData = new FormData();
   formData.append("file", params.file);
-  formData.append("version_status", params.version_status);
+  formData.append("version_status", params.version_status ?? "DRAFT");
+  if (params.is_signed) {
+    formData.append("is_signed", "true");
+  }
   if (params.note && params.note.trim()) {
     formData.append("note", params.note.trim());
   }
   return apiFetch<ContractVersion>(`/contracts/${contractId}/versions`, {
     method: "POST",
     body: formData,
+  });
+}
+
+export function submitApprovalDecision(
+  contractId: string,
+  decision: "DONE" | "RETURNED",
+  note?: string,
+): Promise<Approval[]> {
+  return apiFetch<Approval[]>(`/contracts/${contractId}/approvers/decision`, {
+    method: "POST",
+    body: JSON.stringify({ decision, note: note?.trim() || undefined }),
   });
 }
 

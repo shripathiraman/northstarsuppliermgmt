@@ -212,20 +212,22 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Versions]
-      summary: Upload a document version (PROCUREMENT, ADMIN). PDF/DOCX, max 20 MB.
+      summary: Upload a DRAFT or signed-copy document version (PROCUREMENT, ADMIN). PDF/DOCX, max 20 MB.
       description: |
-        version_status is a data-registration field in MVP1. Uploading as APPROVED marks any
-        previously APPROVED version as SUPERSEDED (BR-10). MVP2's approval workflow will replace this.
+        Versions must be uploaded with version_status=DRAFT and are promoted to APPROVED only when all
+        assigned reviewers submit DONE via /approvers/decision (BR-10). Setting is_signed=true requires
+        completed reviews and an existing APPROVED version.
       requestBody:
         required: true
         content:
           multipart/form-data:
             schema:
               type: object
-              required: [file, version_status]
+              required: [file]
               properties:
                 file: { type: string, format: binary }
-                version_status: { type: string, enum: [DRAFT, APPROVED] }
+                version_status: { type: string, enum: [DRAFT], default: DRAFT }
+                is_signed: { type: boolean, default: false }
                 note: { type: string, maxLength: 500 }
       responses:
         '201':

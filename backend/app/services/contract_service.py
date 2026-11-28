@@ -10,8 +10,15 @@ from sqlalchemy.orm import Session, joinedload
 from app.errors import AppError
 from app.models.audit_event import AuditEvent
 from app.models.contract import Contract
+from app.models.contract_approval import ContractApproval
 from app.models.contract_version import ContractVersion
-from app.models.enums import AuditAction, SupplierStatus, VersionStatus
+from app.models.enums import (
+    ApprovalStatus,
+    AuditAction,
+    ContractStatus,
+    SupplierStatus,
+    VersionStatus,
+)
 from app.models.supplier import Supplier
 from app.models.user import User
 from app.repositories.contract_repository import get_visible_contract, require_visible_contract
@@ -35,13 +42,60 @@ def _next_contract_ref(db: Session, year: int) -> str:
     return f"NS-{year}-{int(seq_val):04d}"
 
 
-def _validate_dates(start_date: date, expiry_date: date, notice_period_days: int) -> None:
+_ALLOWED_STATUS_TRANSITIONS: dict[ContractStatus, set[ContractStatus]] = {
+    ContractStatus.DRAFT: {
+        ContractStatus.DRAFT,
+        ContractStatus.IN_REVIEW,
+        ContractStatus.APPROVED,
+        ContractStatus.TERMINATED,
+    },
+    ContractStatus.IN_REVIEW: {
+        ContractStatus.DRAFT,
+        ContractStatus.IN_REVIEW,
+        ContractStatus.APPROVED,
+        ContractStatus.TERMINATED,
+    },
+    ContractStatus.APPROVED: {
+        ContractStatus.APPROVED,
+        ContractStatus.IN_REVIEW,
+        ContractStatus.SIGNED,
+        ContractStatus.ACTIVE,
+        ContractStatus.TERMINATED,
+    },
+    ContractStatus.SIGNED: {
+        ContractStatus.SIGNED,
+        ContractStatus.ACTIVE,
+        ContractStatus.TERMINATED,
+    },
+    ContractStatus.ACTIVE: {
+        ContractStatus.ACTIVE,
+        ContractStatus.TERMINATED,
+    },
+    ContractStatus.TERMINATED: {
+        ContractStatus.TERMINATED,
+    },
+}
+
+
+def _validate_dates(
+    start_date: date,
+    expiry_date: date,
+    notice_period_days: int,
+    effective_date: date | None = None,
+) -> None:
     if expiry_date <= start_date:
         raise AppError(
             422,
             "INVALID_DATE_RANGE",
             "Expiry date must be after start date.",
             details=[{"field": "expiry_date", "issue": "Expiry date must be after start date."}],
+        )
+    if effective_date is not None and effective_date >= expiry_date:
+        raise AppError(
+            422,
+            "INVALID_EFFECTIVE_DATE",
+            "Effective date must be before expiry date.",
+            details=[{"field": "effective_date", "issue": "Effective date must be before expiry date."}],
         )
     notice_deadline = expiry_date - timedelta(days=notice_period_days)
     if notice_deadline < start_date:
@@ -55,6 +109,119 @@ def _validate_dates(start_date: date, expiry_date: date, notice_period_days: int
                     "issue": "Calculated notice deadline cannot be before start date.",
                 }
             ],
+        )
+
+
+def _require_completed_reviews_and_approved_version(db: Session, contract_id: uuid.UUID) -> None:
+    approvals = list(
+        db.scalars(
+            select(ContractApproval).where(ContractApproval.contract_id == contract_id)
+        ).all()
+    )
+    if not approvals or any(a.status != ApprovalStatus.DONE for a in approvals):
+        raise AppError(
+            422,
+            "REVIEWS_INCOMPLETE",
+            "All assigned reviews must be completed (DONE) before setting this status.",
+            details=[{"field": "status", "issue": "completed reviews required"}],
+        )
+
+    has_approved = db.scalar(
+        select(ContractVersion.id)
+        .where(
+            ContractVersion.contract_id == contract_id,
+            ContractVersion.version_status == VersionStatus.APPROVED,
+        )
+        .limit(1)
+    )
+    if has_approved is None:
+        raise AppError(
+            422,
+            "APPROVED_VERSION_REQUIRED",
+            "An approved document version is required before setting this status.",
+            details=[{"field": "status", "issue": "approved version required"}],
+        )
+
+
+def _require_signed_copy_and_effective_date(
+    db: Session,
+    contract_id: uuid.UUID,
+    target_status: ContractStatus,
+    target_effective: date | None,
+    today: date,
+) -> None:
+    has_signed = db.scalar(
+        select(ContractVersion.id)
+        .where(
+            ContractVersion.contract_id == contract_id,
+            ContractVersion.is_signed.is_(True),
+        )
+        .limit(1)
+    )
+    if has_signed is None:
+        raise AppError(
+            422,
+            "SIGNED_COPY_REQUIRED",
+            "A signed copy must be uploaded before setting status to SIGNED or ACTIVE.",
+            details=[{"field": "status", "issue": "signed copy required"}],
+        )
+    if target_effective is None:
+        raise AppError(
+            422,
+            "EFFECTIVE_DATE_REQUIRED",
+            "An effective date is required before setting status to SIGNED or ACTIVE.",
+            details=[{"field": "effective_date", "issue": "effective date required"}],
+        )
+    if target_status == ContractStatus.ACTIVE and target_effective > today:
+        raise AppError(
+            422,
+            "EFFECTIVE_DATE_IN_FUTURE",
+            "Contract cannot become ACTIVE before its effective date.",
+            details=[{"field": "effective_date", "issue": "effective date is in the future"}],
+        )
+
+
+def _validate_status_transition(
+    db: Session,
+    contract: Contract,
+    updates: dict,
+    today: date,
+) -> None:
+    target_status = updates.get("status", contract.status)
+    target_effective = updates.get("effective_date", contract.effective_date)
+    status_changed = "status" in updates and target_status != contract.status
+    effective_changed = "effective_date" in updates and target_effective != contract.effective_date
+
+    if not status_changed and not (
+        effective_changed and target_status in (ContractStatus.SIGNED, ContractStatus.ACTIVE)
+    ):
+        return
+
+    if (
+        status_changed
+        and contract.status in (ContractStatus.ACTIVE, ContractStatus.TERMINATED)
+        and target_status not in _ALLOWED_STATUS_TRANSITIONS[contract.status]
+    ):
+        raise AppError(
+            422,
+            "INVALID_STATUS_TRANSITION",
+            f"Cannot transition contract status from {contract.status.value} to {target_status.value}.",
+            details=[{"field": "status", "issue": "invalid status transition"}],
+        )
+
+    if target_status in (ContractStatus.APPROVED, ContractStatus.SIGNED, ContractStatus.ACTIVE):
+        _require_completed_reviews_and_approved_version(db, contract.id)
+    if target_status in (ContractStatus.SIGNED, ContractStatus.ACTIVE):
+        _require_signed_copy_and_effective_date(
+            db, contract.id, target_status, target_effective, today
+        )
+
+    if status_changed and target_status not in _ALLOWED_STATUS_TRANSITIONS[contract.status]:
+        raise AppError(
+            422,
+            "INVALID_STATUS_TRANSITION",
+            f"Cannot transition contract status from {contract.status.value} to {target_status.value}.",
+            details=[{"field": "status", "issue": "invalid status transition"}],
         )
 
 
@@ -110,6 +277,9 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
 
     current_ver, current_is_approved = select_current_version(contract.versions)
     current_ver_out = ContractVersionOut.model_validate(current_ver) if current_ver else None
+    signed_versions = [v for v in contract.versions if v.is_signed]
+    latest_signed = max(signed_versions, key=lambda v: v.version_no) if signed_versions else None
+    signed_ver_out = ContractVersionOut.model_validate(latest_signed) if latest_signed else None
 
     return ContractDetailOut(
         id=contract.id,
@@ -125,6 +295,7 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
         owner=UserSummary.model_validate(contract.owner),
         contract_type=contract.contract_type,
         start_date=contract.start_date,
+        effective_date=contract.effective_date,
         expiry_date=contract.expiry_date,
         notice_period_days=contract.notice_period_days,
         is_expired=is_expired,
@@ -133,6 +304,8 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
         next_action=next_action,
         current_version=current_ver_out,
         current_version_is_approved=current_is_approved,
+        has_signed_copy=latest_signed is not None,
+        signed_version=signed_ver_out,
         approvals=[
             ApprovalOut.model_validate(a)
             for a in sorted(contract.approvals, key=lambda item: item.sequence)
@@ -142,7 +315,20 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
 
 def create_contract(db: Session, payload: ContractCreate, actor: User) -> ContractDetailOut:
     """Register a new contract, calculate notice_deadline, and record audit event."""
-    _validate_dates(payload.start_date, payload.expiry_date, payload.notice_period_days)
+    if payload.status not in (ContractStatus.DRAFT, ContractStatus.IN_REVIEW):
+        raise AppError(
+            422,
+            "INVALID_STATUS_TRANSITION",
+            "New contracts must start in DRAFT or IN_REVIEW status.",
+            details=[{"field": "status", "issue": "must be DRAFT or IN_REVIEW on creation"}],
+        )
+
+    _validate_dates(
+        payload.start_date,
+        payload.expiry_date,
+        payload.notice_period_days,
+        payload.effective_date,
+    )
 
     supplier = db.get(Supplier, payload.supplier_id)
     if supplier is None:
@@ -173,6 +359,7 @@ def create_contract(db: Session, payload: ContractCreate, actor: User) -> Contra
         contract_type=payload.contract_type,
         status=payload.status,
         start_date=payload.start_date,
+        effective_date=payload.effective_date,
         expiry_date=payload.expiry_date,
         notice_period_days=payload.notice_period_days,
         value=Decimal(str(payload.value)) if payload.value is not None else None,
@@ -229,10 +416,13 @@ def update_contract(
     actor: User,
 ) -> ContractDetailOut:
     """Partially update a contract; notice_deadline is recalculated by PostgreSQL."""
-    contract = db.get(Contract, contract_id)
+    contract = db.scalar(
+        select(Contract).where(Contract.id == contract_id).with_for_update()
+    )
     if contract is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
 
+    today = business_today()
     updates = payload.model_dump(exclude_unset=True)
     if updates:
         if updates.get("owner_user_id") is not None:
@@ -244,7 +434,9 @@ def update_contract(
             updates.get("start_date", contract.start_date),
             updates.get("expiry_date", contract.expiry_date),
             updates.get("notice_period_days", contract.notice_period_days),
+            updates.get("effective_date", contract.effective_date),
         )
+        _validate_status_transition(db, contract, updates, today)
         changed_fields = _apply_contract_updates(contract, updates)
         if changed_fields:
             record_audit_event(
@@ -262,7 +454,7 @@ def update_contract(
     loaded = get_visible_contract(db, actor, contract_id)
     if loaded is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
-    return build_contract_detail(loaded, actor, business_today())
+    return build_contract_detail(loaded, actor, today)
 
 
 def list_contract_activity(

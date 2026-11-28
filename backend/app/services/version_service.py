@@ -14,8 +14,9 @@ from sqlalchemy.orm import Session, joinedload
 from app.config import get_settings
 from app.errors import AppError
 from app.models.contract import Contract
+from app.models.contract_approval import ContractApproval
 from app.models.contract_version import ContractVersion
-from app.models.enums import AuditAction, VersionStatus
+from app.models.enums import ApprovalStatus, AuditAction, ContractStatus, VersionStatus
 from app.models.user import User
 from app.repositories.contract_repository import require_visible_contract
 from app.services.audit_service import record_audit_event
@@ -105,23 +106,82 @@ def _read_and_validate_upload(upload: UploadFile, max_bytes: int) -> tuple[bytes
             temp_path.unlink(missing_ok=True)
 
 
+def _validate_signed_upload_ready(db: Session, contract_id: uuid.UUID) -> None:
+    """Require completed reviews and an APPROVED version before uploading a signed copy."""
+    has_approved = db.scalar(
+        select(ContractVersion.id).where(
+            ContractVersion.contract_id == contract_id,
+            ContractVersion.version_status == VersionStatus.APPROVED,
+        )
+    )
+    approvals = list(
+        db.scalars(
+            select(ContractApproval).where(ContractApproval.contract_id == contract_id)
+        ).all()
+    )
+    if (
+        has_approved is None
+        or not approvals
+        or any(a.status != ApprovalStatus.DONE for a in approvals)
+    ):
+        raise AppError(
+            422,
+            "SIGNED_COPY_REQUIRES_APPROVAL",
+            "A signed copy can only be uploaded after all assigned reviews are completed and a version is approved.",
+            details=[{"field": "is_signed", "issue": "reviews and approved version required"}],
+        )
+
+
+def _invalidate_stale_reviews_on_new_draft(
+    db: Session, contract: Contract, actor: User
+) -> None:
+    """Reset prior approval decisions when a new non-signed draft is uploaded."""
+    if contract.status not in (
+        ContractStatus.DRAFT,
+        ContractStatus.IN_REVIEW,
+        ContractStatus.APPROVED,
+    ):
+        return
+
+    db.execute(
+        update(ContractApproval)
+        .where(
+            ContractApproval.contract_id == contract.id,
+            ContractApproval.status.in_([ApprovalStatus.DONE, ApprovalStatus.RETURNED]),
+        )
+        .values(status=ApprovalStatus.PENDING)
+    )
+    if contract.status == ContractStatus.APPROVED:
+        contract.status = ContractStatus.IN_REVIEW
+        record_audit_event(
+            db,
+            entity_type="CONTRACT",
+            entity_id=contract.id,
+            contract_id=contract.id,
+            action=AuditAction.CONTRACT_UPDATED,
+            actor_user_id=actor.id,
+            details={"changed_fields": ["status"]},
+        )
+
+
 def upload_version(
     db: Session,
     *,
     contract_id: uuid.UUID,
     upload: UploadFile,
     version_status: VersionStatus,
+    is_signed: bool = False,
     note: str | None,
     actor: User,
     storage: PostgresDocumentStorage,
 ) -> ContractVersion:
     """Validate upload, assign consecutive version_no under row lock, and persist in PostgreSQL."""
-    if version_status not in (VersionStatus.DRAFT, VersionStatus.APPROVED):
+    if version_status != VersionStatus.DRAFT:
         raise AppError(
             422,
-            "VALIDATION_ERROR",
-            "version_status must be DRAFT or APPROVED.",
-            details=[{"field": "version_status", "issue": "must be DRAFT or APPROVED"}],
+            "VERSION_APPROVAL_REQUIRES_REVIEW",
+            "Versions must be uploaded as DRAFT and approved through the review workflow.",
+            details=[{"field": "version_status", "issue": "must be DRAFT"}],
         )
 
     contract_exists = db.scalar(select(Contract.id).where(Contract.id == contract_id))
@@ -133,11 +193,16 @@ def upload_version(
     file_bytes, mime_type, digest = _read_and_validate_upload(upload, settings.max_upload_bytes)
 
     # Lock contract row so concurrent uploads receive distinct consecutive version numbers (AC-9.7)
-    locked_id = db.scalar(
-        select(Contract.id).where(Contract.id == contract_id).with_for_update()
+    contract = db.scalar(
+        select(Contract).where(Contract.id == contract_id).with_for_update()
     )
-    if locked_id is None:
+    if contract is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+
+    if is_signed:
+        _validate_signed_upload_ready(db, contract_id)
+    else:
+        _invalidate_stale_reviews_on_new_draft(db, contract, actor)
 
     max_vno = (
         db.scalar(
@@ -149,21 +214,11 @@ def upload_version(
     )
     next_vno = int(max_vno) + 1
 
-    if version_status == VersionStatus.APPROVED:
-        db.execute(
-            update(ContractVersion)
-            .where(
-                ContractVersion.contract_id == contract_id,
-                ContractVersion.version_status == VersionStatus.APPROVED,
-            )
-            .values(version_status=VersionStatus.SUPERSEDED)
-        )
-        db.flush()
-
     version = ContractVersion(
         contract_id=contract_id,
         version_no=next_vno,
-        version_status=version_status,
+        version_status=VersionStatus.DRAFT,
+        is_signed=is_signed,
         file_name=safe_name,
         mime_type=mime_type,
         size_bytes=len(file_bytes),
@@ -186,11 +241,12 @@ def upload_version(
         entity_type="CONTRACT_VERSION",
         entity_id=version.id,
         contract_id=contract_id,
-        action=AuditAction.VERSION_UPLOADED,
+        action=AuditAction.SIGNED_COPY_UPLOADED if is_signed else AuditAction.VERSION_UPLOADED,
         actor_user_id=actor.id,
         details={
             "version_no": next_vno,
-            "version_status": version_status.value,
+            "version_status": VersionStatus.DRAFT.value,
+            "is_signed": is_signed,
             "file_name": safe_name,
         },
     )

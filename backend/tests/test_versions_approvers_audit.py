@@ -32,14 +32,27 @@ def _make_docx_bytes() -> bytes:
 
 
 def test_version_upload_supersede_and_view_source(client, db_session, auth_headers):
-    """AC-6.1..AC-6.5, AC-9.1..AC-9.2, AC-9.7: Upload DRAFT/APPROVED, supersede previous, stream PDF/DOCX + audit."""
+    """AC-6.1..AC-6.5, AC-9.1..AC-9.2, AC-9.7, Q49: Upload DRAFT, approve via reviews, supersede previous, stream PDF/DOCX."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
+    daniel_hdr = auth_headers("daniel.weber@northstar.test")
+    sofia_hdr = auth_headers("sofia.marques@northstar.test")
     c1 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
     c3 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0003"))
     assert c1 and c3
 
-    # Upload v4 DRAFT PDF
     pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+
+    # Q49: Direct upload with version_status=APPROVED is rejected without review
+    r_direct_approved = client.post(
+        f"/api/v1/contracts/{c1.id}/versions",
+        data={"version_status": "APPROVED"},
+        files={"file": ("Apex_bypass.pdf", pdf_bytes, "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert r_direct_approved.status_code == 422
+    assert r_direct_approved.json()["error"]["code"] == "VERSION_APPROVAL_REQUIRES_REVIEW"
+
+    # Upload v4 DRAFT PDF -> resets Meera's prior DONE review on v3 to PENDING
     r_v4 = client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT", "note": "Redline v4"},
@@ -52,17 +65,26 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
     assert v4["version_status"] == "DRAFT"
     assert v4["note"] == "Redline v4"
 
-    # Upload v5 APPROVED PDF -> supersedes v3
+    # Upload v5 DRAFT PDF
     r_v5 = client.post(
         f"/api/v1/contracts/{c1.id}/versions",
-        data={"version_status": "APPROVED"},
+        data={"version_status": "DRAFT"},
         files={"file": ("Apex_v5.pdf", pdf_bytes, "application/pdf")},
         headers=meera_hdr,
     )
     assert r_v5.status_code == 201
     v5 = r_v5.json()
     assert v5["version_no"] == 5
-    assert v5["version_status"] == "APPROVED"
+    assert v5["version_status"] == "DRAFT"
+
+    # All assigned approvers submit DONE -> latest DRAFT (v5) becomes APPROVED, v3 becomes SUPERSEDED
+    for hdr in (meera_hdr, daniel_hdr, sofia_hdr):
+        r_dec = client.post(
+            f"/api/v1/contracts/{c1.id}/approvers/decision",
+            json={"decision": "DONE"},
+            headers=hdr,
+        )
+        assert r_dec.status_code == 200
 
     versions = client.get(f"/api/v1/contracts/{c1.id}/versions", headers=meera_hdr).json()
     by_no = {v["version_no"]: v for v in versions}
@@ -92,11 +114,11 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
     assert r_docx.status_code == 200
     assert "attachment" in r_docx.headers["content-disposition"]
 
-    # Upload valid DOCX
+    # Upload valid DOCX as DRAFT
     docx_bytes = _make_docx_bytes()
     r_up_docx = client.post(
         f"/api/v1/contracts/{c3.id}/versions",
-        data={"version_status": "APPROVED"},
+        data={"version_status": "DRAFT"},
         files={
             "file": (
                 "Vertex_v2.docx",
@@ -108,6 +130,7 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
     )
     assert r_up_docx.status_code == 201
     assert r_up_docx.json()["version_no"] == 2
+    assert r_up_docx.json()["version_status"] == "DRAFT"
 
 
 def test_version_upload_negative_and_storage_errors(client, db_session, auth_headers):
@@ -530,3 +553,70 @@ def test_failed_permission_attempts_403_and_404_are_audited(
     r_missing = client.get(f"/api/v1/contracts/{missing_id}", headers=daniel_hdr)
     assert r_missing.status_code == 404
     assert r_missing.json()["error"]["code"] == "CONTRACT_NOT_FOUND"
+
+
+def test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval(
+    client, db_session, auth_headers
+):
+    """Q49: Unassigned reviewers cannot decide, new draft resets stale reviews, signed copy requires approval."""
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    daniel_hdr = auth_headers("daniel.weber@northstar.test")
+    sofia_hdr = auth_headers("sofia.marques@northstar.test")
+    lucas_hdr = auth_headers("lucas.klein@northstar.test")
+
+    sup = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
+    assert sup is not None
+    c4 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
+    assert c4 is not None
+
+    pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+
+    # Non-assigned reviewer (Lucas) cannot submit decision on C4 -> 403 FORBIDDEN
+    r_unassigned = client.post(
+        f"/api/v1/contracts/{c4.id}/approvers/decision",
+        json={"decision": "DONE"},
+        headers=lucas_hdr,
+    )
+    assert r_unassigned.status_code == 403
+    assert r_unassigned.json()["error"]["code"] == "FORBIDDEN"
+
+    # Signed copy cannot be uploaded before all reviews are DONE
+    r_early_signed = client.post(
+        f"/api/v1/contracts/{c4.id}/versions",
+        data={"version_status": "DRAFT", "is_signed": "true"},
+        files={"file": ("C4_signed.pdf", pdf_bytes, "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert r_early_signed.status_code == 422
+    assert r_early_signed.json()["error"]["code"] == "SIGNED_COPY_REQUIRES_APPROVAL"
+
+    # Sofia completes review on C4 (Meera already DONE) -> C4 moves to APPROVED
+    r_sofia_done = client.post(
+        f"/api/v1/contracts/{c4.id}/approvers/decision",
+        json={"decision": "DONE", "note": "Budget verified"},
+        headers=sofia_hdr,
+    )
+    assert r_sofia_done.status_code == 200
+    assert client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).json()["status"] == "APPROVED"
+
+    # Uploading a new non-signed draft resets prior DONE reviews and reverts APPROVED -> IN_REVIEW
+    r_new_draft = client.post(
+        f"/api/v1/contracts/{c4.id}/versions",
+        data={"version_status": "DRAFT", "note": "Updated clause"},
+        files={"file": ("C4_v2_draft.pdf", pdf_bytes, "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert r_new_draft.status_code == 201
+    detail_after_draft = client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).json()
+    assert detail_after_draft["status"] == "IN_REVIEW"
+    assert all(a["status"] == "PENDING" for a in detail_after_draft["approvals"])
+
+    # Daniel was never assigned on C4 -> still 403
+    assert (
+        client.post(
+            f"/api/v1/contracts/{c4.id}/approvers/decision",
+            json={"decision": "RETURNED"},
+            headers=daniel_hdr,
+        ).status_code
+        == 403
+    )

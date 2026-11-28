@@ -50,11 +50,12 @@ The machine-readable contract is `openapi.yaml`. FastAPI also serves it at `/doc
 
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
-| POST | `/contracts` | Register contract | PROCUREMENT, ADMIN |
-| PATCH | `/contracts/{id}` | Update dates / status / owner / next action | PROCUREMENT, ADMIN |
-| POST | `/contracts/{id}/versions` | Upload PDF/DOCX version (multipart) | PROCUREMENT, ADMIN |
+| POST | `/contracts` | Register contract (`DRAFT` or `IN_REVIEW`) | PROCUREMENT, ADMIN |
+| PATCH | `/contracts/{id}` | Update dates / status / owner / next action (status guards enforced) | PROCUREMENT, ADMIN |
+| POST | `/contracts/{id}/versions` | Upload PDF/DOCX `DRAFT` or signed copy (`is_signed=true`) | PROCUREMENT, ADMIN |
 | GET | `/contracts/{id}/approvers` | List approvers | visible |
 | PUT | `/contracts/{id}/approvers` | Replace approver list | PROCUREMENT, ADMIN |
+| POST | `/contracts/{id}/approvers/decision` | Submit assigned reviewer's `DONE` or `RETURNED` decision | assigned approver |
 
 ## 2. Example payloads
 

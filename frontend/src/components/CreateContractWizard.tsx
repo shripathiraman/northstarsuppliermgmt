@@ -46,13 +46,9 @@ const CONTRACT_TYPE_OPTIONS: readonly SearchableSelectOption[] = [
 const CONTRACT_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
   { value: "DRAFT", label: "Draft" },
   { value: "IN_REVIEW", label: "In review" },
-  { value: "APPROVED", label: "Approved" },
-  { value: "SIGNED", label: "Signed" },
-  { value: "ACTIVE", label: "Active" },
 ];
 
 const VERSION_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
-  { value: "APPROVED", label: "APPROVED (Current approved)" },
   { value: "DRAFT", label: "DRAFT (Working draft)" },
 ];
 
@@ -169,8 +165,8 @@ export function CreateContractWizard({
   // Step 2 state
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
-  const [versionStatus, setVersionStatus] = useState<"DRAFT" | "APPROVED" | "">(
-    "APPROVED",
+  const [versionStatus, setVersionStatus] = useState<"DRAFT" | "">(
+    "DRAFT",
   );
   const [versionStatusError, setVersionStatusError] = useState<string | null>(
     null,
@@ -1180,7 +1176,7 @@ export function CreateContractWizard({
                   value={versionStatus}
                   options={VERSION_STATUS_OPTIONS}
                   onChange={(val) =>
-                    setVersionStatus(val as "DRAFT" | "APPROVED" | "")
+                    setVersionStatus(val as "DRAFT" | "")
                   }
                   placeholder="Select version status..."
                   listboxLabel="Version statuses"

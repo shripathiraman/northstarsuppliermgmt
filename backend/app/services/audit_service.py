@@ -88,42 +88,66 @@ def _format_fields_label(prefix: str, details: dict[str, Any]) -> str:
     return prefix
 
 
+def _format_permission_denied(details: dict[str, Any]) -> str:
+    status_code = details.get("status_code")
+    method = details.get("method")
+    path = details.get("path")
+    if status_code and method and path:
+        return f"Failed permission attempt ({status_code} {method} {path})"
+    if status_code:
+        return f"Failed permission attempt ({status_code})"
+    return "Failed permission attempt"
+
+
+def _format_version_uploaded(details: dict[str, Any]) -> str:
+    vno = details.get("version_no")
+    prefix = "Approved" if details.get("version_status") == "APPROVED" else "Draft"
+    return f"{prefix} v{vno} uploaded" if vno is not None else "Version uploaded"
+
+
+def _format_approval_decided(details: dict[str, Any]) -> str:
+    decision = details.get("decision")
+    role = details.get("approver_role")
+    return f"Review {decision} ({role})" if decision and role else "Approval decision recorded"
+
+
+def _format_with_key(template: str, key: str, fallback: str, details: dict[str, Any]) -> str:
+    val = details.get(key)
+    return template.format(val=val) if val is not None else fallback
+
+
+_ACTIVITY_FORMATTERS: dict[AuditAction, Any] = {
+    AuditAction.CONTRACT_CREATED: lambda d: _format_with_key(
+        "Contract created ({val})", "contract_ref", "Contract created", d
+    ),
+    AuditAction.CONTRACT_UPDATED: lambda d: _format_fields_label("Contract updated", d),
+    AuditAction.VERSION_UPLOADED: _format_version_uploaded,
+    AuditAction.VERSION_APPROVED: lambda d: _format_with_key(
+        "Version v{val} approved", "version_no", "Version approved", d
+    ),
+    AuditAction.SIGNED_COPY_UPLOADED: lambda d: _format_with_key(
+        "Signed copy v{val} uploaded", "version_no", "Signed copy uploaded", d
+    ),
+    AuditAction.APPROVERS_ASSIGNED: lambda d: _format_with_key(
+        "Approvers assigned ({val})", "count", "Approvers assigned", d
+    ),
+    AuditAction.APPROVAL_DECIDED: _format_approval_decided,
+    AuditAction.DOCUMENT_VIEWED: lambda d: _format_with_key(
+        "Document viewed · v{val}", "version_no", "Document viewed", d
+    ),
+    AuditAction.USER_CREATED: lambda d: _format_with_key(
+        "User created ({val})", "email", "User created", d
+    ),
+    AuditAction.USER_UPDATED: lambda d: _format_fields_label("User updated", d),
+    AuditAction.PERMISSION_DENIED: _format_permission_denied,
+}
+
+
 def format_activity_label(event: AuditEvent) -> str:
     """Format a concise human-readable label for the contract activity feed."""
-    details = event.details or {}
     if event.action in _STATIC_ACTIVITY_LABELS:
         return _STATIC_ACTIVITY_LABELS[event.action]
-
-    match event.action:
-        case AuditAction.CONTRACT_CREATED:
-            ref = details.get("contract_ref")
-            return f"Contract created ({ref})" if ref else "Contract created"
-        case AuditAction.CONTRACT_UPDATED:
-            return _format_fields_label("Contract updated", details)
-        case AuditAction.VERSION_UPLOADED:
-            vno = details.get("version_no")
-            vstatus = details.get("version_status")
-            prefix = "Approved" if vstatus == "APPROVED" else "Draft"
-            return f"{prefix} v{vno} uploaded" if vno is not None else "Version uploaded"
-        case AuditAction.APPROVERS_ASSIGNED:
-            count = details.get("count")
-            return f"Approvers assigned ({count})" if count is not None else "Approvers assigned"
-        case AuditAction.DOCUMENT_VIEWED:
-            vno = details.get("version_no")
-            return f"Document viewed · v{vno}" if vno is not None else "Document viewed"
-        case AuditAction.USER_CREATED:
-            email = details.get("email")
-            return f"User created ({email})" if email else "User created"
-        case AuditAction.USER_UPDATED:
-            return _format_fields_label("User updated", details)
-        case AuditAction.PERMISSION_DENIED:
-            status_code = details.get("status_code")
-            method = details.get("method")
-            path = details.get("path")
-            if status_code and method and path:
-                return f"Failed permission attempt ({status_code} {method} {path})"
-            if status_code:
-                return f"Failed permission attempt ({status_code})"
-            return "Failed permission attempt"
-        case _:
-            return event.action.value
+    formatter = _ACTIVITY_FORMATTERS.get(event.action)
+    if formatter is not None:
+        return formatter(event.details or {})
+    return event.action.value

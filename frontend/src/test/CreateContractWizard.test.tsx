@@ -335,7 +335,7 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
       .mockResolvedValueOnce({
         id: "v1",
         version_no: 1,
-        version_status: "APPROVED",
+        version_status: "DRAFT",
         file_name: "contract.pdf",
         mime_type: "application/pdf",
         size_bytes: 128,
@@ -389,7 +389,7 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
     await waitFor(() =>
       expect(uploadSpy).toHaveBeenCalledWith("c99", {
         file: pdfFile,
-        version_status: "APPROVED",
+        version_status: "DRAFT",
         note: undefined,
       }),
     );

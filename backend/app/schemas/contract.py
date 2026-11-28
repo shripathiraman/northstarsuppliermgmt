@@ -51,6 +51,7 @@ class ContractVersionOut(OrmSchema):
     id: uuid.UUID
     version_no: int
     version_status: VersionStatus
+    is_signed: bool = False
     file_name: str
     mime_type: str
     size_bytes: int
@@ -72,6 +73,11 @@ class ApproversPutRequest(StrictSchema):
     approvers: list[ApprovalInput]
 
 
+class ApprovalDecisionRequest(StrictSchema):
+    decision: Literal[ApprovalStatus.DONE, ApprovalStatus.RETURNED]
+    note: str | None = Field(default=None, max_length=500)
+
+
 class ApprovalOut(OrmSchema):
     id: uuid.UUID
     approver_user_id: uuid.UUID
@@ -87,6 +93,7 @@ class ContractDetailOut(ContractListItemOut):
     owner: UserSummary
     contract_type: ContractType
     start_date: date
+    effective_date: date | None = None
     expiry_date: date
     notice_period_days: int
     is_expired: bool
@@ -95,6 +102,8 @@ class ContractDetailOut(ContractListItemOut):
     next_action: NextActionOut | None = None
     current_version: ContractVersionOut | None = None
     current_version_is_approved: bool
+    has_signed_copy: bool = False
+    signed_version: ContractVersionOut | None = None
     approvals: list[ApprovalOut] = Field(default_factory=list)
 
 
@@ -105,6 +114,7 @@ class ContractCreate(StrictSchema):
     contract_type: ContractType
     status: ContractStatus = ContractStatus.DRAFT
     start_date: date
+    effective_date: date | None = None
     expiry_date: date
     notice_period_days: int = Field(ge=0, le=730)
     value: float | None = Field(default=None, ge=0)
@@ -120,6 +130,7 @@ class ContractUpdate(StrictSchema):
     contract_type: ContractType | None = None
     status: ContractStatus | None = None
     start_date: date | None = None
+    effective_date: date | None = None
     expiry_date: date | None = None
     notice_period_days: int | None = Field(default=None, ge=0, le=730)
     value: float | None = Field(default=None, ge=0)

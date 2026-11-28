@@ -33,7 +33,8 @@ def list_contract_versions(
 def upload_contract_version(
     contract_id: uuid.UUID,
     file: UploadFile = File(...),
-    version_status: VersionStatus = Form(...),
+    version_status: VersionStatus = Form(default=VersionStatus.DRAFT),
+    is_signed: bool = Form(default=False),
     note: str | None = Form(default=None, max_length=500),
     current_user: User = Depends(WRITE_ROLES),
     db: Session = Depends(get_db),
@@ -45,6 +46,7 @@ def upload_contract_version(
         contract_id=contract_id,
         upload=file,
         version_status=version_status,
+        is_signed=is_signed,
         note=note,
         actor=current_user,
         storage=storage,

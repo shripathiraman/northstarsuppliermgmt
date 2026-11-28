@@ -45,6 +45,7 @@ erDiagram
         string contract_type
         string status
         date start_date
+        date effective_date "nullable"
         date expiry_date
         int notice_period_days
         date notice_deadline "calculated"
@@ -59,6 +60,7 @@ erDiagram
         uuid contract_id FK
         int version_no "unique per contract"
         string version_status "DRAFT|APPROVED|SUPERSEDED"
+        bool is_signed "default false"
         string file_name
         string mime_type
         bigint size_bytes
