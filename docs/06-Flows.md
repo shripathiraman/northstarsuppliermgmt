@@ -6,20 +6,22 @@ Rendered PNGs of each diagram are in `docs/img/`.
 
 ```mermaid
 flowchart LR
-    subgraph REG["Data registration (API only – Swagger / Postman)"]
-        P1["Procurement coordinator"] --> S1["Supplier API<br/>POST /suppliers"]
-        P1 --> S2["Contract API<br/>POST /contracts"]
+    subgraph REG["Data & user administration (UI views + Swagger / Postman)"]
+        P1["Procurement / Admin"] --> S1["Suppliers UI & API<br/>POST/PATCH /suppliers"]
+        P1 --> S2["Contract Creation Wizard & API<br/>POST/PATCH /contracts"]
         S2 --> S3["Upload version<br/>POST /contracts/{id}/versions"]
         S2 --> S4["Assign approvers<br/>PUT /contracts/{id}/approvers"]
+        AD["Admin only"] --> U1["Users UI & API<br/>POST/PATCH /admin/users"]
     end
     subgraph CORE["FastAPI – one authorization layer"]
         AUTH{"Signed in?<br/>Role + visibility (BR-7)"}
     end
-    DB[("PostgreSQL (northstar)<br/>suppliers · contracts · versions<br/>version_files · approvals · audit")]
+    DB[("PostgreSQL (northstar)<br/>users · suppliers · contracts · versions<br/>version_files · approvals · audit")]
     S1 --> AUTH
     S2 --> AUTH
     S3 --> AUTH
     S4 --> AUTH
+    U1 --> AUTH
     AUTH --> DB
     subgraph UI["Contract Workspace (React) – read only"]
         W1["Status tiles<br/>Due soon · Awaiting me · At risk"]
@@ -27,7 +29,7 @@ flowchart LR
         W3["Contract detail"]
         W4["View source"]
     end
-    U["Procurement / Legal / Finance /<br/>Security / Business owner"] --> UI
+    U["Procurement / Legal / Finance /<br/>Security / Business owner / Admin"] --> UI
     UI --> AUTH
 ```
 
@@ -107,10 +109,13 @@ sequenceDiagram
 flowchart TD
     A([Request]) --> B{Bearer token valid<br/>and not expired?}
     B -->|No| B1[401 UNAUTHORIZED]
-    B -->|Yes| C{Write request?<br/>POST / PATCH / PUT}
-    C -->|Yes| D{Role = PROCUREMENT or ADMIN?}
-    D -->|No| D1[403 FORBIDDEN]
-    D -->|Yes| E[Validate business rules] --> E1{Valid?}
+    B -->|Yes| C{Request type?}
+    C -->|Admin route /admin/users| DA{Role = ADMIN?}
+    DA -->|No| D1[403 FORBIDDEN]
+    DA -->|Yes| E[Validate business & email rules] --> E1{Valid?}
+    C -->|Write POST / PATCH / PUT| D{Role = PROCUREMENT or ADMIN?}
+    D -->|No| D1
+    D -->|Yes| E
     E1 -->|No| E2[422 / 409 with error code]
     E1 -->|Yes| E3[Write + audit event] --> OK[2xx]
     C -->|No – read| M{VISIBILITY_MODE}

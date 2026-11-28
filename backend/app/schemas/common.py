@@ -8,10 +8,15 @@ from pydantic import AfterValidator, BaseModel, ConfigDict
 
 def _validate_email_allow_test(value: str) -> str:
     """Validate RFC email syntax while permitting reserved .test domains."""
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError("Please enter a valid email address.")
+    if len(cleaned) > 254:
+        raise ValueError("Email address must not exceed 254 characters.")
     try:
-        info = validate_email(value, check_deliverability=False, test_environment=True)
+        info = validate_email(cleaned, check_deliverability=False, test_environment=True)
     except EmailNotValidError as exc:
-        raise ValueError(str(exc)) from exc
+        raise ValueError(f"Please enter a valid email address ({exc}).") from exc
     return info.normalized
 
 

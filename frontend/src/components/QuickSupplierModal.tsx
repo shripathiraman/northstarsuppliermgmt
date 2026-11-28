@@ -7,6 +7,8 @@ import {
   updateSupplier,
   type Supplier,
 } from "../api";
+import { formatApiError } from "../utils/format";
+import { validateEmailFormat } from "../utils/validation";
 
 interface QuickSupplierModalProps {
   supplier?: Supplier;
@@ -32,27 +34,61 @@ export function QuickSupplierModal({
   const [contactEmail, setContactEmail] = useState(
     supplier?.contact_email ?? "",
   );
+  const [contactEmailError, setContactEmailError] = useState<string | null>(
+    null,
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMsg(null);
+
+    const trimmedName = name.trim();
+    const trimmedCountry = country.trim().toUpperCase();
+    const trimmedCategory = category.trim();
+
+    if (trimmedName.length < 2) {
+      setErrorMsg("Supplier name must be at least 2 characters.");
+      return;
+    }
+    if (!/^[A-Z]{2}$/.test(trimmedCountry)) {
+      setErrorMsg("Country must be a 2-letter ISO code (e.g. LU).");
+      return;
+    }
+    if (!trimmedCategory) {
+      setErrorMsg("Category is required.");
+      return;
+    }
+
+    const nextEmailErr = validateEmailFormat(contactEmail, {
+      required: false,
+    });
+    if (nextEmailErr) {
+      setContactEmailError(nextEmailErr);
+      return;
+    }
+    setContactEmailError(null);
+
+    const fallbackMsg = isEditing
+      ? "Unable to update supplier. Please try again."
+      : "Unable to register supplier. Please try again.";
+
     setSubmitting(true);
     try {
       const saved = isEditing
         ? await updateSupplier(supplier.id, {
-            name: name.trim(),
-            country: country.trim().toUpperCase(),
-            category: category.trim(),
+            name: trimmedName,
+            country: trimmedCountry,
+            category: trimmedCategory,
             erp_reference: erpReference.trim() || null,
             contact_name: contactName.trim() || null,
             contact_email: contactEmail.trim() || null,
           })
         : await createSupplier({
-            name: name.trim(),
-            country: country.trim().toUpperCase(),
-            category: category.trim(),
+            name: trimmedName,
+            country: trimmedCountry,
+            category: trimmedCategory,
             erp_reference: erpReference.trim() || undefined,
             contact_name: contactName.trim() || undefined,
             contact_email: contactEmail.trim() || undefined,
@@ -66,17 +102,19 @@ export function QuickSupplierModal({
       onSaved(saved);
     } catch (err: unknown) {
       if (err instanceof ApiError) {
-        const detailText =
-          err.details.length > 0
-            ? ` (${err.details.map((d) => `${d.field}: ${d.issue}`).join("; ")})`
-            : "";
-        setErrorMsg(`${err.message}${detailText}`);
-      } else {
-        setErrorMsg(
-          isEditing
-            ? "Unable to update supplier. Please try again."
-            : "Unable to register supplier. Please try again.",
+        const emailDetail = err.details.find(
+          (d) => d.field === "contact_email",
         );
+        if (emailDetail) {
+          setContactEmailError(emailDetail.issue);
+          if (err.details.length > 1) {
+            setErrorMsg(formatApiError(err, fallbackMsg));
+          }
+        } else {
+          setErrorMsg(formatApiError(err, fallbackMsg));
+        }
+      } else {
+        setErrorMsg(fallbackMsg);
       }
     } finally {
       setSubmitting(false);
@@ -111,7 +149,7 @@ export function QuickSupplierModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4 p-5">
           {errorMsg && (
             <div
               role="alert"
@@ -232,10 +270,40 @@ export function QuickSupplierModal({
               id="sup-contact-email"
               type="email"
               value={contactEmail}
-              onChange={(e) => setContactEmail(e.target.value)}
+              aria-invalid={Boolean(contactEmailError)}
+              aria-describedby={
+                contactEmailError ? "sup-contact-email-error" : undefined
+              }
+              onChange={(e) => {
+                const next = e.target.value;
+                setContactEmail(next);
+                if (contactEmailError) {
+                  setContactEmailError(
+                    validateEmailFormat(next, { required: false }),
+                  );
+                }
+              }}
+              onBlur={() =>
+                setContactEmailError(
+                  validateEmailFormat(contactEmail, { required: false }),
+                )
+              }
               placeholder="contracts@supplier.test"
-              className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+              className={`mt-1 h-9.5 w-full rounded-lg border px-3 text-sm focus:outline-2 ${
+                contactEmailError
+                  ? "border-[#b42318] focus:border-[#b42318] focus:outline-[#b42318]/25"
+                  : "border-[#d0d5dd] focus:border-[#1d4ed8] focus:outline-[#1d4ed8]/25"
+              }`}
             />
+            {contactEmailError && (
+              <p
+                id="sup-contact-email-error"
+                role="alert"
+                className="mt-1 text-xs font-medium text-[#b42318]"
+              >
+                {contactEmailError}
+              </p>
+            )}
           </div>
 
           <div className="flex justify-end gap-2.5 pt-2">

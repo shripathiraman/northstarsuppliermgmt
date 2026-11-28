@@ -39,3 +39,12 @@ These are mockups for business owner approval. They use the seed data (today = 2
 3. The Review contract button is shown greyed out with "Coming in MVP2". **Decided.**
 4. Everyone sees all contracts in MVP1 (VISIBILITY_MODE=ALL). Scoped visibility comes later. **Decided for now.**
 5. DOCX documents download; PDFs preview inline.
+
+## Additional MVP1 Navigation Views Implemented
+
+Beyond the core workspace screens (`S1`–`S5`), the collapsible left `Sidebar` provides:
+
+- **Contract Creation** (`PROCUREMENT` and `ADMIN`): 3-step wizard (`Contract Details` → `Initial Document` → `Assign Approvers` excluding contract owner per BR-11) with inline Quick Supplier creation.
+- **Suppliers** (all users view; `PROCUREMENT` and `ADMIN` can create, edit, and activate/deactivate via `SuppliersView` and `QuickSupplierModal`).
+- **Users** (`ADMIN` only): search by name/email/department, filter by role and active status, create/edit users, reset passwords, and toggle active status (`UsersView` and `UserModal`), with self-deactivation and self-role-demotion protection.
+- **Email validation**: Login (`S1`), Supplier (`QuickSupplierModal`), and User (`UserModal`) enforce unified email format validation with inline field-level error feedback (`aria-invalid` + alert text).

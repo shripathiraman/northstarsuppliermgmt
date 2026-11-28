@@ -1,18 +1,19 @@
 ---
 artifact: user-story
-version: "1.0"
+version: "1.1"
 created: 2026-11-28
-status: draft
+status: implemented
 ---
 
 # User Stories: Northstar Contract Workspace – MVP1
 
 **Epic (from the checklist):** As a user (Procurement / Legal / Finance), I want to see all my contracts grouped by Due soon, Awaiting me and At risk, with details such as owner, deadlines and next action, so that I can act before notice deadlines are missed.
 
-The epic is split into 10 stories:
+The epic is split into 11 stories:
 
 - six workspace stories (UI + read API)
-- four registration stories (API only)
+- four registration stories (UI + write API)
+- one `ADMIN`-only user management story (UI + API)
 
 Each story lists its headline acceptance criteria. The full positive / negative / exception / permission scenarios are in `03-Acceptance-Criteria.md`. Business rules (BR-n) are defined in `01-PRD.md`.
 
@@ -24,10 +25,11 @@ Each story lists its headline acceptance criteria. The full positive / negative 
 | US-4 | Search contracts | Contract stakeholder | P0 | S | US-3 |
 | US-5 | Contract detail panel | Contract stakeholder | P0 | M | US-3, US-10 |
 | US-6 | View source document | Contract stakeholder | P0 | M | US-9 |
-| US-7 | Supplier Management API | Procurement coordinator | P0 | S | – |
-| US-8 | Contract Creation API | Procurement coordinator | P0 | M | US-7 |
-| US-9 | Document Version Upload API | Procurement coordinator | P0 | M | US-8 |
-| US-10 | Approver Assignment API | Procurement coordinator | P0 | S | US-8 |
+| US-7 | Supplier Management (UI + API) | Procurement coordinator | P0 | S | – |
+| US-8 | Contract Creation (UI + API) | Procurement coordinator | P0 | M | US-7 |
+| US-9 | Document Version Upload (UI + API) | Procurement coordinator | P0 | M | US-8 |
+| US-10 | Approver Assignment (UI + API) | Procurement coordinator | P0 | S | US-8 |
+| US-11 | Admin User Management (UI + API) | Admin | P1 | M | US-1 |
 
 Build order: US-7 → US-8 → US-9 / US-10 → US-1 → US-3 → US-2 → US-4 → US-5 → US-6
 
@@ -76,7 +78,7 @@ Business owner decision (28 Nov 2026): for MVP1, everyone sees all contracts. Th
 
 ### Out of Scope
 
-- SSO, password reset, user administration UI.
+- SSO, self-service forgot-password flow.
 
 ---
 
@@ -321,22 +323,22 @@ The brief's "wrong version risk" incident: Legal reviewed an older draft while F
 
 ---
 
-## US-7: Supplier Management API
+## US-7: Supplier Management (UI + API)
 
 ### Story Header
 
 | Field | Value |
 |---|---|
 | ID | US-7 |
-| Title | Register and maintain suppliers through the API |
-| Persona | Procurement coordinator |
+| Title | Register, edit, and maintain suppliers through UI and API |
+| Persona | Procurement coordinator / Admin |
 | Priority | P0 |
-| Epic/Feature | Supplier Management (API only) |
+| Epic/Feature | Supplier Management (UI + API) |
 | Estimate | S |
 
 ### User Story Statement
 
-**As a** Procurement coordinator, **I want** to register and maintain suppliers through an API, **so that** every contract is linked to one validated supplier record instead of a name typed differently in each spreadsheet.
+**As a** Procurement coordinator, **I want** to register, edit, search, and deactivate suppliers through the Suppliers screen and API, **so that** every contract is linked to one validated supplier record instead of a name typed differently in each spreadsheet.
 
 ### Acceptance Criteria (headline)
 
@@ -347,29 +349,30 @@ The brief's "wrong version risk" incident: Legal reviewed an older draft while F
 ### Technical Notes
 
 - Endpoints: POST, GET (list), GET {id} and PATCH /api/v1/suppliers. Deactivating means PATCH status=INACTIVE. There is no DELETE.
+- UI: `SuppliersView` & `QuickSupplierModal` (Create / Edit / Activate / Deactivate for `PROCUREMENT`/`ADMIN`, with inline `contact_email` format validation).
 
 ### Out of Scope
 
-- Supplier UI, ERP sync.
+- ERP sync.
 
 ---
 
-## US-8: Contract Creation API
+## US-8: Contract Creation (UI + API)
 
 ### Story Header
 
 | Field | Value |
 |---|---|
 | ID | US-8 |
-| Title | Register a contract through the API |
-| Persona | Procurement coordinator |
+| Title | Register a contract through the Contract Creation wizard and API |
+| Persona | Procurement coordinator / Admin |
 | Priority | P0 |
-| Epic/Feature | Contract Creation (API only) |
+| Epic/Feature | Contract Creation (UI + API) |
 | Estimate | M |
 
 ### User Story Statement
 
-**As a** Procurement coordinator, **I want** to register a contract with its supplier, owner, key dates and next action through an API, **so that** it appears in the workspace with the correct notice deadline.
+**As a** Procurement coordinator, **I want** to register a contract with its supplier, owner, key dates and next action through the wizard or API, **so that** it appears in the workspace with the correct notice deadline.
 
 ### Acceptance Criteria (headline)
 
@@ -379,11 +382,12 @@ The brief's "wrong version risk" incident: Legal reviewed an older draft while F
 
 ### Technical Notes
 
-- POST, PATCH and GET /api/v1/contracts. notice_deadline is read-only in the API.
+- POST, PATCH and GET /api/v1/contracts. `notice_deadline` is read-only in the API.
+- UI: 3-step `CreateContractWizard` (Contract Details → Document Upload → Assign Approvers).
 
 ### Out of Scope
 
-- Contract UI, workflow transitions.
+- Automated workflow transitions.
 
 ---
 
@@ -450,3 +454,37 @@ The brief's "wrong version risk" incident: Legal reviewed an older draft while F
 ### Out of Scope
 
 - Approve or return actions (MVP2).
+
+---
+
+## US-11: Admin User Management (UI + API)
+
+### Story Header
+
+| Field | Value |
+|---|---|
+| ID | US-11 |
+| Title | Search, create, edit, and activate/deactivate internal users (ADMIN only) |
+| Persona | Admin |
+| Priority | P1 |
+| Epic/Feature | User Management (`ADMIN` only) |
+| Estimate | M |
+
+### User Story Statement
+
+**As an** Admin, **I want** to search existing users, create new users, edit their profile/role/password, and activate or deactivate accounts from an Admin-only Users screen and API, **so that** team access stays current without database scripts.
+
+### Acceptance Criteria (headline)
+
+- **AC-11.1** Given an `ADMIN` user, when they open the `Users` tab or call `/api/v1/admin/users`, then they can search (`q`), filter by `role` and `active`, and page results; non-admin roles do not see the tab and receive `403 FORBIDDEN` on `/api/v1/admin/users`.
+- **AC-11.2** Given valid user details (including validated email format and ≥8-char password), when creating or updating a user, then email uniqueness is enforced case-insensitively (`409 USER_EMAIL_DUPLICATE`) and `USER_CREATED`/`USER_UPDATED` audit events are logged without exposing secrets.
+- **AC-11.3** Given an Admin editing their own account, attempts to deactivate themselves or remove their `ADMIN` role are blocked (`409 SELF_DEACTIVATION_FORBIDDEN` / `SELF_ROLE_CHANGE_FORBIDDEN`).
+
+### Technical Notes
+
+- Endpoints: `GET /api/v1/admin/users`, `POST /api/v1/admin/users`, `GET /api/v1/admin/users/{id}`, `PATCH /api/v1/admin/users/{id}`.
+- UI: `UsersView` & `UserModal` accessible from `Sidebar` only when `user.role === "ADMIN"`. Inline + API email format validation shared across all forms.
+
+### Out of Scope
+
+- Self-service password reset, SSO / corporate IdP integration.

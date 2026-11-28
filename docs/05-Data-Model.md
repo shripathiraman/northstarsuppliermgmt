@@ -103,10 +103,11 @@ erDiagram
 | `contract_type` | SERVICES, LICENCE, SLA, SUPPLY, OTHER |
 | `version_status` | DRAFT, APPROVED, SUPERSEDED |
 | `approval_status` | PENDING, IN_REVIEW, DONE, RETURNED |
-| `audit_action` | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN |
+| `audit_action` | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED |
 
 ## Key constraints
 
+- `users`: `UNIQUE (email)` plus functional unique index `uq_users_lower_email` on `lower(email)` (`0003_user_management.py`) for case-insensitive uniqueness; `email` max 254 chars.
 - `contracts.notice_deadline` is a generated column: `GENERATED ALWAYS AS (expiry_date - notice_period_days) STORED` (BR-1).
 - `CHECK (expiry_date > start_date)`, `CHECK (notice_period_days >= 0)`.
 - `UNIQUE (contract_id, version_no)` on versions. The version number is assigned with `SELECT … FOR UPDATE` on the contract row, so concurrent uploads get distinct numbers (AC-9.7).

@@ -1,4 +1,4 @@
-import type { UserRole } from "../api";
+import { ApiError, type UserRole } from "../api";
 import type {
   ApprovalStatus,
   ApproverRole,
@@ -114,4 +114,18 @@ export function getInitials(fullName: string): string {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
+}
+
+export function formatApiError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    if (err.details.length === 1 && err.details[0].issue === err.message) {
+      return err.message;
+    }
+    const details =
+      err.details.length > 0
+        ? ` (${err.details.map((d) => `${d.field}: ${d.issue}`).join("; ")})`
+        : "";
+    return `${err.message}${details}`;
+  }
+  return fallback;
 }

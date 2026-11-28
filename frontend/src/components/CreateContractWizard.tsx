@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import {
-  ApiError,
   createContract,
   fetchSuppliers,
   fetchUsers,
@@ -23,7 +22,7 @@ import {
   type ContractType,
   type Supplier,
 } from "../api";
-import { formatDate, formatUserRole } from "../utils/format";
+import { formatApiError, formatDate, formatUserRole } from "../utils/format";
 import { QuickSupplierModal } from "./QuickSupplierModal";
 
 interface CreateContractWizardProps {
@@ -74,17 +73,6 @@ function calculateNoticeDeadline(
     };
   }
   return { deadline: notice.toISOString().slice(0, 10), error: null };
-}
-
-function formatApiError(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
-    const details =
-      err.details.length > 0
-        ? ` (${err.details.map((d) => `${d.field}: ${d.issue}`).join("; ")})`
-        : "";
-    return `${err.message}${details}`;
-  }
-  return fallback;
 }
 
 export function CreateContractWizard({

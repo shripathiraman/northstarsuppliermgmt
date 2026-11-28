@@ -38,7 +38,7 @@ nothstarsuppliermgmt/
 │   │   │                   # SuppliersView, QuickSupplierModal, UsersView, UserModal
 │   │   ├── pages/          # LoginPage, WorkspacePage
 │   │   ├── test/           # Vitest + Testing Library UI test suite
-│   │   └── utils/          # Date, currency, role, and status formatters
+│   │   └── utils/          # Date, currency, role, status formatters, email validation, error formatting
 │   ├── eslint.config.js
 │   ├── index.html
 │   ├── package.json
@@ -196,8 +196,8 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 6. **Contract Creation & Suppliers (Procurement/Admin):** Use the collapsible left sidebar to open **Suppliers** (create, edit, deactivate/activate) or **Contract Creation** (3-step wizard: Contract Details → Document Upload → Assign Approvers excluding owner per BR-11) and verify the new contract opens directly in **Workspace**.
 7. **User Management (`ADMIN` only):** Sign in with `admin@northstar.test` / `Northstar#2026`, open the **Users** sidebar tab, and verify user search, role/status filters, creating a new user, editing profile/role/password, and activating/deactivating accounts (with self-deactivation and self-demotion guardrails).
 8. **Verify Tests:**
-   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`24` tests)
-   - Frontend: `npm test` inside `frontend/` (`12` tests)
+   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`25` tests)
+   - Frontend: `npm test` inside `frontend/` (`15` tests)
 
 ---
 

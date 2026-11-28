@@ -19,19 +19,19 @@ flowchart LR
     subgraph CLIENT["Browser – React + TypeScript (Vite)"]
         direction TB
         P1["LoginPage"]
-        P2["WorkspacePage<br/>StatusTiles · SearchBar · ContractList<br/>ContractDetail · ApprovalsPanel · ActivityFeed"]
-        P3["DocumentViewer<br/>(View source + version history)"]
+        P2["WorkspacePage<br/>Sidebar · StatusTiles · SearchBar · ContractList<br/>ContractDetail · ApprovalsPanel · ActivityFeed"]
+        P3["DocumentViewer · CreateContractWizard<br/>SuppliersView · UsersView (ADMIN)"]
         AC["API client<br/>fetch + JWT · React Query cache"]
         P1 --> AC
         P2 --> AC
         P3 --> AC
     end
-    PM["Postman / Swagger UI<br/>(data registration – API only)"]
+    PM["Postman / Swagger UI<br/>(API tooling)"]
     subgraph API["FastAPI – Python"]
         direction TB
-        R["Routers<br/>auth · workspace · contracts<br/>versions · approvers · suppliers"]
-        SEC["Security layer<br/>JWT check · role check (writes)<br/>VISIBILITY_MODE filter (reads)"]
-        SVC["Services<br/>bucket · contract · version<br/>supplier · approver · audit"]
+        R["Routers<br/>auth · admin_users · workspace · contracts<br/>versions · approvers · suppliers"]
+        SEC["Security layer<br/>JWT check · role check (writes & ADMIN)<br/>VISIBILITY_MODE filter (reads)"]
+        SVC["Services<br/>bucket · contract · version<br/>supplier · approver · user · audit"]
         REPO["Repositories<br/>SQLAlchemy"]
         STO["Storage adapter<br/>PostgreSQL BYTEA store"]
         R --> SEC --> SVC
@@ -49,25 +49,27 @@ flowchart LR
 
 | Layer | Component | Responsibility |
 |---|---|---|
-| **Frontend** (React + TS) | `LoginPage` | Email/password sign-in; stores the JWT in memory |
-| | `WorkspacePage` | Shell: header with user + role, search bar, three panels |
+| **Frontend** (React + TS) | `LoginPage` | Email/password sign-in with inline email format check; stores JWT in memory |
+| | `WorkspacePage`, `Sidebar` | Collapsible navigation shell (`Workspace`, `Contract Creation`, `Suppliers`, `ADMIN`-only `Users`), header, search bar |
 | | `StatusTiles` | Due soon / Awaiting me / At risk counts; click = filter |
 | | `SearchBar` | Search by ref / title / supplier (≥ 2 chars, 300 ms debounce) |
 | | `ContractList` | Paged list sorted by notice deadline, bucket badges |
 | | `ContractDetail` | Owner, dates, status, next action, View source, greyed-out Review contract |
 | | `ApprovalsPanel`, `ActivityFeed` | Approvals with status; last 10 audit events |
 | | `DocumentViewer` | PDF inline, DOCX download, version selector, Superseded banner |
-| | API client | One fetch wrapper: adds the token; on 401, back to login; React Query caching |
+| | `CreateContractWizard`, `SuppliersView`, `QuickSupplierModal` | 3-step contract creation wizard and supplier directory with create/edit/deactivate modals (`PROCUREMENT`/`ADMIN`) |
+| | `UsersView`, `UserModal` | `ADMIN`-only user search, role/status filtering, create/edit/password reset, and self-lockout protection |
+| | API client & `validation.ts` | One fetch wrapper (adds token, 401 redirect, React Query caching) plus shared `validateEmailFormat` |
 | **Backend** (FastAPI) | Routers | HTTP only: validate input (Pydantic, `extra="forbid"`), call a service, shape the response |
-| | Security layer | `get_current_user()` (JWT); `require_role(PROCUREMENT, ADMIN)` on writes; `visible_contracts(user)` applies `VISIBILITY_MODE` (ALL in MVP1) on every read |
+| | Security layer | `get_current_user()` (JWT); `require_role(PROCUREMENT, ADMIN)` on writes; `require_role(ADMIN)` on `/admin/users`; `visible_contracts(user)` applies `VISIBILITY_MODE` |
 | | `bucket_service` | BR-1 to BR-6, BR-12: notice deadline, days to notice, bucket, awaiting_me; one `today()` in Europe/Luxembourg |
-| | `contract_service`, `supplier_service`, `approver_service` | Business validation: dates, duplicates, no self-approval |
+| | `contract_service`, `supplier_service`, `approver_service`, `user_service` | Business validation: dates, duplicates, no self-approval, case-insensitive user email uniqueness, self-lockout guardrails |
 | | `version_service` | Type/size checks, SHA-256, next version number, supersede the previous approved version |
-| | `audit_service` | Writes an append-only event for every create/update/document view |
+| | `audit_service` | Writes an append-only event for every create/update/user change/login/document view |
 | | Repositories | SQLAlchemy queries; the only layer that touches the DB |
 | | Storage adapter | `save()`/`open()` for files; PostgreSQL `BYTEA` (`contract_version_files`) now, object storage later |
 | **Data** | PostgreSQL | Business records and document bytes in schema `northstar` (§2) |
-| **Tooling** | Swagger UI (`/docs`), Postman | Supplier and contract registration in MVP1 (no UI) |
+| **Tooling** | Swagger UI (`/docs`), Postman | API inspection and automated endpoint test collection |
 | | Alembic, `seed.py` | Schema migrations; the demo seed data set |
 
 ### 1.3 Key interactions
@@ -146,21 +148,24 @@ northstar/
 │   │   ├── main.py              # FastAPI app, routers, error handler
 │   │   ├── config.py            # VISIBILITY_MODE, JWT secret, TZ, DB URLs
 │   │   ├── auth/                # JWT, get_current_user, require_role
-│   │   ├── routers/             # auth, workspace, contracts, versions, approvers, suppliers
-│   │   ├── services/            # bucket, contract, version, supplier, approver, audit
+│   │   ├── routers/             # auth, admin_users, workspace, contracts, versions, approvers, suppliers
+│   │   ├── services/            # bucket, contract, version, supplier, approver, user, audit
 │   │   ├── repositories/        # SQLAlchemy queries (visibility predicate here)
 │   │   ├── models/              # SQLAlchemy ORM models (schema: northstar)
-│   │   ├── schemas/             # Pydantic request/response models
+│   │   ├── schemas/             # Pydantic request/response models + ValidEmail
 │   │   └── storage/             # PostgresDocumentStorage
-│   ├── alembic/                 # migrations
+│   ├── alembic/                 # migrations (0001..0003)
 │   ├── seed.py                  # demo data (today = 28 Nov 2026)
-│   └── tests/                   # pytest: AC-n test cases, freezegun clock
+│   └── tests/                   # pytest: AC-n & Admin Users tests, freezegun clock
 ├── frontend/
 │   └── src/
-│       ├── api/                 # client.ts, contracts.ts, auth.ts
+│       ├── api/                 # client.ts, auth.ts, contracts.ts, suppliers.ts, users.ts
 │       ├── pages/               # LoginPage, WorkspacePage
-│       └── components/          # StatusTiles, SearchBar, ContractList, ContractDetail,
-│                                # ApprovalsPanel, ActivityFeed, DocumentViewer
+│       ├── utils/               # format.ts, validation.ts
+│       └── components/          # Sidebar, StatusTiles, SearchBar, ContractList, ContractDetail,
+│                                # ApprovalsPanel, ActivityFeed, DocumentViewer,
+│                                # CreateContractWizard, SuppliersView, QuickSupplierModal,
+│                                # UsersView, UserModal
 ├── postman/                     # Northstar-MVP1.postman_collection.json
 └── docs/                        # this design set
 ```
@@ -196,7 +201,7 @@ Mermaid source: `05-Data-Model.md`.
 | Field | Type | Key / rule |
 |---|---|---|
 | id | uuid | PK |
-| email | varchar(254) | unique |
+| email | varchar(254) | unique (`uq_users_email` + functional `uq_users_lower_email` on `lower(email)`) |
 | full_name | varchar(120) | not null |
 | role | enum | PROCUREMENT, LEGAL, FINANCE, SECURITY, BUSINESS_OWNER, ADMIN |
 | department | varchar(80) | |
@@ -279,7 +284,7 @@ Mermaid source: `05-Data-Model.md`.
 | id | uuid | PK |
 | entity_type, entity_id | varchar, uuid | what changed |
 | contract_id | uuid | nullable; drives the activity feed |
-| action | enum | SUPPLIER_CREATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, … |
+| action | enum | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED |
 | actor_user_id | uuid | FK → users |
 | occurred_at | timestamptz | |
 | details | jsonb | before/after values |
@@ -322,6 +327,10 @@ The app's DB role may only INSERT and SELECT on this table.
 | 16 | POST | `/contracts/{id}/versions` | Upload version (multipart) | Procurement, Admin | 201 |
 | 17 | GET | `/contracts/{id}/approvers` | List approvers | any | 200 |
 | 18 | PUT | `/contracts/{id}/approvers` | Replace approver list | Procurement, Admin | 200 |
+| 19 | GET | `/admin/users?q=&role=&active=` | List / search users | Admin only | 200 |
+| 20 | POST | `/admin/users` | Create internal user | Admin only | 201 |
+| 21 | GET | `/admin/users/{id}` | Get user account | Admin only | 200 |
+| 22 | PATCH | `/admin/users/{id}` | Update user, role, active state, password | Admin only | 200 |
 
 **Why there is no DELETE in MVP1:** this is deliberate, so nothing in the audit trail can disappear.
 

@@ -1,15 +1,15 @@
 ---
 artifact: acceptance-criteria
-version: "1.0"
+version: "1.1"
 created: 2026-11-28
-status: draft
+status: implemented
 ---
 
 # Acceptance Criteria: Northstar Contract Workspace – MVP1
 
 ## Story Context
 
-These criteria cover the ten MVP1 stories (`02-User-Stories.md`). MVP1 is **search and display only**: there is no review, approval, renewal or clause search. Data is registered through the Supplier and Contract APIs. Business rules BR-1 to BR-12 are defined in `01-PRD.md`.
+These criteria cover the eleven MVP1 stories (`02-User-Stories.md`): workspace visibility (`US-1`–`US-6`), supplier & contract registration (`US-7`–`US-10`), and `ADMIN`-only user management + unified email validation (`US-11`). MVP1 has no approval/return workflow or clause search. Business rules BR-1 to BR-12 are defined in `01-PRD.md`.
 
 **Test baseline.** Every scenario below assumes:
 
@@ -570,6 +570,46 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 
 ---
 
+## US-11 Admin User Management & Email Validation
+
+### Happy Path
+
+**AC-11.1 (P) Search, filter, and list users**
+**Given** an `ADMIN` user on the `Users` tab or calling `GET /api/v1/admin/users`
+**When** they search `q` (name, email, department) and filter by `role` or `active`
+**Then** matching users are returned paged, active-first, without `password_hash`
+
+**AC-11.2 (P) Create user and login**
+**Given** an `ADMIN` submitting a valid user (normalized lowercase email, `password` ≥ 8 chars)
+**When** `POST /api/v1/admin/users` succeeds
+**Then** 201 is returned, a `USER_CREATED` audit event is recorded, and active users can sign in via `POST /api/v1/auth/login`
+
+**AC-11.3 (P) Edit user, reset password, and deactivate**
+**Given** an existing non-self user
+**When** the `ADMIN` edits profile/role/department, resets the password, or toggles `active`
+**Then** `PATCH /api/v1/admin/users/{id}` returns 200, writes `USER_UPDATED` (without plaintext password), and deactivating invalidates existing JWTs immediately (`401`)
+
+### Negative
+
+**AC-11.4 (N) Case-insensitive duplicate email**
+**Given** a user email already exists in any letter case (`uq_users_lower_email`)
+**When** `POST` or `PATCH /api/v1/admin/users` uses that email
+**Then** the API returns 409 `USER_EMAIL_DUPLICATE`
+
+**AC-11.5 (N) Invalid email format across Login, Supplier, and User forms/APIs**
+**Given** an invalid email (e.g. missing `@`, missing domain dot like `user@nodot`, spaces, or >254 chars)
+**When** submitted in the UI (Login, QuickSupplierModal, UserModal) or sent to `/auth/login`, `/suppliers`, or `/admin/users`
+**Then** the UI blocks submission with an accessible inline field error (`aria-invalid="true"`), and the API returns 422 `VALIDATION_ERROR` with a clean field-level message
+
+### Permission & Guardrails
+
+**AC-11.6 (S) ADMIN-only access and self-lockout protection**
+**Given** a non-`ADMIN` role (`PROCUREMENT`, `LEGAL`, `FINANCE`, `SECURITY`, `BUSINESS_OWNER`)
+**When** viewing the sidebar or calling `/api/v1/admin/users*`
+**Then** the `Users` tab is hidden and the API returns 403 `FORBIDDEN`; an `ADMIN` attempting to deactivate themselves or demote their own role receives 409 `SELF_DEACTIVATION_FORBIDDEN` / `SELF_ROLE_CHANGE_FORBIDDEN`
+
+---
+
 ## Cross-cutting Non-Functional Criteria
 
 **AC-X.1 (NF) Error format**
@@ -610,6 +650,7 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 | US-8 Contract API | 8.1, 8.2 | 8.3–8.7 | – | 8.8 | X.1, X.2 |
 | US-9 Version API | 9.1, 9.2 | 9.3–9.5 | 9.6, 9.7 | 9.8 | – |
 | US-10 Approver API | 10.1, 10.2 | 10.3–10.5 | – | 10.6 | – |
+| US-11 Admin Users & Email | 11.1–11.3 | 11.4, 11.5 | – | 11.6 | X.1, X.2 |
 
 ## Notes
 

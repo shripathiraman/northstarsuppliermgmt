@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ApiError, login, type UserSummary } from "../api";
+import { formatApiError } from "../utils/format";
+import { validateEmailFormat } from "../utils/validation";
 
 interface LoginPageProps {
   sessionNotice: string | null;
@@ -9,19 +11,48 @@ interface LoginPageProps {
 export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMsg(null);
+
+    const nextEmailError = validateEmailFormat(email, {
+      required: true,
+      label: "Work email",
+    });
+    if (nextEmailError) {
+      setEmailError(nextEmailError);
+      return;
+    }
+    setEmailError(null);
+
+    if (!password) {
+      setErrorMsg("Password is required.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await login({ email: email.trim(), password });
       onLoginSuccess(res.user);
     } catch (err: unknown) {
       if (err instanceof ApiError) {
-        setErrorMsg(err.message);
+        const emailDetail = err.details.find((d) => d.field === "email");
+        if (emailDetail) {
+          setEmailError(emailDetail.issue);
+          if (err.details.length > 1) {
+            setErrorMsg(
+              formatApiError(err, "Unable to sign in. Please try again."),
+            );
+          }
+        } else {
+          setErrorMsg(
+            formatApiError(err, "Unable to sign in. Please try again."),
+          );
+        }
       } else {
         setErrorMsg("Unable to reach the server. Please try again.");
       }
@@ -55,7 +86,7 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
           <div>
             <label
               htmlFor="login-email"
@@ -69,10 +100,46 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
               required
               autoComplete="username"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              aria-invalid={Boolean(emailError)}
+              aria-describedby={emailError ? "login-email-error" : undefined}
+              onChange={(e) => {
+                const next = e.target.value;
+                setEmail(next);
+                if (emailError) {
+                  setEmailError(
+                    validateEmailFormat(next, {
+                      required: true,
+                      label: "Work email",
+                    }),
+                  );
+                }
+              }}
+              onBlur={() => {
+                if (email.trim().length > 0) {
+                  setEmailError(
+                    validateEmailFormat(email, {
+                      required: true,
+                      label: "Work email",
+                    }),
+                  );
+                }
+              }}
               placeholder="meera.iyer@northstar.test"
-              className="mt-1.5 h-10.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm text-[#1c2333] placeholder:text-[#98a2b3] focus:border-[#1d4ed8] focus:outline-2 focus:outline-offset-0 focus:outline-[#1d4ed8]/30"
+              className={`mt-1.5 h-10.5 w-full rounded-lg border px-3 text-sm text-[#1c2333] placeholder:text-[#98a2b3] focus:outline-2 focus:outline-offset-0 ${
+                emailError
+                  ? "border-[#b42318] focus:border-[#b42318] focus:outline-[#b42318]/25"
+                  : "border-[#d0d5dd] focus:border-[#1d4ed8] focus:outline-[#1d4ed8]/30"
+              }`}
             />
+            {emailError && (
+              <p
+                id="login-email-error"
+                role="alert"
+                className="mt-1 text-xs font-medium text-[#b42318]"
+              >
+                {emailError}
+              </p>
+            )}
           </div>
 
           <div>

@@ -219,4 +219,27 @@ describe("Admin Users management UI", () => {
       expect(updateSpy).toHaveBeenCalledWith("u9", { active: true }),
     );
   });
+
+  it("displays inline email format validation errors in UserModal before calling API", async () => {
+    const user = userEvent.setup();
+    const createSpy = vi.spyOn(api, "createAdminUser");
+
+    renderWithQueryClient(<UsersView currentUserId={ADMIN_USER.id} />);
+    await screen.findByText("Meera Iyer");
+
+    await user.click(screen.getByRole("button", { name: "New user" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create new user" });
+
+    await user.type(within(dialog).getByLabelText("Full name *"), "Sam Patel");
+    const emailInput = within(dialog).getByLabelText("Work email *");
+    await user.type(emailInput, "sam@nodot");
+    await user.type(within(dialog).getByLabelText("Initial password *"), "Northstar#2026");
+    await user.click(within(dialog).getByRole("button", { name: "Create user" }));
+
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(emailInput).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Please enter a valid email address",
+    );
+  });
 });

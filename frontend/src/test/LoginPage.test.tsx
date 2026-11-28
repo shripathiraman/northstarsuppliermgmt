@@ -63,4 +63,38 @@ describe("LoginPage (S1)", () => {
     );
     loginSpy.mockRestore();
   });
+
+  it("validates email format inline and displays backend email validation errors", async () => {
+    const user = userEvent.setup();
+    const loginSpy = vi.spyOn(api, "login");
+
+    render(<LoginPage sessionNotice={null} onLoginSuccess={vi.fn()} />);
+
+    const emailInput = screen.getByLabelText("Work email");
+    await user.type(emailInput, "invalid@nodot");
+    await user.type(screen.getByLabelText("Password"), "Northstar#2026");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(loginSpy).not.toHaveBeenCalled();
+    expect(emailInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Please enter a valid email address",
+    );
+
+    // Fix client format and simulate backend 422 email detail response
+    loginSpy.mockRejectedValueOnce(
+      new ApiError(422, "VALIDATION_ERROR", "Invalid email format from API.", [
+        { field: "email", issue: "Invalid email format from API." },
+      ]),
+    );
+
+    await user.clear(emailInput);
+    await user.type(emailInput, "meera.iyer@northstar.test");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Invalid email format from API."),
+    );
+    loginSpy.mockRestore();
+  });
 });

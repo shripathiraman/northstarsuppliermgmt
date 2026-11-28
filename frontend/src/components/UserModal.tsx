@@ -8,7 +8,8 @@ import {
   type AdminUser,
   type UserRole,
 } from "../api";
-import { formatUserRole } from "../utils/format";
+import { formatApiError, formatUserRole } from "../utils/format";
+import { validateEmailFormat } from "../utils/validation";
 
 export const USER_ROLE_OPTIONS: UserRole[] = [
   "PROCUREMENT",
@@ -42,17 +43,52 @@ export function UserModal({
   const [department, setDepartment] = useState(user?.department ?? "");
   const [password, setPassword] = useState("");
   const [active, setActive] = useState(user?.active ?? true);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMsg(null);
+
+    const trimmedName = fullName.trim();
+    if (trimmedName.length < 2) {
+      setErrorMsg("Full name must be at least 2 characters.");
+      return;
+    }
+
+    const nextEmailError = validateEmailFormat(email, {
+      required: true,
+      label: "Work email",
+    });
+    if (nextEmailError) {
+      setEmailError(nextEmailError);
+      return;
+    }
+    setEmailError(null);
+
+    if (!isEditing && password.length < 8) {
+      setErrorMsg("Initial password must be at least 8 characters.");
+      return;
+    }
+    if (isEditing && password.length > 0 && password.length < 8) {
+      setErrorMsg("New password must be at least 8 characters.");
+      return;
+    }
+    if (password && !password.trim()) {
+      setErrorMsg("Password cannot be blank.");
+      return;
+    }
+
+    const fallbackMsg = isEditing
+      ? "Unable to update user. Please try again."
+      : "Unable to create user. Please try again.";
+
     setSubmitting(true);
     try {
       const saved = isEditing
         ? await updateAdminUser(user.id, {
-            full_name: fullName.trim(),
+            full_name: trimmedName,
             email: email.trim().toLowerCase(),
             role: isSelf ? undefined : role,
             department: department.trim() || null,
@@ -60,7 +96,7 @@ export function UserModal({
             active: isSelf ? undefined : active,
           })
         : await createAdminUser({
-            full_name: fullName.trim(),
+            full_name: trimmedName,
             email: email.trim().toLowerCase(),
             role,
             department: department.trim() || undefined,
@@ -75,17 +111,17 @@ export function UserModal({
       onSaved(saved);
     } catch (err: unknown) {
       if (err instanceof ApiError) {
-        const detailText =
-          err.details.length > 0
-            ? ` (${err.details.map((d) => `${d.field}: ${d.issue}`).join("; ")})`
-            : "";
-        setErrorMsg(`${err.message}${detailText}`);
+        const emailDetail = err.details.find((d) => d.field === "email");
+        if (emailDetail) {
+          setEmailError(emailDetail.issue);
+          if (err.details.length > 1) {
+            setErrorMsg(formatApiError(err, fallbackMsg));
+          }
+        } else {
+          setErrorMsg(formatApiError(err, fallbackMsg));
+        }
       } else {
-        setErrorMsg(
-          isEditing
-            ? "Unable to update user. Please try again."
-            : "Unable to create user. Please try again.",
-        );
+        setErrorMsg(fallbackMsg);
       }
     } finally {
       setSubmitting(false);
@@ -114,7 +150,7 @@ export function UserModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4 p-5">
           {errorMsg && (
             <div
               role="alert"
@@ -157,10 +193,46 @@ export function UserModal({
               required
               maxLength={254}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              aria-invalid={Boolean(emailError)}
+              aria-describedby={emailError ? "user-email-error" : undefined}
+              onChange={(e) => {
+                const next = e.target.value;
+                setEmail(next);
+                if (emailError) {
+                  setEmailError(
+                    validateEmailFormat(next, {
+                      required: true,
+                      label: "Work email",
+                    }),
+                  );
+                }
+              }}
+              onBlur={() => {
+                if (email.trim().length > 0) {
+                  setEmailError(
+                    validateEmailFormat(email, {
+                      required: true,
+                      label: "Work email",
+                    }),
+                  );
+                }
+              }}
               placeholder="priya.nair@northstar.test"
-              className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+              className={`mt-1 h-9.5 w-full rounded-lg border px-3 text-sm focus:outline-2 ${
+                emailError
+                  ? "border-[#b42318] focus:border-[#b42318] focus:outline-[#b42318]/25"
+                  : "border-[#d0d5dd] focus:border-[#1d4ed8] focus:outline-[#1d4ed8]/25"
+              }`}
             />
+            {emailError && (
+              <p
+                id="user-email-error"
+                role="alert"
+                className="mt-1 text-xs font-medium text-[#b42318]"
+              >
+                {emailError}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

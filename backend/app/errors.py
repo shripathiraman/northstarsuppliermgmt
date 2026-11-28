@@ -59,6 +59,8 @@ def register_exception_handlers(app: FastAPI) -> None:
             loc = [str(part) for part in err.get("loc", ()) if part not in {"body", "query", "path"}]
             field = ".".join(loc) if loc else "request"
             issue = err.get("msg", "Invalid value")
+            if issue.startswith("Value error, "):
+                issue = issue[len("Value error, "):]
             details.append({"field": field, "issue": issue})
             if err.get("type") == "extra_forbidden" and loc and loc[-1] in READ_ONLY_FIELDS:
                 read_only_hit.append(loc[-1])
@@ -66,9 +68,12 @@ def register_exception_handlers(app: FastAPI) -> None:
         if read_only_hit:
             code = "READ_ONLY_FIELD"
             message = f"Read-only field(s) cannot be set by client: {', '.join(read_only_hit)}."
+        elif len(details) == 1:
+            code = "VALIDATION_ERROR"
+            message = details[0]["issue"]
         else:
             code = "VALIDATION_ERROR"
-            message = "Request validation failed."
+            message = "Request validation failed. Please check the highlighted fields."
 
         return JSONResponse(
             status_code=422,

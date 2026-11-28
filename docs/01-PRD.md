@@ -1,8 +1,8 @@
 ---
 artifact: prd
-version: "1.0"
+version: "1.1"
 created: 2026-11-28
-status: draft – for business owner approval
+status: implemented – MVP1 complete with Supplier, Contract & Admin User UIs
 ---
 
 # PRD: Northstar Contract Workspace – MVP1 (Search & Display)
@@ -33,21 +33,22 @@ MVP1 is a **read-only Contract Workspace**: one screen where every signed-in use
 - open a contract's key facts: owner, expiry, notice deadline, status, next action, approval status, recent activity
 - open the source document (**View source**) for the approved version, with earlier versions kept and viewable
 
-The workspace needs data, so MVP1 also delivers **registration APIs, with no UI**, used through Swagger and Postman:
+The workspace needs data, so MVP1 also delivers **registration & administration APIs and UI screens** (also usable via Swagger and Postman):
 
-- **Supplier Management API** – register and maintain suppliers
-- **Contract Creation API** – register a contract, upload its document versions and assign its approvers
+- **Supplier Management (`UI + API`)** – register, search, filter, edit, and deactivate/activate suppliers
+- **Contract Creation (`UI Wizard + API`)** – register a contract, upload its document versions, and assign its approvers
+- **User Management (`ADMIN-only UI + API`)** – search, filter, create, edit, reset passwords, and activate/deactivate internal user accounts
 
 ### Target Users
 
 | Persona | Role in MVP1 |
 |---|---|
-| Procurement coordinator | Owns the contract record. Sees all contracts. Registers suppliers and contracts through the API. |
+| Procurement coordinator | Owns the contract record. Sees all contracts. Registers and maintains suppliers and contracts through the UI or API. |
 | Legal reviewer | Sees all contracts (MVP1). Checks what is awaiting them. |
 | Finance reviewer | Sees all contracts (MVP1). Checks what is awaiting them. |
 | Business owner (contract owner) | Sees all contracts (MVP1). Watches notice deadlines on their own. |
 | Compliance / IT Security reviewer | Sees all contracts (MVP1). Checks what is awaiting them. |
-| Admin | Sees everything. Maintains seed users. |
+| Admin | Sees everything. Writes suppliers/contracts and manages internal user accounts (`Users` UI and `/admin/users` API). |
 
 ## Goals & Success Metrics
 
@@ -88,8 +89,9 @@ Epic story, from the checklist:
 | US-6 | As a contract stakeholder, I want to open the approved source document, and earlier versions if needed, so that I always read the right version. | P0 |
 | US-7 | As a Procurement coordinator, I want to register and maintain suppliers through an API, so that contracts can be linked to a validated supplier record. | P0 |
 | US-8 | As a Procurement coordinator, I want to register a contract with its key dates and owner through an API, so that it appears in the workspace. | P0 |
-| US-9 | As a Procurement coordinator, I want to upload document versions to a contract through an API, so that the workspace always shows the approved version and keeps earlier ones. | P0 |
-| US-10 | As a Procurement coordinator, I want to assign approvers to a contract through an API, so that each reviewer sees what is awaiting them. | P0 |
+| US-9 | As a Procurement coordinator, I want to upload document versions to a contract through an API/UI, so that the workspace always shows the approved version and keeps earlier ones. | P0 |
+| US-10 | As a Procurement coordinator, I want to assign approvers to a contract through an API/UI, so that each reviewer sees what is awaiting them. | P0 |
+| US-11 | As an Admin, I want to search, create, edit, and activate/deactivate internal users through an Admin-only UI and API, so that user access and roles are managed without editing seed scripts. | P1 |
 
 See `02-User-Stories.md` and `03-Acceptance-Criteria.md` for the full stories and the Given/When/Then scenarios.
 
@@ -110,20 +112,25 @@ Contract data is created at the back end through the APIs (Swagger / Postman). T
 5. A detail panel for the selected contract: owner, expiry, notice deadline, status, next action, approvals, activity, current version.
 6. **View source**: opens the document of the current version inline (read-only), with version history.
 
-**Supplier Management (API only)**
+**Supplier Management (UI + API)**
 
-7. Create, read, list, update and deactivate suppliers.
+7. Search, filter, create, read, edit, and deactivate/activate suppliers (`Suppliers` sidebar tab & `/api/v1/suppliers`).
 
-**Contract Creation (API only)**
+**Contract Creation (UI Wizard + API)**
 
-8. Create and update contracts.
-9. Upload document versions (PDF/DOCX).
+8. Create and update contracts (`Contract Creation` 3-step wizard & `/api/v1/contracts`).
+9. Upload document versions (PDF/DOCX stored in PostgreSQL `contract_version_files`).
 10. Assign approvers.
+
+**User Management (`ADMIN`-only UI + API)**
+
+11. Search, filter (role/status), create, edit, reset passwords, and activate/deactivate internal users (`Users` sidebar tab & `/api/v1/admin/users`).
 
 **Cross-cutting**
 
-11. Role-based write permissions and the visibility setting (BR-7), enforced on every API, not only in the UI.
-12. An audit record for every create or update and every document view.
+12. Role-based write permissions and the visibility setting (BR-7), enforced on every API, not only in the UI.
+13. An audit record for every create, update, user lifecycle change, sign-in, and document view.
+14. Consistent email format validation and clear inline/API error reporting across all email fields (Login, Supplier, User).
 
 ### Out of Scope
 
@@ -132,7 +139,6 @@ Contract data is created at the back end through the APIs (Swagger / Postman). T
 - Renewal / exit workflow and renewal alerts or email reminders.
 - Clause search and full-text search of documents (comes after RAG is built).
 - RAG Q&A and MCP tools.
-- UI screens for supplier and contract registration.
 - Real ERP integration (supplier lookup is not called in MVP1).
 - SSO / corporate identity provider.
 
@@ -223,6 +229,12 @@ These are the single source of truth for tile logic. Every story and test refers
 - FR-25: Assign or replace approvers: a list of {user, role, sequence, due date, status}. BR-11 applies, and the same user cannot be assigned twice to one contract.
 - FR-26: Only `PROCUREMENT` and `ADMIN` can create contracts, update them, upload versions or assign approvers.
 - FR-27: Every create and update writes an audit event that shows in the contract's activity feed.
+
+#### User Management (`ADMIN` only) & Email Validation
+
+- FR-28: Only `ADMIN` users can access the `Users` sidebar view and `/api/v1/admin/users` endpoints to search (`q` across name, email, department), filter (`role`, `active`), create, edit, reset passwords, and activate/deactivate users.
+- FR-29: Email uniqueness is enforced case-insensitively (`uq_users_lower_email`), deactivated users immediately fail authentication/JWT checks, and admins cannot self-deactivate or remove their own `ADMIN` role. `USER_CREATED` and `USER_UPDATED` audit events are appended without logging passwords.
+- FR-30: All email inputs (Login, Supplier `contact_email`, User `email`) enforce format validation on both frontend (inline accessible field errors) and backend (`ValidEmail` returning `422 VALIDATION_ERROR` with clean field-level messages).
 
 ### User Experience
 
@@ -364,3 +376,4 @@ This is included because the build may be done with coding agents (Claude Code) 
 | Version | Date | Author | Changes |
 |---|---|---|---|
 | 1.0 | 2026-11-28 | Shripathi Raman Radhakrishnan (with Claude) | Initial draft for business owner approval |
+| 1.1 | 2026-11-28 | Shripathi Raman Radhakrishnan | Added Supplier/Contract Creation UI, Admin User Management UI/API (US-11), PostgreSQL `BYTEA` document storage, and unified email validation |

@@ -327,3 +327,92 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     )
     assert r_self_demote.status_code == 409
     assert r_self_demote.json()["error"]["code"] == "SELF_ROLE_CHANGE_FORBIDDEN"
+
+
+def test_email_format_validation_across_endpoints(client, auth_headers):
+    """All email fields enforce format and return clean 422 VALIDATION_ERROR messages."""
+    admin_hdr = auth_headers("admin@northstar.test")
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+
+    invalid_emails = [
+        "not-an-email",
+        "user@nodot",
+        "   ",
+        "bad email@northstar.test",
+        f"{'a' * 250}@northstar.test",
+    ]
+
+    # 1. POST /api/v1/auth/login
+    for bad in invalid_emails:
+        r_login = client.post(
+            "/api/v1/auth/login",
+            json={"email": bad, "password": "Northstar#2026"},
+        )
+        assert r_login.status_code == 422
+        err = r_login.json()["error"]
+        assert err["code"] == "VALIDATION_ERROR"
+        assert "Value error" not in err["message"]
+        assert err["details"][0]["field"] == "email"
+
+    # 2. POST & PATCH /api/v1/suppliers
+    for bad in ("user@nodot", "bad email@supplier.test"):
+        r_sup = client.post(
+            "/api/v1/suppliers",
+            json={
+                "name": "Email Test Supplier",
+                "country": "LU",
+                "category": "IT",
+                "contact_email": bad,
+            },
+            headers=meera_hdr,
+        )
+        assert r_sup.status_code == 422
+        assert r_sup.json()["error"]["code"] == "VALIDATION_ERROR"
+        assert r_sup.json()["error"]["details"][0]["field"] == "contact_email"
+        assert "Value error" not in r_sup.json()["error"]["message"]
+
+    r_sup_ok = client.post(
+        "/api/v1/suppliers",
+        json={
+            "name": "Email Valid Supplier",
+            "country": "LU",
+            "category": "IT",
+            "contact_email": "  contracts@valid-sup.test  ",
+        },
+        headers=meera_hdr,
+    )
+    assert r_sup_ok.status_code == 201
+    sup_id = r_sup_ok.json()["id"]
+    assert r_sup_ok.json()["contact_email"] == "contracts@valid-sup.test"
+
+    r_sup_patch_bad = client.patch(
+        f"/api/v1/suppliers/{sup_id}",
+        json={"contact_email": "invalid-domain@nodot"},
+        headers=meera_hdr,
+    )
+    assert r_sup_patch_bad.status_code == 422
+    assert r_sup_patch_bad.json()["error"]["details"][0]["field"] == "contact_email"
+
+    # 3. POST & PATCH /api/v1/admin/users
+    r_user_bad = client.post(
+        "/api/v1/admin/users",
+        json={
+            "full_name": "Bad Email User",
+            "email": "user@nodot",
+            "role": "BUSINESS_OWNER",
+            "password": "Northstar#2026",
+        },
+        headers=admin_hdr,
+    )
+    assert r_user_bad.status_code == 422
+    assert r_user_bad.json()["error"]["details"][0]["field"] == "email"
+    assert "Value error" not in r_user_bad.json()["error"]["message"]
+
+    meera = client.get("/api/v1/admin/users?q=meera.iyer", headers=admin_hdr).json()["items"][0]
+    r_user_patch_bad = client.patch(
+        f"/api/v1/admin/users/{meera['id']}",
+        json={"email": "meera@.northstar.test"},
+        headers=admin_hdr,
+    )
+    assert r_user_patch_bad.status_code == 422
+    assert r_user_patch_bad.json()["error"]["details"][0]["field"] == "email"

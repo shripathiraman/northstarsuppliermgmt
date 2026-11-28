@@ -37,7 +37,7 @@ The machine-readable contract is `openapi.yaml`. FastAPI also serves it at `/doc
 | GET | `/contracts/{id}/versions` | Version history | US-6 |
 | GET | `/contracts/{id}/versions/{vid}/file` | Stream the document (View source), audited | US-6 |
 
-### Supplier Management (API only)
+### Supplier Management (UI + API)
 
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
@@ -46,7 +46,7 @@ The machine-readable contract is `openapi.yaml`. FastAPI also serves it at `/doc
 | GET | `/suppliers/{id}` | Get one | any |
 | PATCH | `/suppliers/{id}` | Update / deactivate (`status: INACTIVE`) | PROCUREMENT, ADMIN |
 
-### Contract Creation (API only)
+### Contract Creation (UI + API)
 
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
@@ -192,3 +192,4 @@ Folders, run in order with collection variables `{{token_meera}}`, `{{token_dani
 - `today()` comes from one helper using `zoneinfo("Europe/Luxembourg")`. Tests freeze it to 2026-11-28.
 - Uploads: stream to a temp file, check size and magic bytes, compute SHA-256, then write the `contract_versions` metadata row and `contract_version_files` BYTEA bytes in one DB transaction. Delete the temp file on completion or failure.
 - Pydantic models use `extra="forbid"`, so read-only and unknown fields are rejected.
+- All email fields (`LoginRequest.email`, `UserCreate.email`, `UserUpdate.email`, `SupplierCreate.contact_email`, `SupplierUpdate.contact_email`) validate RFC syntax (allowing `.test` domains), trim whitespace, enforce max length `254`, and surface clean `422 VALIDATION_ERROR` messages without Pydantic `"Value error, "` prefixes.
