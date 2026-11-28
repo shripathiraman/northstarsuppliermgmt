@@ -1,0 +1,33 @@
+{
+  "services": {
+    "backend": {
+      "name": "backend",
+      "cwd": "backend",
+      "command": "..\\.venv\\Scripts\\uvicorn.exe",
+      "args": [
+        "app.main:app",
+        "--reload",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000"
+      ],
+      "url": "http://127.0.0.1:8000/docs"
+    },
+    "frontend": {
+      "name": "frontend",
+      "cwd": "frontend",
+      "command": "npm",
+      "args": [
+        "run",
+        "dev",
+        "--",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "5173"
+      ],
+      "url": "http://127.0.0.1:5173"
+    }
+  }
+}

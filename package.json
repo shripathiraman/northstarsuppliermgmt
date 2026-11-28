@@ -1,0 +1,12 @@
+{
+  "name": "northstar-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Root launcher for Northstar Contract Workspace (backend + frontend)",
+  "scripts": {
+    "start": "node start-dev.mjs",
+    "dev": "node start-dev.mjs",
+    "backend": "node -e \"const {spawn}=require('child_process');const c=require('./northstar.config.json').services.backend;spawn(c.command,c.args,{cwd:c.cwd,stdio:'inherit',shell:process.platform==='win32'})\"",
+    "frontend": "node -e \"const {spawn}=require('child_process');const c=require('./northstar.config.json').services.frontend;spawn(c.command,c.args,{cwd:c.cwd,stdio:'inherit',shell:process.platform==='win32'})\""
+  }
+}
