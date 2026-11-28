@@ -168,6 +168,7 @@ export function CreateContractWizard({
 
   // Step 2 state
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [versionStatus, setVersionStatus] = useState<"DRAFT" | "APPROVED" | "">(
     "APPROVED",
   );
@@ -351,6 +352,36 @@ export function CreateContractWizard({
     } finally {
       setStep1Submitting(false);
     }
+  }
+
+  function handleFileSelect(file: File | null) {
+    if (!file) {
+      setSelectedFile(null);
+      return;
+    }
+    const lowerName = file.name.toLowerCase();
+    const allowedMime =
+      file.type === "application/pdf" ||
+      file.type ===
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    const allowedExt = lowerName.endsWith(".pdf") || lowerName.endsWith(".docx");
+    if (!allowedExt && !allowedMime) {
+      setSelectedFile(null);
+      setStep2Error("Only PDF or DOCX files are supported.");
+      return;
+    }
+    if (file.size === 0) {
+      setSelectedFile(null);
+      setStep2Error("Selected file is empty (0 bytes).");
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setSelectedFile(null);
+      setStep2Error("File exceeds the 20 MB maximum limit.");
+      return;
+    }
+    setStep2Error(null);
+    setSelectedFile(file);
   }
 
   async function handleStep2Submit(e: FormEvent<HTMLFormElement>) {
@@ -1022,25 +1053,73 @@ export function CreateContractWizard({
               >
                 Contract document (PDF or DOCX, max 20 MB)
               </label>
-              <div className="mt-2 flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#d0d5dd] bg-[#fafbfc] p-6 text-center">
+              <div
+                aria-label="Contract document drop zone"
+                onDragEnter={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDraggingFile(true);
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!isDraggingFile) setIsDraggingFile(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const next = e.relatedTarget as Node | null;
+                  if (!next || !e.currentTarget.contains(next)) {
+                    setIsDraggingFile(false);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDraggingFile(false);
+                  const dropped = e.dataTransfer.files?.[0] ?? null;
+                  handleFileSelect(dropped);
+                }}
+                className={`mt-2 flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-colors ${
+                  isDraggingFile
+                    ? "border-[#1d4ed8] bg-[#eff4ff]"
+                    : "border-[#d0d5dd] bg-[#fafbfc]"
+                }`}
+              >
                 <FileUp
-                  className="mb-2 h-8 w-8 text-[#667085]"
+                  className={`mb-2 h-8 w-8 ${
+                    isDraggingFile ? "text-[#1d4ed8]" : "text-[#667085]"
+                  }`}
                   aria-hidden="true"
                 />
+                <p className="mb-3 text-xs font-medium text-[#475467]">
+                  {isDraggingFile
+                    ? "Drop PDF or DOCX file here to attach"
+                    : "Drag and drop a PDF or DOCX file here, or choose a file"}
+                </p>
                 <input
                   id="v-file"
                   type="file"
                   accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                   onChange={(e) =>
-                    setSelectedFile(e.target.files?.[0] ?? null)
+                    handleFileSelect(e.target.files?.[0] ?? null)
                   }
                   className="text-xs text-[#475467] file:mr-3 file:rounded-lg file:border-0 file:bg-[#14213d] file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[#1f2f52]"
                 />
                 {selectedFile && (
-                  <p className="mt-2 text-xs font-medium text-[#0b6e4f]">
-                    Selected: {selectedFile.name} (
-                    {(selectedFile.size / 1024).toFixed(1)} KB)
-                  </p>
+                  <div className="mt-2.5 flex items-center gap-2 text-xs font-medium text-[#0b6e4f]">
+                    <span>
+                      Selected: {selectedFile.name} (
+                      {(selectedFile.size / 1024).toFixed(1)} KB)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleFileSelect(null)}
+                      className="rounded border border-[#d0d5dd] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#475467] hover:bg-slate-50"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
