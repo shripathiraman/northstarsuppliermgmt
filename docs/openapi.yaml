@@ -15,6 +15,7 @@ security:
   - bearerAuth: []
 tags:
   - name: Auth
+  - name: Admin Users
   - name: Workspace
   - name: Contracts
   - name: Versions
@@ -381,6 +382,88 @@ paths:
         '409': { description: Duplicate, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
 
+  /admin/users:
+    get:
+      tags: [Admin Users]
+      summary: List / search internal users (ADMIN only)
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: role, in: query, schema: { $ref: '#/components/schemas/UserRole' } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/UserDetailOut' } }
+                  page: { type: integer }
+                  size: { type: integer }
+                  total: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin Users]
+      summary: Create an internal user account (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserCreate' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserDetailOut' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: USER_EMAIL_DUPLICATE
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /admin/users/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Admin Users]
+      summary: Get an internal user account (ADMIN only)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserDetailOut' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Admin Users]
+      summary: Update user profile, role, active state, or reset password (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserUpdate' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserDetailOut' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: USER_EMAIL_DUPLICATE | SELF_DEACTIVATION_FORBIDDEN | SELF_ROLE_CHANGE_FORBIDDEN
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -439,7 +522,39 @@ components:
         full_name: { type: string, example: Meera Iyer }
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/UserRole' }
-        department: { type: string, example: Procurement }
+        department: { type: string, nullable: true, example: Procurement }
+
+    UserDetailOut:
+      allOf:
+        - $ref: '#/components/schemas/UserSummary'
+        - type: object
+          properties:
+            active: { type: boolean, example: true }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+
+    UserCreate:
+      type: object
+      required: [full_name, email, role, password]
+      additionalProperties: false
+      properties:
+        full_name: { type: string, minLength: 2, maxLength: 120 }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/UserRole' }
+        department: { type: string, maxLength: 80, nullable: true }
+        password: { type: string, format: password, minLength: 8, maxLength: 128 }
+        active: { type: boolean, default: true }
+
+    UserUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        full_name: { type: string, minLength: 2, maxLength: 120 }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/UserRole' }
+        department: { type: string, maxLength: 80, nullable: true }
+        password: { type: string, format: password, minLength: 8, maxLength: 128 }
+        active: { type: boolean }
 
     WorkspaceSummary:
       type: object

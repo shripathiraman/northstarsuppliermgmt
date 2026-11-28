@@ -19,7 +19,7 @@ nothstarsuppliermgmt/
 │   │   ├── db/             # Declarative Base (schema="northstar") and session management
 │   │   ├── models/         # ORM models (users, suppliers, contracts, versions, files, approvals, audit)
 │   │   ├── repositories/   # Shared visibility predicate (BR-7) and bucket/search queries
-│   │   ├── routers/        # /api/v1 endpoints (auth, workspace, suppliers, contracts, versions, approvers)
+│   │   ├── routers/        # /api/v1 endpoints (auth, admin_users, workspace, suppliers, contracts, versions, approvers)
 │   │   ├── schemas/        # Strict Pydantic v2 schemas (extra="forbid")
 │   │   ├── services/       # Business rules (BR-1..BR-12), audit logging, validation
 │   │   └── storage/        # PostgresDocumentStorage (BYTEA storage in northstar.contract_version_files)
@@ -32,10 +32,10 @@ nothstarsuppliermgmt/
 ├── frontend/               # React + TypeScript + Vite + Tailwind CSS + TanStack React Query
 │   ├── public/             # Northstar SVG favicon
 │   ├── src/
-│   │   ├── api/            # client.ts, auth.ts, contracts.ts, suppliers.ts
+│   │   ├── api/            # client.ts, auth.ts, contracts.ts, suppliers.ts, users.ts
 │   │   ├── components/     # Sidebar, StatusTiles, SearchBar, ContractList, ContractDetail,
 │   │   │                   # ApprovalsPanel, ActivityFeed, DocumentViewer, CreateContractWizard,
-│   │   │                   # SuppliersView, QuickSupplierModal
+│   │   │                   # SuppliersView, QuickSupplierModal, UsersView, UserModal
 │   │   ├── pages/          # LoginPage, WorkspacePage
 │   │   ├── test/           # Vitest + Testing Library UI test suite
 │   │   └── utils/          # Date, currency, role, and status formatters
@@ -132,6 +132,7 @@ cd backend
 
 **API Endpoints (`/api/v1`):**
 - **Auth:** `POST /auth/login`, `GET /auth/me`, `GET /users`
+- **Admin Users (`ADMIN` only):** `GET /admin/users`, `POST /admin/users`, `GET /admin/users/{id}`, `PATCH /admin/users/{id}`
 - **Workspace:** `GET /workspace/summary`
 - **Suppliers:** `GET /suppliers`, `POST /suppliers`, `GET /suppliers/{id}`, `PATCH /suppliers/{id}`
 - **Contracts:** `GET /contracts`, `POST /contracts`, `GET /contracts/{id}`, `PATCH /contracts/{id}`, `GET /contracts/{id}/activity`
@@ -193,9 +194,10 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 4. **Filter & Search (`S3`):** Click **At risk** (shows `Orbit Logistics – Courier SLA`), click again to clear, and type `apex` or `licence` in the search bar (`≥ 2` chars).
 5. **Inspect Detail & View Source (`S4`):** Select `Apex IT Services – Support Renewal`, review owner, `notice_deadline`, `next_action`, approvals, and recent activity, then click **View source** to open `v3 · Approved version` inline and switch to `v1` to verify the `"Superseded – not the current version"` banner (and new `Document viewed` audit event).
 6. **Contract Creation & Suppliers (Procurement/Admin):** Use the collapsible left sidebar to open **Suppliers** (create, edit, deactivate/activate) or **Contract Creation** (3-step wizard: Contract Details → Document Upload → Assign Approvers excluding owner per BR-11) and verify the new contract opens directly in **Workspace**.
-7. **Verify Tests:**
-   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`21` tests)
-   - Frontend: `npm test` inside `frontend/` (`9` tests)
+7. **User Management (`ADMIN` only):** Sign in with `admin@northstar.test` / `Northstar#2026`, open the **Users** sidebar tab, and verify user search, role/status filters, creating a new user, editing profile/role/password, and activating/deactivating accounts (with self-deactivation and self-demotion guardrails).
+8. **Verify Tests:**
+   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`24` tests)
+   - Frontend: `npm test` inside `frontend/` (`12` tests)
 
 ---
 

@@ -15,7 +15,16 @@ The machine-readable contract is `openapi.yaml`. FastAPI also serves it at `/doc
 |---|---|---|---|
 | POST | `/auth/login` | Sign in → JWT (15 min) | public |
 | GET | `/auth/me` | Current user | any |
-| GET | `/users?role=` | List users (to pick owner / approver IDs in Postman) | any |
+| GET | `/users?role=` | List active users (to pick owner / approver IDs) | any |
+
+### User Management (ADMIN only)
+
+| Method | Path | Purpose | Roles |
+|---|---|---|---|
+| GET | `/admin/users?q=&role=&active=&page=&size=` | List / search users (includes inactive accounts) | ADMIN |
+| POST | `/admin/users` | Create internal user account (`USER_CREATED` audit event) | ADMIN |
+| GET | `/admin/users/{id}` | Get user account details | ADMIN |
+| PATCH | `/admin/users/{id}` | Update user profile, role, active state, or reset password (`USER_UPDATED`) | ADMIN |
 
 ### Contract Workspace (used by the UI)
 
@@ -114,6 +123,30 @@ GET /api/v1/workspace/summary        (as Meera)
 → 200 { "as_of": "2026-11-28", "due_soon": 3, "awaiting_me": 2, "at_risk": 1 }
 ```
 
+### User management (ADMIN only)
+
+```http
+POST /api/v1/admin/users
+{
+  "full_name": "Priya Nair",
+  "email": "priya.nair@northstar.test",
+  "role": "FINANCE",
+  "department": "FP&A",
+  "password": "Northstar#User2026",
+  "active": true
+}
+→ 201 { "id": "…", "email": "priya.nair@northstar.test", "role": "FINANCE", "active": true, … }
+```
+
+```http
+PATCH /api/v1/admin/users/{id}
+{
+  "department": "Corporate Finance",
+  "active": false
+}
+→ 200 { "id": "…", "department": "Corporate Finance", "active": false, … }
+```
+
 ## 3. Error codes
 
 All errors use the shape `{ "error": { "code", "message", "details": [ {field, issue} ] } }`.
@@ -121,11 +154,14 @@ All errors use the shape `{ "error": { "code", "message", "details": [ {field, i
 | HTTP | Code | When |
 |---|---|---|
 | 401 | `UNAUTHORIZED` | Token missing, invalid or expired; bad login |
-| 403 | `FORBIDDEN` | Role not allowed to write |
+| 403 | `FORBIDDEN` | Role not allowed to write or access ADMIN endpoints |
 | 404 | `CONTRACT_NOT_FOUND` | Contract does not exist **or is not visible** |
-| 404 | `SUPPLIER_NOT_FOUND`, `VERSION_NOT_FOUND`, `FILE_NOT_FOUND` | — |
+| 404 | `SUPPLIER_NOT_FOUND`, `VERSION_NOT_FOUND`, `FILE_NOT_FOUND`, `USER_NOT_FOUND` | Resource ID not found (`/admin/users/{id}` returns `USER_NOT_FOUND`) |
 | 409 | `SUPPLIER_DUPLICATE` | Same name (case-insensitive) and same country |
 | 409 | `ERP_REFERENCE_DUPLICATE` | ERP reference already used |
+| 409 | `USER_EMAIL_DUPLICATE` | User email already exists (case-insensitive) |
+| 409 | `SELF_DEACTIVATION_FORBIDDEN` | Admin attempted to deactivate their own account |
+| 409 | `SELF_ROLE_CHANGE_FORBIDDEN` | Admin attempted to remove their own `ADMIN` role |
 | 413 | `FILE_TOO_LARGE` | > 20 MB |
 | 415 | `UNSUPPORTED_FILE_TYPE` | Not PDF/DOCX (checked by content sniffing, not by extension) |
 | 422 | `VALIDATION_ERROR` | Schema / field errors |
