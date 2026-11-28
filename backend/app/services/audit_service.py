@@ -34,18 +34,32 @@ def record_audit_event(
     return event
 
 
+_STATIC_ACTIVITY_LABELS: dict[AuditAction, str] = {
+    AuditAction.SUPPLIER_CREATED: "Supplier created",
+    AuditAction.SUPPLIER_UPDATED: "Supplier updated",
+    AuditAction.LOGIN: "Signed in",
+}
+
+
+def _format_fields_label(prefix: str, details: dict[str, Any]) -> str:
+    fields = details.get("changed_fields")
+    if isinstance(fields, list) and fields:
+        return f"{prefix} ({', '.join(fields)})"
+    return prefix
+
+
 def format_activity_label(event: AuditEvent) -> str:
     """Format a concise human-readable label for the contract activity feed."""
     details = event.details or {}
+    if event.action in _STATIC_ACTIVITY_LABELS:
+        return _STATIC_ACTIVITY_LABELS[event.action]
+
     match event.action:
         case AuditAction.CONTRACT_CREATED:
             ref = details.get("contract_ref")
             return f"Contract created ({ref})" if ref else "Contract created"
         case AuditAction.CONTRACT_UPDATED:
-            fields = details.get("changed_fields")
-            if isinstance(fields, list) and fields:
-                return f"Contract updated ({', '.join(fields)})"
-            return "Contract updated"
+            return _format_fields_label("Contract updated", details)
         case AuditAction.VERSION_UPLOADED:
             vno = details.get("version_no")
             vstatus = details.get("version_status")
@@ -57,11 +71,10 @@ def format_activity_label(event: AuditEvent) -> str:
         case AuditAction.DOCUMENT_VIEWED:
             vno = details.get("version_no")
             return f"Document viewed · v{vno}" if vno is not None else "Document viewed"
-        case AuditAction.SUPPLIER_CREATED:
-            return "Supplier created"
-        case AuditAction.SUPPLIER_UPDATED:
-            return "Supplier updated"
-        case AuditAction.LOGIN:
-            return "Signed in"
+        case AuditAction.USER_CREATED:
+            email = details.get("email")
+            return f"User created ({email})" if email else "User created"
+        case AuditAction.USER_UPDATED:
+            return _format_fields_label("User updated", details)
         case _:
             return event.action.value

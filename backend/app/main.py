@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.errors import register_exception_handlers
-from app.routers import approvers, auth, contracts, suppliers, versions, workspace
+from app.routers import admin_users, approvers, auth, contracts, suppliers, versions, workspace
 
 
 def create_app() -> FastAPI:
@@ -34,6 +34,7 @@ def create_app() -> FastAPI:
 
     prefix = settings.api_v1_prefix
     app.include_router(auth.router, prefix=prefix)
+    app.include_router(admin_users.router, prefix=prefix)
     app.include_router(workspace.router, prefix=prefix)
     app.include_router(suppliers.router, prefix=prefix)
     app.include_router(contracts.router, prefix=prefix)
