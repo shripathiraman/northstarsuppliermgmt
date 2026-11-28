@@ -1,0 +1,265 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { X } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import {
+  ApiError,
+  createSupplier,
+  updateSupplier,
+  type Supplier,
+} from "../api";
+
+interface QuickSupplierModalProps {
+  supplier?: Supplier;
+  onClose: () => void;
+  onSaved: (supplier: Supplier) => void;
+}
+
+export function QuickSupplierModal({
+  supplier,
+  onClose,
+  onSaved,
+}: QuickSupplierModalProps) {
+  const isEditing = supplier !== undefined;
+  const queryClient = useQueryClient();
+
+  const [name, setName] = useState(supplier?.name ?? "");
+  const [country, setCountry] = useState(supplier?.country ?? "LU");
+  const [category, setCategory] = useState(supplier?.category ?? "");
+  const [erpReference, setErpReference] = useState(
+    supplier?.erp_reference ?? "",
+  );
+  const [contactName, setContactName] = useState(supplier?.contact_name ?? "");
+  const [contactEmail, setContactEmail] = useState(
+    supplier?.contact_email ?? "",
+  );
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      const saved = isEditing
+        ? await updateSupplier(supplier.id, {
+            name: name.trim(),
+            country: country.trim().toUpperCase(),
+            category: category.trim(),
+            erp_reference: erpReference.trim() || null,
+            contact_name: contactName.trim() || null,
+            contact_email: contactEmail.trim() || null,
+          })
+        : await createSupplier({
+            name: name.trim(),
+            country: country.trim().toUpperCase(),
+            category: category.trim(),
+            erp_reference: erpReference.trim() || undefined,
+            contact_name: contactName.trim() || undefined,
+            contact_email: contactEmail.trim() || undefined,
+          });
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["suppliers"] }),
+        queryClient.invalidateQueries({ queryKey: ["contracts"] }),
+        queryClient.invalidateQueries({ queryKey: ["contract-detail"] }),
+      ]);
+      onSaved(saved);
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        const detailText =
+          err.details.length > 0
+            ? ` (${err.details.map((d) => `${d.field}: ${d.issue}`).join("; ")})`
+            : "";
+        setErrorMsg(`${err.message}${detailText}`);
+      } else {
+        setErrorMsg(
+          isEditing
+            ? "Unable to update supplier. Please try again."
+            : "Unable to register supplier. Please try again.",
+        );
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={
+        isEditing
+          ? `Edit supplier ${supplier.supplier_code}`
+          : "Register new supplier"
+      }
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#14213d]/60 p-4 backdrop-blur-xs"
+    >
+      <div className="w-full max-w-lg rounded-xl border border-[#e4e7ec] bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#e4e7ec] px-5 py-3.5">
+          <h3 className="text-base font-bold text-[#1c2333]">
+            {isEditing
+              ? `Edit Supplier · ${supplier.supplier_code}`
+              : "Register New Supplier"}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close supplier modal"
+            className="rounded-lg p-1 text-[#667085] hover:bg-slate-100 hover:text-[#1c2333] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4 p-5">
+          {errorMsg && (
+            <div
+              role="alert"
+              className="rounded-lg bg-[#fdecea] px-3.5 py-2 text-xs font-medium text-[#b42318]"
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="sup-name"
+              className="block text-xs font-semibold text-[#1c2333]"
+            >
+              Supplier name *
+            </label>
+            <input
+              id="sup-name"
+              type="text"
+              required
+              minLength={2}
+              maxLength={150}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Apex IT Services"
+              className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="sup-country"
+                className="block text-xs font-semibold text-[#1c2333]"
+              >
+                Country (ISO alpha-2) *
+              </label>
+              <input
+                id="sup-country"
+                type="text"
+                required
+                minLength={2}
+                maxLength={2}
+                pattern="[A-Za-z]{2}"
+                value={country}
+                onChange={(e) => setCountry(e.target.value.toUpperCase())}
+                placeholder="LU"
+                className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm uppercase focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="sup-category"
+                className="block text-xs font-semibold text-[#1c2333]"
+              >
+                Category *
+              </label>
+              <input
+                id="sup-category"
+                type="text"
+                required
+                maxLength={80}
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder="IT Services"
+                className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="sup-erp"
+                className="block text-xs font-semibold text-[#1c2333]"
+              >
+                ERP reference
+              </label>
+              <input
+                id="sup-erp"
+                type="text"
+                maxLength={40}
+                value={erpReference}
+                onChange={(e) => setErpReference(e.target.value)}
+                placeholder="ERP-VEND-10427"
+                className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="sup-contact-name"
+                className="block text-xs font-semibold text-[#1c2333]"
+              >
+                Contact name
+              </label>
+              <input
+                id="sup-contact-name"
+                type="text"
+                maxLength={120}
+                value={contactName}
+                onChange={(e) => setContactName(e.target.value)}
+                placeholder="Marc Schmit"
+                className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="sup-contact-email"
+              className="block text-xs font-semibold text-[#1c2333]"
+            >
+              Contact email
+            </label>
+            <input
+              id="sup-contact-email"
+              type="email"
+              value={contactEmail}
+              onChange={(e) => setContactEmail(e.target.value)}
+              placeholder="contracts@supplier.test"
+              className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-9 rounded-lg border border-[#e4e7ec] bg-white px-4 text-xs font-semibold text-[#475467] hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="h-9 rounded-lg bg-[#14213d] px-4 text-xs font-semibold text-white hover:bg-[#1f2f52] disabled:opacity-60"
+            >
+              {submitting
+                ? "Saving..."
+                : isEditing
+                  ? "Save changes"
+                  : "Register supplier"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

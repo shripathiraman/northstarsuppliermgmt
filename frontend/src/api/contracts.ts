@@ -166,3 +166,66 @@ export function fetchVersionFile(
 ): Promise<FileStreamResult> {
   return apiFetchBlob(`/contracts/${contractId}/versions/${versionId}/file`);
 }
+
+export interface ContractCreateRequest {
+  title: string;
+  supplier_id: string;
+  owner_user_id: string;
+  contract_type: ContractType;
+  status?: ContractStatus;
+  start_date: string;
+  expiry_date: string;
+  notice_period_days: number;
+  value?: number;
+  currency?: string;
+  next_action_text?: string;
+  next_action_owner_id?: string;
+  next_action_due?: string;
+}
+
+export interface ApprovalInput {
+  approver_user_id: string;
+  approver_role: ApproverRole;
+  sequence?: number;
+  status: ApprovalStatus;
+  due_date?: string;
+}
+
+export function createContract(
+  payload: ContractCreateRequest,
+): Promise<ContractDetail> {
+  return apiFetch<ContractDetail>("/contracts", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function uploadContractVersion(
+  contractId: string,
+  params: {
+    file: File;
+    version_status: "DRAFT" | "APPROVED";
+    note?: string;
+  },
+): Promise<ContractVersion> {
+  const formData = new FormData();
+  formData.append("file", params.file);
+  formData.append("version_status", params.version_status);
+  if (params.note && params.note.trim()) {
+    formData.append("note", params.note.trim());
+  }
+  return apiFetch<ContractVersion>(`/contracts/${contractId}/versions`, {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export function replaceContractApprovers(
+  contractId: string,
+  approvers: ApprovalInput[],
+): Promise<Approval[]> {
+  return apiFetch<Approval[]>(`/contracts/${contractId}/approvers`, {
+    method: "PUT",
+    body: JSON.stringify({ approvers }),
+  });
+}

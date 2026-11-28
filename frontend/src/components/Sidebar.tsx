@@ -1,0 +1,114 @@
+import {
+  Building2,
+  FilePlus2,
+  LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from "lucide-react";
+
+export type WorkspaceView = "workspace" | "create-contract" | "suppliers";
+
+interface SidebarProps {
+  activeView: WorkspaceView;
+  canWrite: boolean;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  onSelectView: (view: WorkspaceView) => void;
+}
+
+interface NavItem {
+  id: WorkspaceView;
+  label: string;
+  icon: typeof LayoutDashboard;
+  requiresWrite?: boolean;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { id: "workspace", label: "Workspace", icon: LayoutDashboard },
+  {
+    id: "create-contract",
+    label: "Contract Creation",
+    icon: FilePlus2,
+    requiresWrite: true,
+  },
+  { id: "suppliers", label: "Suppliers", icon: Building2 },
+];
+
+export function Sidebar({
+  activeView,
+  canWrite,
+  collapsed,
+  onToggleCollapse,
+  onSelectView,
+}: SidebarProps) {
+  const visibleItems = NAV_ITEMS.filter(
+    (item) => !item.requiresWrite || canWrite,
+  );
+
+  return (
+    <aside
+      aria-label="Primary navigation"
+      className={`flex shrink-0 flex-col border-r border-[#e4e7ec] bg-white transition-all duration-200 ${
+        collapsed ? "w-16" : "w-56"
+      }`}
+    >
+      <div
+        className={`flex items-center border-b border-[#e4e7ec] px-3 py-2.5 ${
+          collapsed ? "justify-center" : "justify-between"
+        }`}
+      >
+        {!collapsed && (
+          <span className="text-[11px] font-bold tracking-wider text-[#667085]">
+            NAVIGATION
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#475467] hover:bg-slate-100 hover:text-[#1c2333] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+        >
+          {collapsed ? (
+            <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+
+      <nav aria-label="Workspace sections" className="flex-1 space-y-1 p-2">
+        {visibleItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeView === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectView(item.id)}
+              aria-current={isActive ? "page" : undefined}
+              title={collapsed ? item.label : undefined}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-[#1d4ed8] ${
+                collapsed ? "justify-center px-0" : ""
+              } ${
+                isActive
+                  ? "bg-[#f0f5ff] font-semibold text-[#1d4ed8]"
+                  : "text-[#475467] hover:bg-slate-100 hover:text-[#1c2333]"
+              }`}
+            >
+              <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+              {!collapsed && <span className="truncate">{item.label}</span>}
+            </button>
+          );
+        })}
+      </nav>
+
+      {!collapsed && (
+        <div className="border-t border-[#e4e7ec] px-3 py-3 text-[11px] text-[#667085]">
+          MVP1 · Contract Workspace
+        </div>
+      )}
+    </aside>
+  );
+}

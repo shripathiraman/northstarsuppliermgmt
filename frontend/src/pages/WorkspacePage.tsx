@@ -15,9 +15,12 @@ import { ActivityFeed } from "../components/ActivityFeed";
 import { ApprovalsPanel } from "../components/ApprovalsPanel";
 import { ContractDetail } from "../components/ContractDetail";
 import { ContractList } from "../components/ContractList";
+import { CreateContractWizard } from "../components/CreateContractWizard";
 import { DocumentViewer } from "../components/DocumentViewer";
 import { SearchBar } from "../components/SearchBar";
+import { Sidebar, type WorkspaceView } from "../components/Sidebar";
 import { StatusTiles } from "../components/StatusTiles";
+import { SuppliersView } from "../components/SuppliersView";
 import { formatUserRole, getInitials } from "../utils/format";
 
 interface WorkspacePageProps {
@@ -28,6 +31,11 @@ interface WorkspacePageProps {
 const PAGE_SIZE = 25;
 
 export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
+  const canWrite = user.role === "PROCUREMENT" || user.role === "ADMIN";
+
+  const [activeView, setActiveView] = useState<WorkspaceView>("workspace");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [activeBucket, setActiveBucket] = useState<BucketFilter | null>(null);
@@ -92,6 +100,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
 
   // Auto-select first row when list loads or current selection leaves list (AC-3.2)
   useEffect(() => {
+    if (listQuery.isFetching) return;
     if (firstPageItems.length === 0) {
       setSelectedContractId(null);
       return;
@@ -102,7 +111,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     if (!stillVisible) {
       setSelectedContractId(firstPageItems[0].id);
     }
-  }, [firstPageItems, selectedContractId]);
+  }, [firstPageItems, selectedContractId, listQuery.isFetching]);
 
   const detailQuery = useQuery({
     queryKey: ["contract-detail", selectedContractId],
@@ -146,6 +155,16 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     setPage((p) => p + 1);
   }
 
+  function handleContractCreated(contractId: string) {
+    setActiveBucket(null);
+    setSearchInput("");
+    setDebouncedQuery("");
+    setPage(1);
+    setExtraPages([]);
+    setSelectedContractId(contractId);
+    setActiveView("workspace");
+  }
+
   const isDetailNotFound =
     detailQuery.isError &&
     detailQuery.error instanceof ApiError &&
@@ -162,11 +181,13 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           <span>Northstar Contracts</span>
         </div>
 
-        <SearchBar
-          value={searchInput}
-          onChange={setSearchInput}
-          onClear={handleClearSearch}
-        />
+        {activeView === "workspace" && (
+          <SearchBar
+            value={searchInput}
+            onChange={setSearchInput}
+            onClear={handleClearSearch}
+          />
+        )}
 
         <div className="ml-auto flex shrink-0 items-center gap-3 text-sm">
           <span className="rounded-full bg-[#1f2f52] px-2.5 py-0.5 text-xs font-medium text-[#cdd6ea]">
@@ -192,56 +213,78 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
         </div>
       </header>
 
-      {/* Top Status Tiles */}
-      <StatusTiles
-        summary={summaryQuery.data}
-        isLoading={summaryQuery.isLoading}
-        isError={summaryQuery.isError}
-        activeBucket={activeBucket}
-        onToggleBucket={handleToggleBucket}
-        onRetry={() => void summaryQuery.refetch()}
-      />
-
-      {/* Three-Column Workspace */}
-      <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 px-6 py-4 lg:grid-cols-[340px_1fr_340px]">
-        <ContractList
-          items={firstPageItems}
-          total={totalContracts}
-          selectedId={selectedContractId}
-          activeSearch={searchInput}
-          activeBucket={activeBucket}
-          isLoading={listQuery.isLoading && page === 1}
-          isError={listQuery.isError}
-          isLoadingMore={listQuery.isFetching && page > 1}
-          onSelect={setSelectedContractId}
-          onLoadMore={handleLoadMore}
-          onClearSearch={handleClearSearch}
-          onRetry={() => void listQuery.refetch()}
+      {/* Body: Collapsible Left Sidebar + Active View */}
+      <div className="flex min-h-0 flex-1">
+        <Sidebar
+          activeView={activeView}
+          canWrite={canWrite}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+          onSelectView={setActiveView}
         />
 
-        <ContractDetail
-          contract={detailQuery.data}
-          isLoading={selectedContractId !== null && detailQuery.isLoading}
-          isError={detailQuery.isError}
-          isNotFound={isDetailNotFound}
-          hasAnyContracts={firstPageItems.length > 0}
-          onViewSource={(versionId) => setViewerVersionId(versionId)}
-        />
+        {activeView === "create-contract" && canWrite ? (
+          <CreateContractWizard
+            onCancel={() => setActiveView("workspace")}
+            onComplete={handleContractCreated}
+          />
+        ) : activeView === "suppliers" ? (
+          <SuppliersView canWrite={canWrite} />
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <StatusTiles
+              summary={summaryQuery.data}
+              isLoading={summaryQuery.isLoading}
+              isError={summaryQuery.isError}
+              activeBucket={activeBucket}
+              onToggleBucket={handleToggleBucket}
+              onRetry={() => void summaryQuery.refetch()}
+            />
 
-        <aside
-          aria-label="Approvals and activity"
-          className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-[#e4e7ec] bg-white"
-        >
-          <ApprovalsPanel
-            approvals={detailQuery.data?.approvals}
-            isLoading={selectedContractId !== null && detailQuery.isLoading}
-          />
-          <ActivityFeed
-            events={activityQuery.data}
-            isLoading={selectedContractId !== null && activityQuery.isLoading}
-          />
-        </aside>
-      </main>
+            <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 px-6 py-4 lg:grid-cols-[340px_1fr_340px]">
+              <ContractList
+                items={firstPageItems}
+                total={totalContracts}
+                selectedId={selectedContractId}
+                activeSearch={searchInput}
+                activeBucket={activeBucket}
+                isLoading={listQuery.isLoading && page === 1}
+                isError={listQuery.isError}
+                isLoadingMore={listQuery.isFetching && page > 1}
+                onSelect={setSelectedContractId}
+                onLoadMore={handleLoadMore}
+                onClearSearch={handleClearSearch}
+                onRetry={() => void listQuery.refetch()}
+              />
+
+              <ContractDetail
+                contract={detailQuery.data}
+                isLoading={selectedContractId !== null && detailQuery.isLoading}
+                isError={detailQuery.isError}
+                isNotFound={isDetailNotFound}
+                hasAnyContracts={firstPageItems.length > 0}
+                onViewSource={(versionId) => setViewerVersionId(versionId)}
+              />
+
+              <aside
+                aria-label="Approvals and activity"
+                className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-[#e4e7ec] bg-white"
+              >
+                <ApprovalsPanel
+                  approvals={detailQuery.data?.approvals}
+                  isLoading={selectedContractId !== null && detailQuery.isLoading}
+                />
+                <ActivityFeed
+                  events={activityQuery.data}
+                  isLoading={
+                    selectedContractId !== null && activityQuery.isLoading
+                  }
+                />
+              </aside>
+            </main>
+          </div>
+        )}
+      </div>
 
       {/* View Source Document Modal (S4) */}
       {viewerVersionId && detailQuery.data && (

@@ -1,0 +1,198 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Building2, Pencil, Plus, Search } from "lucide-react";
+import { useState } from "react";
+import {
+  fetchSuppliers,
+  updateSupplier,
+  type Supplier,
+  type SupplierStatus,
+} from "../api";
+import { QuickSupplierModal } from "./QuickSupplierModal";
+
+interface SuppliersViewProps {
+  canWrite: boolean;
+}
+
+export function SuppliersView({ canWrite }: SuppliersViewProps) {
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<SupplierStatus | "ALL">(
+    "ALL",
+  );
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+
+  const suppliersQuery = useQuery({
+    queryKey: ["suppliers", search, statusFilter],
+    queryFn: () =>
+      fetchSuppliers({
+        q: search || undefined,
+        status: statusFilter === "ALL" ? undefined : statusFilter,
+        size: 100,
+      }),
+  });
+
+  const toggleStatusMutation = useMutation({
+    mutationFn: (sup: Supplier) =>
+      updateSupplier(sup.id, {
+        status: sup.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+    },
+  });
+
+  const items = suppliersQuery.data?.items ?? [];
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col p-6">
+      <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col rounded-xl border border-[#e4e7ec] bg-white">
+        <div className="flex flex-wrap items-center gap-3 border-b border-[#e4e7ec] px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <Building2 className="h-5 w-5 text-[#14213d]" aria-hidden="true" />
+            <div>
+              <h1 className="text-lg font-bold text-[#1c2333]">Suppliers</h1>
+              <p className="text-xs text-[#667085]">
+                Registered supplier records linked to contracts
+              </p>
+            </div>
+          </div>
+
+          <div className="ml-auto flex flex-wrap items-center gap-2.5">
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#667085]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                aria-label="Search suppliers"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search name or SUP code"
+                className="h-8.5 rounded-lg border border-[#d0d5dd] pl-8 pr-3 text-xs focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+              />
+            </div>
+
+            <select
+              aria-label="Filter supplier status"
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as SupplierStatus | "ALL")
+              }
+              className="h-8.5 rounded-lg border border-[#d0d5dd] bg-white px-2.5 text-xs text-[#1c2333]"
+            >
+              <option value="ALL">All statuses</option>
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
+            </select>
+
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(true)}
+                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#14213d] px-3.5 text-xs font-semibold text-white hover:bg-[#1f2f52]"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                New supplier
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-auto">
+          {suppliersQuery.isLoading ? (
+            <p className="p-6 text-sm text-[#667085]">Loading suppliers...</p>
+          ) : items.length === 0 ? (
+            <p className="p-6 text-sm text-[#667085]">No suppliers found.</p>
+          ) : (
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="sticky top-0 bg-[#fafbfc] text-[11px] font-bold uppercase tracking-wider text-[#667085]">
+                <tr className="border-b border-[#e4e7ec]">
+                  <th className="px-4 py-3">Code</th>
+                  <th className="px-4 py-3">Name</th>
+                  <th className="px-4 py-3">Country</th>
+                  <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3">ERP Ref</th>
+                  <th className="px-4 py-3">Status</th>
+                  {canWrite && <th className="px-4 py-3 text-right">Actions</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e4e7ec]">
+                {items.map((sup) => (
+                  <tr key={sup.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3 font-semibold text-[#1c2333]">
+                      {sup.supplier_code}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-[#1c2333]">
+                      <div>{sup.name}</div>
+                      {sup.contact_email && (
+                        <div className="text-[11px] text-[#667085]">
+                          {sup.contact_email}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-[#475467]">{sup.country}</td>
+                    <td className="px-4 py-3 text-[#475467]">{sup.category}</td>
+                    <td className="px-4 py-3 text-[#667085]">
+                      {sup.erp_reference || "–"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          sup.status === "ACTIVE"
+                            ? "bg-[#e6f4ee] text-[#0b6e4f]"
+                            : "bg-[#eef0f3] text-[#475467]"
+                        }`}
+                      >
+                        {sup.status}
+                      </span>
+                    </td>
+                    {canWrite && (
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingSupplier(sup)}
+                            className="inline-flex items-center gap-1 rounded-md border border-[#e4e7ec] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1c2333] hover:bg-slate-50"
+                          >
+                            <Pencil className="h-3 w-3" aria-hidden="true" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={toggleStatusMutation.isPending}
+                            onClick={() => toggleStatusMutation.mutate(sup)}
+                            className="rounded-md border border-[#e4e7ec] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#475467] hover:bg-slate-50"
+                          >
+                            {sup.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      {showCreateModal && (
+        <QuickSupplierModal
+          onClose={() => setShowCreateModal(false)}
+          onSaved={() => setShowCreateModal(false)}
+        />
+      )}
+
+      {editingSupplier && (
+        <QuickSupplierModal
+          key={editingSupplier.id}
+          supplier={editingSupplier}
+          onClose={() => setEditingSupplier(null)}
+          onSaved={() => setEditingSupplier(null)}
+        />
+      )}
+    </div>
+  );
+}
