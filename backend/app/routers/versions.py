@@ -2,8 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user, require_role
@@ -13,7 +12,7 @@ from app.models.user import User
 from app.schemas.contract import ContractVersionOut
 from app.services import version_service
 from app.services.version_service import PDF_MIME, get_storage
-from app.storage.local import LocalFileStorage
+from app.storage.postgres import PostgresDocumentStorage
 
 router = APIRouter(prefix="/contracts/{contract_id}/versions", tags=["Versions", "Workspace"])
 WRITE_ROLES = require_role(UserRole.PROCUREMENT, UserRole.ADMIN)
@@ -38,7 +37,7 @@ def upload_contract_version(
     note: str | None = Form(default=None, max_length=500),
     current_user: User = Depends(WRITE_ROLES),
     db: Session = Depends(get_db),
-    storage: LocalFileStorage = Depends(get_storage),
+    storage: PostgresDocumentStorage = Depends(get_storage),
 ) -> ContractVersionOut:
     """Upload a PDF/DOCX document version (PROCUREMENT, ADMIN)."""
     version = version_service.upload_version(
@@ -59,10 +58,10 @@ def download_contract_version_file(
     version_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-    storage: LocalFileStorage = Depends(get_storage),
-) -> FileResponse:
-    """Stream a version document (inline for PDF, attachment for DOCX) and record audit event."""
-    version, file_path = version_service.open_version_file(
+    storage: PostgresDocumentStorage = Depends(get_storage),
+) -> Response:
+    """Stream a version document from PostgreSQL (inline for PDF, attachment for DOCX)."""
+    version, content = version_service.open_version_file(
         db,
         contract_id=contract_id,
         version_id=version_id,
@@ -70,9 +69,11 @@ def download_contract_version_file(
         storage=storage,
     )
     disposition = "inline" if version.mime_type == PDF_MIME else "attachment"
-    return FileResponse(
-        path=file_path,
+    safe_filename = version.file_name.replace('"', "")
+    return Response(
+        content=content,
         media_type=version.mime_type,
-        filename=version.file_name,
-        content_disposition_type=disposition,
+        headers={
+            "Content-Disposition": f'{disposition}; filename="{safe_filename}"',
+        },
     )

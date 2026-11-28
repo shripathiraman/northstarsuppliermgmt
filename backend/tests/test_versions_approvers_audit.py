@@ -1,19 +1,20 @@
 """Tests for US-6, US-9, US-10, AC-X.1, and AC-X.2 (Versions, View source, Approvers, Audit)."""
 
+import hashlib
 import io
-from pathlib import Path
 
 import pytest
 from docx import Document
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.main import app
 from app.models.contract import Contract
+from app.models.contract_version import ContractVersion
 from app.models.enums import VersionStatus
 from app.models.user import User
 from app.services.version_service import get_storage
-from app.storage.local import LocalFileStorage, StorageUnavailableError
+from app.storage.postgres import PostgresDocumentStorage, StorageUnavailableError
 
 
 def _make_docx_bytes() -> bytes:
@@ -65,6 +66,7 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
     # View source PDF -> inline + DOCUMENT_VIEWED audit event
     r_pdf = client.get(f"/api/v1/contracts/{c1.id}/versions/{v5['id']}/file", headers=meera_hdr)
     assert r_pdf.status_code == 200
+    assert r_pdf.content == pdf_bytes
     assert r_pdf.headers["content-type"].startswith("application/pdf")
     assert "inline" in r_pdf.headers["content-disposition"]
 
@@ -78,13 +80,14 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
     assert "attachment" in r_docx.headers["content-disposition"]
 
     # Upload valid DOCX
+    docx_bytes = _make_docx_bytes()
     r_up_docx = client.post(
         f"/api/v1/contracts/{c3.id}/versions",
         data={"version_status": "APPROVED"},
         files={
             "file": (
                 "Vertex_v2.docx",
-                _make_docx_bytes(),
+                docx_bytes,
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             )
         },
@@ -94,12 +97,13 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
     assert r_up_docx.json()["version_no"] == 2
 
 
-def test_version_upload_negative_and_storage_errors(client, db_session, auth_headers, tmp_path: Path):
-    """AC-9.3..AC-9.6, AC-9.8, AC-6.6: Spoofed MIME, >20MB, 0-byte, storage 503 rollback, missing file 404."""
+def test_version_upload_negative_and_storage_errors(client, db_session, auth_headers):
+    """AC-9.3..AC-9.6, AC-9.8, AC-6.6: Spoofed MIME, >20MB, 0-byte, storage 503 rollback, missing bytes 404."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
     legal_hdr = auth_headers("daniel.weber@northstar.test")
     c1 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
-    assert c1 is not None
+    meera = db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    assert c1 is not None and meera is not None
 
     # AC-9.8: Legal cannot upload
     r_forbid = client.post(
@@ -141,12 +145,16 @@ def test_version_upload_negative_and_storage_errors(client, db_session, auth_hea
     assert r_big.status_code == 413
     assert r_big.json()["error"]["code"] == "FILE_TOO_LARGE"
 
-    # AC-9.6: Storage write fails -> 503 STORAGE_UNAVAILABLE and no row created
-    class FailingStorage(LocalFileStorage):
-        def save_from_path(self, storage_key: str, src_path: Path) -> Path:
-            raise StorageUnavailableError("Disk offline")
+    # AC-9.6: Storage write fails -> 503 STORAGE_UNAVAILABLE and version row rolled back
+    before_count = db_session.scalar(
+        select(func.count(ContractVersion.id)).where(ContractVersion.contract_id == c1.id)
+    )
 
-    app.dependency_overrides[get_storage] = lambda: FailingStorage(tmp_path)
+    class FailingStorage(PostgresDocumentStorage):
+        def save(self, db, version_id, content):
+            raise StorageUnavailableError("DB bytea storage error")
+
+    app.dependency_overrides[get_storage] = lambda: FailingStorage()
     r_503 = client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT"},
@@ -156,12 +164,32 @@ def test_version_upload_negative_and_storage_errors(client, db_session, auth_hea
     assert r_503.status_code == 503
     assert r_503.json()["error"]["code"] == "STORAGE_UNAVAILABLE"
 
-    # AC-6.6: Missing file on disk -> 404 FILE_NOT_FOUND
-    empty_dir = tmp_path / "missing_store"
-    empty_dir.mkdir()
-    app.dependency_overrides[get_storage] = lambda: LocalFileStorage(empty_dir)
-    c1_v3 = next(v for v in c1.versions if v.version_status == VersionStatus.APPROVED)
-    r_missing = client.get(f"/api/v1/contracts/{c1.id}/versions/{c1_v3.id}/file", headers=meera_hdr)
+    after_count = db_session.scalar(
+        select(func.count(ContractVersion.id)).where(ContractVersion.contract_id == c1.id)
+    )
+    assert after_count == before_count
+
+    # Restore default storage for AC-6.6
+    app.dependency_overrides.pop(get_storage, None)
+
+    # AC-6.6: Metadata row exists without corresponding contract_version_files row -> 404 FILE_NOT_FOUND
+    orphan_ver = ContractVersion(
+        contract_id=c1.id,
+        version_no=99,
+        version_status=VersionStatus.DRAFT,
+        file_name="orphan.pdf",
+        mime_type="application/pdf",
+        size_bytes=12,
+        sha256=hashlib.sha256(b"orphan").hexdigest(),
+        uploaded_by=meera.id,
+    )
+    db_session.add(orphan_ver)
+    db_session.flush()
+
+    r_missing = client.get(
+        f"/api/v1/contracts/{c1.id}/versions/{orphan_ver.id}/file",
+        headers=meera_hdr,
+    )
     assert r_missing.status_code == 404
     assert r_missing.json()["error"]["code"] == "FILE_NOT_FOUND"
 

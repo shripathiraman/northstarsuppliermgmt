@@ -1,4 +1,4 @@
-"""Contract version upload, validation, and streaming (BR-9, BR-10, AC-6, AC-9)."""
+"""Contract version upload, validation, and streaming backed by PostgreSQL (BR-9, BR-10, AC-6, AC-9)."""
 
 import hashlib
 import logging
@@ -19,8 +19,8 @@ from app.models.enums import AuditAction, VersionStatus
 from app.models.user import User
 from app.repositories.contract_repository import get_visible_contract
 from app.services.audit_service import record_audit_event
-from app.storage.local import (
-    LocalFileStorage,
+from app.storage.postgres import (
+    PostgresDocumentStorage,
     StorageFileNotFoundError,
     StorageUnavailableError,
 )
@@ -32,9 +32,9 @@ DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 CHUNK_SIZE = 65536
 
 
-def get_storage() -> LocalFileStorage:
-    """Dependency returning the configured file storage adapter."""
-    return LocalFileStorage(get_settings().resolved_storage_path)
+def get_storage() -> PostgresDocumentStorage:
+    """Dependency returning the PostgreSQL document storage adapter."""
+    return PostgresDocumentStorage()
 
 
 def _sniff_mime_type(file_path: Path) -> str:
@@ -83,9 +83,9 @@ def upload_version(
     version_status: VersionStatus,
     note: str | None,
     actor: User,
-    storage: LocalFileStorage,
+    storage: PostgresDocumentStorage,
 ) -> ContractVersion:
-    """Stream upload to temp file, validate type/size, assign version_no, and persist."""
+    """Stream upload to temp file, validate type/size, assign version_no, and persist in PostgreSQL."""
     if version_status not in (VersionStatus.DRAFT, VersionStatus.APPROVED):
         raise AppError(
             422,
@@ -128,6 +128,7 @@ def upload_version(
 
         mime_type = _sniff_mime_type(temp_path)
         digest = sha256_hash.hexdigest()
+        file_bytes = temp_path.read_bytes()
 
         # Lock contract row so concurrent uploads receive distinct consecutive version numbers (AC-9.7)
         locked_id = db.scalar(
@@ -157,14 +158,6 @@ def upload_version(
             )
             db.flush()
 
-        storage_key = f"contracts/{contract_id}/v{next_vno}/{safe_name}"
-        try:
-            storage.save_from_path(storage_key, temp_path)
-        except StorageUnavailableError as exc:
-            db.rollback()
-            logger.error("Storage unavailable during version upload: %s", exc)
-            raise AppError(503, "STORAGE_UNAVAILABLE", "Document storage is unavailable.") from exc
-
         version = ContractVersion(
             contract_id=contract_id,
             version_no=next_vno,
@@ -173,12 +166,18 @@ def upload_version(
             mime_type=mime_type,
             size_bytes=size_bytes,
             sha256=digest,
-            storage_key=storage_key,
             note=note,
             uploaded_by=actor.id,
         )
         db.add(version)
         db.flush()
+
+        try:
+            storage.save(db, version.id, file_bytes)
+        except StorageUnavailableError as exc:
+            db.rollback()
+            logger.error("Document storage unavailable during version upload: %s", exc)
+            raise AppError(503, "STORAGE_UNAVAILABLE", "Document storage is unavailable.") from exc
 
         record_audit_event(
             db,
@@ -193,12 +192,7 @@ def upload_version(
                 "file_name": safe_name,
             },
         )
-        try:
-            db.commit()
-        except Exception:
-            db.rollback()
-            storage.delete(storage_key)
-            raise
+        db.commit()
 
         return db.scalar(
             select(ContractVersion)
@@ -216,9 +210,9 @@ def open_version_file(
     contract_id: uuid.UUID,
     version_id: uuid.UUID,
     viewer: User,
-    storage: LocalFileStorage,
-) -> tuple[ContractVersion, Path]:
-    """Verify visibility, open file from storage, and audit DOCUMENT_VIEWED."""
+    storage: PostgresDocumentStorage,
+) -> tuple[ContractVersion, bytes]:
+    """Verify visibility, fetch bytes from PostgreSQL storage, and audit DOCUMENT_VIEWED."""
     contract = get_visible_contract(db, viewer, contract_id)
     if contract is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
@@ -233,14 +227,17 @@ def open_version_file(
         raise AppError(404, "VERSION_NOT_FOUND", "Contract version not found.")
 
     try:
-        file_path = storage.open(version.storage_key)
+        content = storage.open(db, version.id)
     except StorageFileNotFoundError as exc:
-        logger.error("Missing file in storage for version %s (%s)", version.id, version.storage_key)
+        logger.error("Missing document bytes in DB for version %s", version.id)
         raise AppError(
             404,
             "FILE_NOT_FOUND",
             "Document unavailable – contact Procurement.",
         ) from exc
+    except StorageUnavailableError as exc:
+        logger.error("Document storage unavailable while reading version %s: %s", version.id, exc)
+        raise AppError(503, "STORAGE_UNAVAILABLE", "Document storage is unavailable.") from exc
 
     record_audit_event(
         db,
@@ -252,4 +249,4 @@ def open_version_file(
         details={"version_no": version.version_no, "file_name": version.file_name},
     )
     db.commit()
-    return version, file_path
+    return version, content

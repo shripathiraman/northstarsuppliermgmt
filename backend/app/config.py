@@ -34,21 +34,13 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 15
 
-    # Business & Storage
+    # Business & Upload Limits
     business_timezone: str = "Europe/Luxembourg"
-    storage_path: str = "./storage"
     max_upload_bytes: int = 20 * 1024 * 1024
 
     @property
     def jwt_expire_seconds(self) -> int:
         return self.jwt_expire_minutes * 60
-
-    @property
-    def resolved_storage_path(self) -> Path:
-        path = Path(self.storage_path)
-        if not path.is_absolute():
-            return (BACKEND_DIR / path).resolve()
-        return path
 
 
 @lru_cache

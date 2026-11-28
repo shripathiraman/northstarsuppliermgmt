@@ -15,14 +15,12 @@ flowchart LR
     subgraph CORE["FastAPI – one authorization layer"]
         AUTH{"Signed in?<br/>Role + visibility (BR-7)"}
     end
-    DB[("PostgreSQL<br/>suppliers · contracts · versions<br/>approvals · audit")]
-    FS[("Document store<br/>PDF / DOCX versions")]
+    DB[("PostgreSQL (northstar)<br/>suppliers · contracts · versions<br/>version_files · approvals · audit")]
     S1 --> AUTH
     S2 --> AUTH
     S3 --> AUTH
     S4 --> AUTH
     AUTH --> DB
-    AUTH --> FS
     subgraph UI["Contract Workspace (React) – read only"]
         W1["Status tiles<br/>Due soon · Awaiting me · At risk"]
         W2["Contract list + search"]
@@ -82,7 +80,6 @@ sequenceDiagram
     actor P as Procurement (Postman)
     participant API as FastAPI
     participant DB as PostgreSQL
-    participant FS as Document store
     P->>API: POST /auth/login
     API-->>P: 200 JWT
     P->>API: POST /suppliers {name, country, category}
@@ -95,8 +92,7 @@ sequenceDiagram
     API-->>P: 201 NS-2026-0001, notice_deadline
     P->>API: POST /contracts/{id}/versions (file, APPROVED)
     API->>API: check type (PDF/DOCX), size ≤ 20 MB, sha256
-    API->>FS: store file
-    API->>DB: next version_no, previous APPROVED → SUPERSEDED + audit
+    API->>DB: next version_no, previous APPROVED → SUPERSEDED, store BYTEA + audit
     API-->>P: 201 v3 APPROVED
     P->>API: PUT /contracts/{id}/approvers [...]
     API->>API: no self-approval, no duplicates

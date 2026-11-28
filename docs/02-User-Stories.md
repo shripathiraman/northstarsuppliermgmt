@@ -412,7 +412,7 @@ The brief's "wrong version risk" incident: Legal reviewed an older draft while F
 
 ### Technical Notes
 
-- Multipart POST `/api/v1/contracts/{id}/versions`. Stores the SHA-256 checksum, size and MIME type. Local storage adapter.
+- Multipart POST `/api/v1/contracts/{id}/versions`. Stores the SHA-256 checksum, size and MIME type. PostgreSQL storage adapter (`northstar.contract_version_files`).
 
 ### Out of Scope
 

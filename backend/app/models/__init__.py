@@ -4,6 +4,7 @@ from app.models.audit_event import AuditEvent
 from app.models.contract import Contract
 from app.models.contract_approval import ContractApproval
 from app.models.contract_version import ContractVersion
+from app.models.contract_version_file import ContractVersionFile
 from app.models.enums import (
     ApprovalStatus,
     ApproverRole,
@@ -27,6 +28,7 @@ __all__ = [
     "ContractStatus",
     "ContractType",
     "ContractVersion",
+    "ContractVersionFile",
     "Supplier",
     "SupplierStatus",
     "User",

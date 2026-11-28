@@ -22,13 +22,13 @@ from app.models import (
     ContractStatus,
     ContractType,
     ContractVersion,
+    ContractVersionFile,
     Supplier,
     SupplierStatus,
     User,
     UserRole,
     VersionStatus,
 )
-from app.storage.local import LocalFileStorage
 
 DEMO_PASSWORD = "Northstar#2026"
 PDF_MIME = "application/pdf"
@@ -116,7 +116,6 @@ def seed_database() -> None:
         settings.admin_database_url,
         connect_args={"options": f"-csearch_path={settings.db_schema},public"},
     )
-    storage = LocalFileStorage(settings.resolved_storage_path)
 
     with Session(engine) as db:
         existing_users = db.scalar(select(func.count(User.id))) or 0
@@ -530,6 +529,7 @@ def seed_database() -> None:
 
         meera_id = users_spec["U1"].id
         version_rows: list[ContractVersion] = []
+        version_file_rows: list[ContractVersionFile] = []
         audit_rows: list[AuditEvent] = []
 
         # Supplier + Contract creation audit events
@@ -584,8 +584,6 @@ def seed_database() -> None:
                 )
 
             digest = hashlib.sha256(payload).hexdigest()
-            storage_key = f"contracts/{con.id}/v{vno}/{fname}"
-            storage.save(storage_key, payload)
 
             ver_id = uuid.uuid4()
             ver = ContractVersion(
@@ -597,12 +595,18 @@ def seed_database() -> None:
                 mime_type=mime,
                 size_bytes=len(payload),
                 sha256=digest,
-                storage_key=storage_key,
                 note=note,
                 uploaded_by=meera_id,
                 uploaded_at=uploaded_at,
             )
             version_rows.append(ver)
+            version_file_rows.append(
+                ContractVersionFile(
+                    version_id=ver_id,
+                    content=payload,
+                    created_at=uploaded_at,
+                )
+            )
             audit_rows.append(
                 AuditEvent(
                     entity_type="CONTRACT_VERSION",
@@ -634,6 +638,8 @@ def seed_database() -> None:
             )
 
         db.add_all(version_rows)
+        db.flush()
+        db.add_all(version_file_rows)
         db.add_all(audit_rows)
 
         # Advance sequences so next generated references start at SUP-0007 / NS-2026-0007

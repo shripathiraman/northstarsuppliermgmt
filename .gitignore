@@ -9,7 +9,3 @@ __pycache__/
 # Environment & secrets
 .env
 backend/.env
-
-# Local file storage
-backend/storage/
-storage/

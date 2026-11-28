@@ -33,17 +33,16 @@ flowchart LR
         SEC["Security layer<br/>JWT check · role check (writes)<br/>VISIBILITY_MODE filter (reads)"]
         SVC["Services<br/>bucket · contract · version<br/>supplier · approver · audit"]
         REPO["Repositories<br/>SQLAlchemy"]
-        STO["Storage adapter<br/>local file store"]
+        STO["Storage adapter<br/>PostgreSQL BYTEA store"]
         R --> SEC --> SVC
         SVC --> REPO
         SVC --> STO
     end
-    DB[("PostgreSQL<br/>users · suppliers · contracts<br/>contract_versions · contract_approvals<br/>audit_events")]
-    FS[("File store<br/>PDF / DOCX versions")]
+    DB[("PostgreSQL (schema: northstar)<br/>users · suppliers · contracts<br/>contract_versions · contract_version_files<br/>contract_approvals · audit_events")]
     AC -- "HTTPS JSON /api/v1" --> R
     PM -- "HTTPS JSON + multipart" --> R
     REPO --> DB
-    STO --> FS
+    STO --> DB
 ```
 
 ### 1.2 Key components
@@ -66,9 +65,8 @@ flowchart LR
 | | `version_service` | Type/size checks, SHA-256, next version number, supersede the previous approved version |
 | | `audit_service` | Writes an append-only event for every create/update/document view |
 | | Repositories | SQLAlchemy queries; the only layer that touches the DB |
-| | Storage adapter | `save()`/`open()` for files; local disk now, object storage later |
-| **Data** | PostgreSQL | Business records (§2) |
-| | File store | Document bytes, addressed by `storage_key` |
+| | Storage adapter | `save()`/`open()` for files; PostgreSQL `BYTEA` (`contract_version_files`) now, object storage later |
+| **Data** | PostgreSQL | Business records and document bytes in schema `northstar` (§2) |
 | **Tooling** | Swagger UI (`/docs`), Postman | Supplier and contract registration in MVP1 (no UI) |
 | | Alembic, `seed.py` | Schema migrations; the demo seed data set |
 
@@ -119,13 +117,12 @@ sequenceDiagram
     participant FE as React
     participant API as FastAPI
     participant DB as PostgreSQL
-    participant FS as File store
     U->>FE: Click View source
     FE->>API: GET /contracts/{id}/versions
     API-->>FE: [v3 APPROVED, v2 SUPERSEDED, v1 SUPERSEDED]
     FE->>API: GET /contracts/{id}/versions/{v3}/file
     API->>DB: check contract visible, version belongs to contract
-    API->>FS: open(storage_key)
+    API->>DB: SELECT content FROM northstar.contract_version_files
     API->>DB: INSERT audit_events DOCUMENT_VIEWED
     API-->>FE: 200 application/pdf (inline)
 ```
@@ -136,7 +133,7 @@ sequenceDiagram
 
 1. **One authorization layer.** UI calls and Postman calls go through the same security layer. Later, RAG and MCP will reuse it.
 2. **Business rules live in one place.** The tile logic sits in `bucket_service` plus one SQL expression. The tile counts and the filtered list use the same query, so they always agree.
-3. **Records and documents are kept apart.** Database rows hold the facts; the file store holds the bytes. The later RAG index will be a third store, never mixed into either.
+3. **Records and documents are kept apart.** Metadata lives in `contract_versions`; document bytes live in `contract_version_files` (PostgreSQL `BYTEA` behind the storage adapter). The later RAG index will be a third store, never mixed into either.
 4. **Reads are open, writes are restricted.** In MVP1 anyone can read any contract; only Procurement and Admin can write.
 5. **Simple to run.** Everything runs locally: `uvicorn`, `vite` and Postgres in Docker. No deployment is needed.
 
@@ -147,14 +144,14 @@ northstar/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py              # FastAPI app, routers, error handler
-│   │   ├── config.py            # VISIBILITY_MODE, JWT secret, TZ, storage path
+│   │   ├── config.py            # VISIBILITY_MODE, JWT secret, TZ, DB URLs
 │   │   ├── auth/                # JWT, get_current_user, require_role
 │   │   ├── routers/             # auth, workspace, contracts, versions, approvers, suppliers
 │   │   ├── services/            # bucket, contract, version, supplier, approver, audit
 │   │   ├── repositories/        # SQLAlchemy queries (visibility predicate here)
-│   │   ├── models/              # SQLAlchemy ORM models
+│   │   ├── models/              # SQLAlchemy ORM models (schema: northstar)
 │   │   ├── schemas/             # Pydantic request/response models
-│   │   └── storage/             # LocalFileStorage
+│   │   └── storage/             # PostgresDocumentStorage
 │   ├── alembic/                 # migrations
 │   ├── seed.py                  # demo data (today = 28 Nov 2026)
 │   └── tests/                   # pytest: AC-n test cases, freezegun clock
@@ -186,6 +183,7 @@ Mermaid source: `05-Data-Model.md`.
 | users | contracts (owner) | 1 → many | Each contract has one business owner |
 | users | contracts (next action) | 1 → many | Optional next-action owner |
 | contracts | contract_versions | 1 → many | Versions v1, v2, v3…; at most one APPROVED |
+| contract_versions | contract_version_files | 1 → 0..1 | Document bytes stored separately in PostgreSQL `BYTEA` |
 | contracts | contract_approvals | 1 → many | Approvers (Procurement, Legal, Finance, Security) |
 | users | contract_approvals | 1 → many | A user approves many contracts; once per contract |
 | users | contract_versions (uploaded_by) | 1 → many | Who uploaded each version |
@@ -250,9 +248,17 @@ Mermaid source: `05-Data-Model.md`.
 | file_name, mime_type | varchar | PDF or DOCX only |
 | size_bytes | bigint | ≤ 20 MB |
 | sha256 | char(64) | integrity |
-| storage_key | varchar | path in the file store |
+| note | varchar(500) | optional upload note |
 | uploaded_by | uuid | FK → users |
 | uploaded_at | timestamptz | |
+
+**contract_version_files**
+
+| Field | Type | Key / rule |
+|---|---|---|
+| version_id | uuid | PK, FK → contract_versions(id) |
+| content | bytea | not null; 1 byte to 20 MB |
+| created_at | timestamptz | |
 
 **contract_approvals**
 

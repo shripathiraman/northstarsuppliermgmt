@@ -59,7 +59,6 @@ class ContractVersion(Base):
     mime_type: Mapped[str] = mapped_column(String(120), nullable=False)
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
-    storage_key: Mapped[str] = mapped_column(String(512), nullable=False)
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     uploaded_by: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("northstar.users.id", ondelete="RESTRICT"), nullable=False
@@ -70,3 +69,4 @@ class ContractVersion(Base):
 
     contract = relationship("Contract", back_populates="versions")
     uploader = relationship("User", foreign_keys=[uploaded_by])
+    file_record = relationship("ContractVersionFile", back_populates="version", uselist=False)

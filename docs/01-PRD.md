@@ -256,7 +256,7 @@ The flows are in `06-Flows.md`. The layout follows the Northstar concept: tiles 
 
 ### Constraints
 
-- Stack, per the Northstar architecture: **React + TypeScript** (UI), **Python + FastAPI** (APIs), **PostgreSQL** (data). Documents go on local file storage behind an adapter, so object storage can replace it later.
+- Stack, per the Northstar architecture: **React + TypeScript** (UI), **Python + FastAPI** (APIs), **PostgreSQL** (data & document bytes in `northstar.contract_version_files` behind a storage adapter, so object storage can replace it later).
 - Build window: one weekend (Saturday: design and APIs; Sunday: UI, tests, demo). Deployment is not required.
 - One authorization layer in FastAPI is used by every route (UI and registration), so RAG and MCP can reuse it later.
 

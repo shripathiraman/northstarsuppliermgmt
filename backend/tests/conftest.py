@@ -1,8 +1,6 @@
-"""Pytest fixtures providing savepoint-isolated DB sessions and temp file storage."""
+"""Pytest fixtures providing savepoint-isolated DB sessions."""
 
-import shutil
 from collections.abc import Generator
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,8 +13,6 @@ from app.config import get_settings
 from app.db.session import get_db
 from app.main import app
 from app.models.user import User
-from app.services.version_service import get_storage
-from app.storage.local import LocalFileStorage
 
 
 @pytest.fixture(autouse=True)
@@ -53,29 +49,13 @@ def db_session() -> Generator[Session]:
 
 
 @pytest.fixture()
-def test_storage(tmp_path: Path) -> LocalFileStorage:
-    """Copy seeded files into a temporary directory so tests never mutate backend/storage."""
-    seeded_root = get_settings().resolved_storage_path
-    target_root = tmp_path / "storage"
-    if seeded_root.exists():
-        shutil.copytree(seeded_root, target_root)
-    else:
-        target_root.mkdir(parents=True, exist_ok=True)
-    return LocalFileStorage(target_root)
-
-
-@pytest.fixture()
-def client(db_session: Session, test_storage: LocalFileStorage) -> Generator[TestClient]:
-    """FastAPI TestClient wired to the rolled-back DB session and temp storage."""
+def client(db_session: Session) -> Generator[TestClient]:
+    """FastAPI TestClient wired to the rolled-back DB session."""
 
     def _override_db():
         yield db_session
 
-    def _override_storage():
-        return test_storage
-
     app.dependency_overrides[get_db] = _override_db
-    app.dependency_overrides[get_storage] = _override_storage
     with TestClient(app) as tc:
         yield tc
     app.dependency_overrides.clear()

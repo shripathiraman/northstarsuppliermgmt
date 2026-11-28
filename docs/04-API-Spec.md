@@ -137,7 +137,7 @@ All errors use the shape `{ "error": { "code", "message", "details": [ {field, i
 | 422 | `SELF_APPROVAL_NOT_ALLOWED` | Owner in approver list (BR-11) |
 | 422 | `DUPLICATE_APPROVER` | Same user twice |
 | 422 | `EMPTY_FILE` | 0-byte upload |
-| 503 | `STORAGE_UNAVAILABLE` | File storage write failed (transaction rolled back) |
+| 503 | `STORAGE_UNAVAILABLE` | Document storage write failed (transaction rolled back) |
 
 ## 4. Postman collection outline
 
@@ -154,5 +154,5 @@ Folders, run in order with collection variables `{{token_meera}}`, `{{token_dani
 
 - A single dependency, `get_current_user()`, plus a single repository function, `visible_contracts(user)`, which reads `settings.VISIBILITY_MODE` (ALL | SCOPED). It is used by the list, summary, detail, activity, versions and file routes.
 - `today()` comes from one helper using `zoneinfo("Europe/Luxembourg")`. Tests freeze it to 2026-11-28.
-- Uploads: stream to a temp file, check size and magic bytes, compute SHA-256, then write to storage and insert the row in one DB transaction. Delete the temp file on failure.
+- Uploads: stream to a temp file, check size and magic bytes, compute SHA-256, then write the `contract_versions` metadata row and `contract_version_files` BYTEA bytes in one DB transaction. Delete the temp file on completion or failure.
 - Pydantic models use `extra="forbid"`, so read-only and unknown fields are rejected.

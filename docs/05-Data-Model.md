@@ -9,6 +9,7 @@ erDiagram
     USERS ||--o{ CONTRACTS : "owns"
     SUPPLIERS ||--o{ CONTRACTS : "supplies"
     CONTRACTS ||--o{ CONTRACT_VERSIONS : "has versions"
+    CONTRACT_VERSIONS ||--o| CONTRACT_VERSION_FILES : "stores bytes"
     CONTRACTS ||--o{ CONTRACT_APPROVALS : "has approvers"
     USERS ||--o{ CONTRACT_APPROVALS : "approves"
     USERS ||--o{ CONTRACT_VERSIONS : "uploads"
@@ -62,9 +63,14 @@ erDiagram
         string mime_type
         bigint size_bytes
         string sha256
-        string storage_key
+        string note "nullable"
         uuid uploaded_by FK
         timestamptz uploaded_at
+    }
+    CONTRACT_VERSION_FILES {
+        uuid version_id PK,FK
+        bytea content "1B..20MB"
+        timestamptz created_at
     }
     CONTRACT_APPROVALS {
         uuid id PK
@@ -109,6 +115,7 @@ erDiagram
 - No self-approval (BR-11) is enforced in the service layer. A trigger is optional.
 - Suppliers: `UNIQUE (lower(name), country)` and `UNIQUE (erp_reference)`.
 - `audit_events`: the application DB role has INSERT/SELECT only (AC-X.2).
+- `contract_version_files`: stores document bytes (`BYTEA`, `CHECK (octet_length(content) > 0 AND octet_length(content) <= 20971520)`) separately from `contract_versions` metadata; the application DB role has INSERT/SELECT only.
 - Indexes: `contracts(notice_deadline)`, `contracts(owner_user_id)`, `contract_approvals(approver_user_id, status)`, plus trigram indexes on `contracts.title` and `suppliers.name` for search.
 
 ## Visibility predicate (BR-7) – one SQL fragment used everywhere
