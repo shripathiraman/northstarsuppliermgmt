@@ -1,6 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { logout, setUnauthorizedHandler, type UserSummary } from "./api";
+import {
+  fetchMe,
+  getAccessToken,
+  logout,
+  setAccessToken,
+  setUnauthorizedHandler,
+  type UserSummary,
+} from "./api";
 import { LoginPage } from "./pages/LoginPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
 
@@ -8,6 +15,9 @@ export function App() {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<UserSummary | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [restoringSession, setRestoringSession] = useState<boolean>(
+    () => getAccessToken() !== null,
+  );
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -17,6 +27,37 @@ export function App() {
     });
     return () => setUnauthorizedHandler(null);
   }, [queryClient]);
+
+  useEffect(() => {
+    if (!getAccessToken()) {
+      setRestoringSession(false);
+      return;
+    }
+
+    let cancelled = false;
+    fetchMe()
+      .then((signedInUser) => {
+        if (!cancelled) {
+          setUser(signedInUser);
+          setSessionNotice(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAccessToken(null);
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setRestoringSession(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function handleLoginSuccess(signedInUser: UserSummary) {
     setSessionNotice(null);
@@ -29,6 +70,14 @@ export function App() {
     queryClient.clear();
     setSessionNotice(null);
     setUser(null);
+  }
+
+  if (restoringSession) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-[#f5f6f8] text-sm font-medium text-[#475467]">
+        Restoring session...
+      </main>
+    );
   }
 
   if (!user) {

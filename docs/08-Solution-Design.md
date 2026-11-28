@@ -49,7 +49,7 @@ flowchart LR
 
 | Layer | Component | Responsibility |
 |---|---|---|
-| **Frontend** (React + TS) | `LoginPage` | Email/password sign-in with inline email format check; stores JWT in memory |
+| **Frontend** (React + TS) | `LoginPage` | Email/password sign-in with inline email format check; stores JWT in `sessionStorage` and restores session via `/auth/me` |
 | | `WorkspacePage`, `Sidebar` | Collapsible navigation shell (`Workspace`, `Contract Creation`, `Suppliers`, `ADMIN`-only `Users`), header, search bar |
 | | `StatusTiles` | Due soon / Awaiting me / At risk counts; click = filter |
 | | `SearchBar` | Search by ref / title / supplier (≥ 2 chars, 300 ms debounce) |

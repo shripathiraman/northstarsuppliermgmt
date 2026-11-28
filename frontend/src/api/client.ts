@@ -32,14 +32,43 @@ export class ApiError extends Error {
   }
 }
 
-let inMemoryToken: string | null = null;
+const TOKEN_STORAGE_KEY = "northstar_access_token";
+
+function readStoredToken(): string | null {
+  try {
+    return typeof window !== "undefined"
+      ? window.sessionStorage.getItem(TOKEN_STORAGE_KEY)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredToken(token: string | null): void {
+  try {
+    if (typeof window === "undefined") return;
+    if (token) {
+      window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+}
+
+let inMemoryToken: string | null = readStoredToken();
 let unauthorizedHandler: (() => void) | null = null;
 
 export function setAccessToken(token: string | null): void {
   inMemoryToken = token;
+  writeStoredToken(token);
 }
 
 export function getAccessToken(): string | null {
+  if (!inMemoryToken) {
+    inMemoryToken = readStoredToken();
+  }
   return inMemoryToken;
 }
 
@@ -78,8 +107,9 @@ function buildHeaders(options: ApiRequestOptions, isJsonBody: boolean): Headers 
   if (isJsonBody && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  if (!options.skipAuth && inMemoryToken) {
-    headers.set("Authorization", `Bearer ${inMemoryToken}`);
+  const token = getAccessToken();
+  if (!options.skipAuth && token) {
+    headers.set("Authorization", `Bearer ${token}`);
   }
   return headers;
 }
