@@ -1,0 +1,596 @@
+NORTHSTAR ENTERPRISE SERVICES
+SUPPLIER CONTRACT MANAGEMENT - CUSTOMER DISCOVERY ANSWERS
+For: Northstar Business Owner Discovery Questionnaire (28 Nov 2026)
+Business owner: Babu (fictional classroom role-play)
+
+All events, people counts, figures and examples below are fictional sample
+discovery inputs for the Testleaf FDE challenge, not verified business records.
+Business-owner notes only. Short answers. Review and confirm before implementation.
+
+================================================================
+A. BUSINESS OBJECTIVE AND OUTCOMES
+================================================================
+
+Q01. What triggered this initiative now? Was there a specific incident, audit finding, missed renewal or complaint?
+- IT support vendor contract due 31 October 2026
+- Only spotted on 24 October during a status call
+- Finance waiting for revised pricing, Legal looking at an older draft
+- Had to arrange an urgent one-month extension so support did not stop
+
+Q02. If this project succeeds, what will be different in six months? What would you see, measure or stop worrying about?
+- No important renewal or notice date missed
+- Clear owner, status and next action for every agreement
+- Standard contracts moving in 5 working days where documents are complete
+- Signed agreement found in under 2 minutes
+
+Q03. Of the concerns in the brief (delays, duplication, missed commitments, inconsistent document access), which matters most to you, and why?
+- Missed renewals and notice dates are the biggest concern
+- Can disrupt a live service or force an unwanted extension
+- Slow approvals and wrong document versions come next
+- Hard to know who is accountable when things go wrong
+
+Q04. Is the main goal speed, control and compliance, cost savings, or a better experience for staff and suppliers? If you had to rank them, what order?
+- First, control and compliance
+- Second, speed and less manual chasing
+- Third, better experience for our staff
+- Cost savings matter, but not at the expense of control
+
+Q05. Has Northstar tried to fix this before (a new tracker, a shared drive, a tool)? What happened?
+- Introduced a central Excel tracker earlier this year
+- Moved contracts into shared SharePoint folders
+- Divisions kept their own copies and continued approving through email
+- Nobody took ownership of regular updates, so the tracker went stale
+
+Q06. Are there related goals we should know about, such as supplier consolidation, cost reduction or an upcoming audit?
+- Want a better view of suppliers used across divisions
+- May be paying for overlapping maintenance services
+- Finance wants cleaner renewal and pricing information for next budget cycle
+- Internal audit has asked for easier approval traceability
+
+Q07. What would make you consider this project a failure, even if the software works?
+- If people go back to email and Excel after the demo
+- If the system shows incorrect dates or the wrong signed version
+- If a user can read a confidential agreement without permission
+- If we still cannot tell who must act next
+
+================================================================
+B. STAKEHOLDERS, ROLES AND DECISION RIGHTS
+================================================================
+
+Q08. Who owns a supplier contract end to end, from the first request to renewal or exit? Is that one role or does it change by stage?
+- Requesting business unit owns the service requirement
+- Procurement manages the commercial process and contract record
+- Legal, Finance and Compliance handle their reviews
+- After signing, one named business owner tracks delivery and renewals
+
+Q09. For each group (Procurement, Legal, Finance, Compliance, business owners), what do they actually do on a contract, and what are they allowed to approve or reject?
+- Procurement: supplier selection, commercial checks, contract coordination
+- Legal: clauses, liability, amendments and legal exceptions
+- Finance: budget, value, payment terms and approval limits
+- Compliance or IT Security: supplier risk and data access
+- Business owner: need, delivery, renewal recommendation
+
+Q10. Who does the work on a contract, and who is accountable for the decision? Are these ever different people?
+- Procurement analyst often does the paperwork
+- Business manager owns the actual purchase decision
+- Finance can approve budget without owning the contract
+- Final signing is done only by an authorized signatory
+
+Q11. Which group feels the most pain today, and which group causes the most waiting for others?
+- Procurement feels the daily pain of chasing people
+- Legal is a common wait point for non-standard terms
+- Finance waits when pricing or budget codes are incomplete
+- Business approvers on travel also hold things up
+
+Q12. Roughly how many people are in each role, and across how many divisions?
+- Around 8 Procurement users, 4 Legal reviewers
+- About 5 Finance and 3 Compliance users
+- Roughly 25 business owners across five divisions
+- Working estimate; department leads need to confirm headcount
+
+Q13. Do divisions follow the same contract process, or does each division work differently?
+- Core steps are broadly the same
+- IT requires cybersecurity and data-protection review
+- Facilities needs insurance and service coverage checks
+- Consulting contracts need deliverable and milestone review
+
+Q14. Who can start a new contract request? Anyone, or only certain managers?
+- A business manager or nominated requester can raise a need
+- Procurement checks that the request is genuine and not a duplicate
+- Regular employees can suggest a need, but cannot authorize a purchase
+- We can start with named requesters from one division
+
+Q15. Are there senior approvers (CFO, division heads, a board) for large or high-risk contracts?
+- Yes, higher-value contracts go to the division head
+- Finance leadership reviews significant budget exposure
+- High-risk terms may need senior Legal and Compliance approval
+- Exact monetary thresholds are in the delegation policy and need confirmation
+
+Q16. When someone is on leave or leaves the company, how is their pending work reassigned today?
+- Today Procurement usually follows up by email or phone
+- A manager may nominate a replacement reviewer
+- Sometimes work simply waits until the person returns
+- We need an approved delegate and a record of reassignment
+
+Q17. Do suppliers interact directly with Northstar staff on drafts, documents and renewals? Who is their main contact?
+- Yes, mainly by email and sometimes Teams calls
+- Procurement is the main supplier contact for commercial discussions
+- Legal joins difficult clause negotiations
+- Business owner speaks to the supplier about service delivery
+
+================================================================
+C. CURRENT PROCESS - REAL CONTRACTS
+================================================================
+
+Q18. Can you walk us through one recent contract from request to signature, step by step: who did what, using which tool, and where it waited?
+- IT team emailed Procurement for a support renewal in September
+- Procurement collected the revised quote and drafted an amendment
+- Legal checked the changed liability clause in Word
+- Finance reviewed the new amount and budget code
+- Business manager signed off, then authorized person signed the PDF
+- Longest wait was around a week for revised pricing and Legal review
+
+Q19. Can you walk us through one contract that went badly (delayed, renewed by mistake, signed on the wrong version)? What happened and how was it discovered?
+- October IT support contract was due to expire on 31 October
+- The renewal was noticed only a week beforehand
+- Legal had reviewed an older document while Finance had newer pricing
+- We found it during a supplier follow-up on 24 October
+- Agreed a one-month extension while approvals were completed
+
+Q20. What are the main stages a contract passes through today? Does every contract go through all of them?
+- Request, supplier check, draft, review, approval and signing
+- Then filing, active tracking, renewal or closure
+- An NDA is much simpler than a high-value service contract
+- Security and Compliance checks apply only where needed
+
+Q21. How does a business owner request a new contract today: email, form, meeting, tracker entry?
+- Usually a business manager sends an email to Procurement
+- Attaches the quote, proposed scope and expected start date
+- Procurement adds it to Excel when they get to it
+- Some divisions still start with a Teams chat
+
+Q22. How is a draft created: Northstar template, supplier's document, or copied from an older contract?
+- Use the Northstar template for standard agreements
+- Supplier sometimes sends their own template
+- Renewals often start from last year's signed document
+- This is where old clauses can be copied by mistake
+
+Q23. How are negotiation changes (redlines) exchanged and tracked, and who keeps the latest copy?
+- Legal and suppliers exchange Word files with track changes
+- Procurement forwards the latest attachment by email
+- File names like final_v2 and final_latest cause confusion
+- No single place showing every redline and decision
+
+Q24. How is a contract signed: wet ink, scanned PDF, an e-signature tool?
+- Most agreements are electronically signed and saved as PDF
+- A few still require physical signatures and scanning
+- Procurement coordinates the signature steps
+- Only the designated signatory can execute the agreement
+
+Q25. After signing, where is the contract stored and who is told it is live?
+- Signed PDF normally goes into the SharePoint contract folder
+- Procurement updates the Excel expiry tracker
+- Business owner and Finance are informed by email
+- Sometimes the file or tracker update happens days later
+
+Q26. How are renewals, extensions and amendments handled today? Is it the same process as a new contract?
+- Renewal: check need, pricing, dates and approvals
+- Extension: short amendment with new end date
+- Material change: Legal and Finance review again
+- Same basic controls, but not always the full new-contract process
+
+Q27. How is a contract terminated or allowed to expire, and who decides?
+- Business owner recommends exit or non-renewal
+- Procurement checks notice dates and contacts the supplier
+- Legal reviews termination terms when needed
+- Authorized approver confirms; notice is then sent
+- We must keep proof that the notice went out on time
+
+Q28. Where are the handoffs between teams, and how does the next person know it is their turn?
+- Business owner to Procurement, Procurement to Legal and Finance
+- Procurement usually sends the next email manually
+- Reviewers don't always know the current document version
+- No reliable task queue or next-owner view
+
+Q29. Which steps are fully manual today, and which are partly supported by a tool?
+- Manual: reminders, version checking, renewals and chasing approvals
+- Partly supported: SharePoint document storage
+- ERP handles suppliers, purchase orders and invoices
+- Some electronic signature use, but not linked to contract tracking
+
+Q30. Do different people describe the process differently? Whose version should we trust as the reference?
+- Yes, each division explains the steps slightly differently
+- Procurement procedure and delegation policy should be the reference
+- Legal and Finance confirm their specific controls
+- If those disagree, we need business-owner sign-off before building
+
+Q31. Is the current process written down anywhere, such as a process map, SOP, policy or RACI chart? If yes, can you share it? If not, who knows the process best and could walk us through it?
+- There is a procurement SOP and approval matrix
+- They are held in SharePoint, not always easy to find
+- No complete end-to-end process map that everyone follows
+- Procurement lead can walk the team through a sample
+
+================================================================
+D. PAIN POINTS AND EVIDENCE
+================================================================
+
+Q32. If you could fix only one of these this quarter, which would it be: not knowing where a contract is, not knowing who must act next, not knowing which version is current, or missing a renewal or expiry?
+- Fix missed renewal and notice deadlines first
+- That is where service disruption or unwanted costs can happen
+- Still need clear ownership and an accurate contract record
+- A nice dashboard alone will not solve it
+
+Q33. When you say contracts are delayed, at which stage do they wait longest? How do you know: a report, a feeling, or complaints?
+- Legal review of changed terms is a common bottleneck
+- Finance can also wait on budget details
+- Based mostly on email follow-ups and complaints today
+- We don't have a dependable cycle-time report yet
+
+Q34. What does "duplication" mean here: two contracts for the same service, duplicate supplier records, multiple copies of the same document, or repeated work?
+- Same supplier data entered in ERP forms and different Excel files
+- Multiple attachments with nearly identical names
+- Two divisions sometimes contract the same supplier separately
+- Reviewers repeat checks because earlier approvals are hard to find
+
+Q35. What does "missed commitments" mean: renewal notice deadlines missed, supplier obligations not checked, or Northstar's own obligations missed?
+- Mainly missing notice periods and renewal decisions
+- Also missed service reporting and SLA follow-up
+- Sometimes our team misses required approvals
+- Need to track both supplier duties and our own commitments
+
+Q36. What does "inconsistent access" mean: people seeing documents they shouldn't, people unable to find documents they need, or both?
+- Both problems happen
+- A Finance reviewer couldn't open a necessary folder last month
+- Another shared folder had wider access than intended
+- Permissions depend too much on whoever owns the folder
+
+Q37. Can you share two or three recent examples of each problem, so we can trace what actually happened?
+- October: IT renewal almost expired before approval
+- September: supplier monthly service report was late and nobody escalated
+- August: Finance spent an afternoon searching for the signed pricing amendment
+- October: Legal reviewed an older document version
+
+Q38. Different teams may blame different causes (people, process, tools, suppliers). What does each team say is the cause?
+- Procurement says reviews and reminders are too manual
+- Legal says requests arrive without full documents
+- Finance says pricing and approval details keep changing
+- Business teams say they cannot see status without calling someone
+
+Q39. Which of these problems are confirmed with evidence, and which are reported concerns that still need checking?
+- October renewal delay has emails and extension paperwork
+- Document version mismatch can be verified from attachments
+- Folder access issue has an IT service ticket
+- Actual frequency and financial impact still need a proper review
+
+Q40. Are any problems caused on the supplier side, for example slow responses or missing documents?
+- Yes, suppliers sometimes return redlines late
+- New vendors may miss insurance or registration documents
+- Revised prices can arrive just before signing
+- Even then, we need internal visibility on whose turn it is
+
+Q41. Which problems create risk (legal, financial, audit) rather than just inconvenience?
+- Wrong signed terms create legal exposure
+- Missed notice dates can force extra spend or service gaps
+- Broad document access risks confidentiality
+- Late routine status updates are inconvenient but lower risk
+
+================================================================
+E. VOLUMES AND BASELINES
+================================================================
+
+Q42. How many active supplier contracts and suppliers?
+- Around 1,200 active agreements and about 650 suppliers
+- Across five divisions
+- Roughly 25 new contracts and 15 renewals each month
+- These are tracker estimates; not an audited inventory
+
+Q43. How long from request to signature: typical, fastest, slowest?
+- Typical standard agreement: 12 to 20 working days
+- Fastest simple renewal: 3 to 5 working days
+- Complex negotiation: 45 to 60 days
+- No clean tracking data yet, so figures are estimates
+
+Q44. How many renewals or expiries were missed or nearly missed in 12 months, and what did each cost?
+- Three renewals were caught late or nearly missed in the past year
+- October IT support agreement needed an emergency extension
+- One earlier renewal lost negotiation time; amount not verified
+- Finance must confirm any real cost figure; don't assume a penalty
+
+Q45. What target counts as success?
+- Zero missed notice deadlines
+- One current version and a named owner per active contract
+- Standard clean agreements completed within 5 working days
+- Signed copy found in under 2 minutes
+- All approval decisions visible with date and reason
+
+================================================================
+F. APPROVALS AND RULES
+================================================================
+
+Q46. Who must approve before signing, in what order?
+- Business owner confirms the need and scope
+- Procurement checks supplier and process
+- Finance checks budget and commercial value
+- Legal reviews nonstandard or changed clauses
+- Compliance or IT Security reviews higher-risk cases
+- Final approval and signature by delegated authority
+
+Q47. What changes who approves: value, category, division, risk, non-standard terms?
+- Value affects which manager or finance approver is needed
+- IT and data suppliers require extra security checks
+- Nonstandard clauses always go through Legal
+- High-risk suppliers need Compliance review
+- Different divisions may have different delegated signatories
+
+Q48. What happens when an approver rejects: back to the start or the previous step?
+- Send it back to the person who must correct it
+- Keep the rejection reason and document version
+- Resubmit to the relevant reviewers after changes
+- Do not restart every review if the unchanged parts are still valid
+
+Q49. Which rules must never be broken (for example, no signature without Legal, no self-approval)?
+- No self-approval of your own request
+- No signature before the required reviews
+- No hidden change to an approved document
+- Only authorized people see sensitive agreements
+- AI can assist but cannot approve or sign
+
+================================================================
+G. DOCUMENTS AND DATES
+================================================================
+
+Q50. How do people know which version is final?
+- Signed PDF is supposed to be the official version
+- In practice we check with Procurement and Legal
+- Old drafts sometimes remain in email and shared folders
+- Want a clear current-approved label and complete version history
+
+Q51. Which dates matter most: end, renewal, notice deadline, certificate expiry?
+- Contract end date and renewal notice deadline
+- Effective date and agreed renewal date
+- Price review and service milestones
+- Insurance or compliance certificate expiry where relevant
+
+Q52. Do contracts auto-renew unless notice is given? Where is the notice period recorded?
+- Some contracts renew automatically if notice is not sent
+- Notice can be 30, 60 or 90 days depending on the agreement
+- Dates are typed into Excel today, sometimes only the expiry date
+- Actual signed notice clause should control the reminder
+
+Q53. What must be captured for every contract? Can you share the tracker columns?
+- Supplier ID and name, division, category, business owner
+- Agreement type, value, currency, start and end dates
+- Notice period, renewal terms, status and next action
+- Approver history, signed version and SharePoint reference
+- Can share a synthetic sample of the tracker columns
+
+================================================================
+H. SYSTEMS AND DATA
+================================================================
+
+Q54. What tools are used today (folders, email, spreadsheets, ERP, e-signature)?
+- SharePoint for documents and signed PDFs
+- Outlook and Teams for discussions and approvals
+- Excel for dates, owners and status
+- ERP for supplier master, purchase orders and payments
+- Electronic signing for selected agreements
+
+Q55. When sources disagree, which one is the truth?
+- Signed agreement controls legal clauses and contract dates
+- ERP supplier master controls supplier IDs and details
+- Delegation policy controls approval authority
+- Procurement checks differences until the data is reconciled
+
+Q56. What must we connect to, and what must we not replace?
+- Longer term, read supplier data from ERP
+- Keep ERP as the official supplier and finance system
+- Keep SharePoint as a document source during transition
+- For the weekend build, simulated integration is acceptable
+
+Q57. How do staff sign in, and is there a central list of roles?
+- Most staff use corporate accounts
+- Role lists are partly held by IT and line managers
+- SharePoint access is not always aligned to contract ownership
+- For the pilot, use test users and clear roles with secure login
+
+================================================================
+I. ACCESS AND AUDIT
+================================================================
+
+Q58. Who should be able to see a contract?
+- Business owner sees contracts for their division
+- Procurement manages assigned contract records
+- Legal, Finance and Compliance see contracts routed for review
+- Leaders see reporting; confidential details need separate permission
+
+Q59. Which contracts are confidential, and who must never see them?
+- HR, legal advisory and sensitive commercial-pricing agreements
+- Only relevant owners and specifically authorized reviewers
+- Other divisions must not browse restricted contracts
+- Search and AI answers need the same restrictions
+
+Q60. Who can create, edit, approve, sign, archive or delete, by role?
+- Named business requester creates the request
+- Procurement edits working details and uploads new versions
+- Legal, Finance and Compliance review within their authority
+- Only delegated approver approves; signatory signs
+- Archive after closure; no ordinary user should delete audit history
+
+Q61. What must an auditor see for an approval: who, when, which version, what comments?
+- Name, role, date and time of every approval or rejection
+- Exact document version and contract ID
+- Decision, comments and any delegation
+- Changes and failed permission attempts
+- History must not be silently edited
+
+================================================================
+J. FAILURES
+================================================================
+
+Q62. Two people edit or approve the same contract at once: what should happen?
+- Only one current editable version at a time
+- Warn if somebody else has changed the document
+- Do not silently overwrite newer work
+- Keep both actions in the audit history
+
+Q63. If an approval is submitted but not confirmed, how do staff find out whether it went through?
+- Show a clear success or pending status
+- User can reopen the contract to check the actual decision
+- No second approval just because a page was refreshed
+- If email fails, the decision should still be recorded safely
+
+Q64. Which actions must never happen twice?
+- The same approval shouldn't be recorded twice
+- No double renewal or duplicate notice to a supplier
+- No repeated creation of the same contract on retry
+- Payment or signing action must never happen automatically twice
+
+Q65. What must be complete before a contract is "approved" or "active"?
+- Required document, supplier and business owner present
+- Legal, Finance and risk checks completed where applicable
+- Approved version must match the version being signed
+- Signed copy and effective date needed before marking Active
+
+================================================================
+K. DOCUMENT SEARCH
+================================================================
+
+Q66. What contract questions do people ask most often?
+- When does this agreement expire or need notice?
+- What is the price increase or payment term?
+- Which liability or data-protection clause applies?
+- Who approved this document and what version is current?
+
+Q67. Which documents are the trusted sources for answers?
+- Final signed agreement and amendments
+- Approved procurement policy and delegation matrix
+- Legal clause templates and standard playbooks
+- Supplier compliance documents where relevant
+
+Q68. Should answers come only from documents the person is allowed to see?
+- Yes, absolutely
+- Procurement user should not see every confidential contract
+- AI search must filter by the same user permissions
+- No leaking text, summaries or file names from restricted agreements
+
+Q69. Must every answer show the exact document and section it came from?
+- Yes, show file name and exact clause or page
+- Also show which version was searched
+- If the answer is not in trusted material, say so
+- Users must be able to open the source if authorized
+
+================================================================
+L. ASSISTANTS AND TOOLS
+================================================================
+
+Q70. Which decisions must always be made by a person?
+- Choosing the supplier and approving spend
+- Accepting legal or security risks
+- Deciding renew, renegotiate or terminate
+- Approving contract changes and signing
+- AI may only suggest or summarize
+
+Q71. What would staff ask an assistant (for example, "what expires in 60 days", "what's waiting for me")?
+- What is expiring in the next 60 days?
+- What contracts are waiting for my approval?
+- Find the termination notice clause for this supplier
+- Summarize changes between the last two versions
+
+Q72. Should an assistant only read and report, or may it act? Who confirms?
+- Start with read and report
+- Can prepare a draft reminder or action recommendation
+- A person must confirm before anything is sent or changed
+- No unattended approval, signature or renewal
+
+Q73. Should an assistant see only what its user is allowed to see?
+- Yes, exactly the same access as the signed-in user
+- No reading other divisions' confidential contracts
+- Audit important tool calls and document access
+- Permission checks belong in the backend, not only the UI
+
+================================================================
+M. USABILITY
+================================================================
+
+Q74. Who uses it daily, and who uses it occasionally?
+- Procurement works in it most days
+- Business contract owners check statuses and renewals weekly
+- Legal and Finance use it when a task is assigned
+- Senior managers mainly use dashboards and approvals
+
+Q75. What must a user be able to do in under a minute?
+- Find a contract by supplier or ID
+- See latest signed version and expiry date
+- Know whose approval is pending
+- Approve or request changes with a short comment
+
+Q76. How should people be told they need to act?
+- Clear assigned task list when they sign in
+- Email alert for a new task or overdue decision
+- Reminders for renewal at 90, 60 and 30 days
+- Escalate if an owner ignores a critical notice date
+
+Q77. What would make busy approvers use it instead of email?
+- One-click access to the document they must review
+- Clear amount, supplier, due date and reason for approval
+- Fast approve or send-back action with comments
+- Works without searching long email chains
+
+================================================================
+N. MVP SCOPE
+================================================================
+
+Q78. For a first pilot, which single workflow gives the most value: request and approval, renewals, or finding the right document?
+- Start with renewal decision and approval for an existing IT support contract
+- Use one division and one agreement type
+- Demonstrate an expiry alert, review, human approval and status update
+- Keep contract record and the current signed version together
+
+Q79. What is out of scope for version one?
+- No full supplier self-service portal
+- No live ERP integration, real payments or production e-signing
+- No bulk migration of all historical contracts
+- No production deployment or complex contract negotiations this weekend
+
+Q80. What would you need to see in a demo to believe it works?
+- Load a sample supplier and an expiring contract
+- Show correct owner, expiry and notice date
+- Find a clause from an authorized contract with a source reference
+- Route renewal for Finance and Legal review, then human approval
+- Show denied access, audit history and a failed/retry scenario
+
+Q81. What may be simulated (sign-in, e-signature, email), and what must be real?
+- Simulate ERP supplier feed, emails and signature service
+- Test users can stand in for corporate SSO
+- Contract records, dates, approvals and permissions must really work
+- RAG retrieval, at least one useful MCP tool and tests should really execute
+- Entire demo runs locally with made-up data
+
+================================================================
+SUPPORTING DETAILS REQUESTED AT THE END OF THE QUESTIONNAIRE
+================================================================
+
+These are short working examples for the three table prompts on pages 5-6.
+
+1. Where contract information lives today
+- Procurement contract tracker: Excel; owner, supplier, end date; updated weekly; not always reliable
+- SharePoint: signed PDFs and templates; Procurement files them; signed copy is legal record
+- Outlook: approval emails and draft discussions; no reliable central history
+- ERP: supplier IDs, purchase orders and payment details; official supplier master
+
+2. Users and stakeholders
+- Procurement: about 8 users; coordinate contracts and update the register
+- Legal: about 4 reviewers; review clauses and amendments
+- Finance: about 5 reviewers; verify cost, budget and payment terms
+- Compliance: about 3 reviewers; check risk-related documents
+- Business owners: about 25 across five divisions; request, own and renew agreements
+
+3. Approval decision authorities
+- Business manager: confirms need and scope; cannot self-approve above their delegated limit
+- Finance approver: signs off budget and value; depends on delegation policy
+- Legal reviewer: approves nonstandard terms and material amendments
+- Compliance / IT Security: clears high-risk and data-access cases
+- Authorized signatory: signs only after required approvals
+- Delegation allowed only to named authorized replacements; exact limits still to confirm
+
+END OF ANSWERS: 81 DISCOVERY QUESTIONS + 3 SUPPORTING DATA PROMPTS
