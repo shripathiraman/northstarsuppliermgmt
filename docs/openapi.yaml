@@ -1,0 +1,611 @@
+openapi: 3.0.3
+info:
+  title: Northstar Contract Management – MVP1 API
+  version: 1.0.0
+  description: |
+    MVP1 = Contract Workspace (search & display) + registration APIs for Suppliers and Contracts.
+    Every endpoint except /auth/login requires a Bearer JWT. Visibility rule BR-7 is a server setting
+    VISIBILITY_MODE: ALL in MVP1 (every signed-in user reads every contract); under SCOPED, contracts
+    the caller cannot see return 404.
+    Write endpoints (POST/PATCH/PUT) are restricted to roles PROCUREMENT and ADMIN.
+    Business rules BR-1..BR-12 are defined in docs/01-PRD.md.
+servers:
+  - url: http://localhost:8000/api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Workspace
+  - name: Contracts
+  - name: Versions
+  - name: Approvers
+  - name: Suppliers
+
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in with a seeded user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, example: meera.iyer@northstar.test }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string, example: bearer }
+                  expires_in: { type: integer, example: 28800 }
+                  user: { $ref: '#/components/schemas/UserSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current signed-in user
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /users:
+    get:
+      tags: [Auth]
+      summary: List users (for picking owners/approvers in Postman)
+      parameters:
+        - { name: role, in: query, schema: { $ref: '#/components/schemas/UserRole' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/UserSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /workspace/summary:
+    get:
+      tags: [Workspace]
+      summary: Tile counts for the signed-in user (BR-3..BR-8)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /contracts:
+    get:
+      tags: [Workspace, Contracts]
+      summary: List / search visible contracts
+      parameters:
+        - name: q
+          in: query
+          description: Partial, case-insensitive match on contract_ref, title or supplier name. Min 2 characters.
+          schema: { type: string, minLength: 2 }
+        - name: bucket
+          in: query
+          schema: { type: string, enum: [DUE_SOON, AWAITING_ME, AT_RISK] }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      responses:
+        '200':
+          description: OK – sorted by notice_deadline ascending, expired last
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ContractListItem' }
+                  page: { type: integer }
+                  size: { type: integer }
+                  total: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    post:
+      tags: [Contracts]
+      summary: Register a contract (PROCUREMENT, ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContractCreate' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContractDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422':
+          description: VALIDATION_ERROR | INVALID_DATE_RANGE | NOTICE_BEFORE_START | SUPPLIER_INACTIVE | SUPPLIER_NOT_FOUND | OWNER_NOT_FOUND | READ_ONLY_FIELD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /contracts/{contractId}:
+    parameters:
+      - $ref: '#/components/parameters/ContractId'
+    get:
+      tags: [Workspace, Contracts]
+      summary: Contract detail (404 if not visible)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContractDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Contracts]
+      summary: Update contract (PROCUREMENT, ADMIN). notice_deadline is recalculated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContractUpdate' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContractDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /contracts/{contractId}/activity:
+    parameters:
+      - $ref: '#/components/parameters/ContractId'
+    get:
+      tags: [Workspace]
+      summary: Audit events for a contract, newest first
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 10, maximum: 100 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ActivityEvent' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /contracts/{contractId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/ContractId'
+    get:
+      tags: [Versions, Workspace]
+      summary: List versions (newest first)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ContractVersion' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Versions]
+      summary: Upload a document version (PROCUREMENT, ADMIN). PDF/DOCX, max 20 MB.
+      description: |
+        version_status is a data-registration field in MVP1. Uploading as APPROVED marks any
+        previously APPROVED version as SUPERSEDED (BR-10). MVP2's approval workflow will replace this.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, version_status]
+              properties:
+                file: { type: string, format: binary }
+                version_status: { type: string, enum: [DRAFT, APPROVED] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContractVersion' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: FILE_TOO_LARGE
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '415':
+          description: UNSUPPORTED_FILE_TYPE
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '503':
+          description: STORAGE_UNAVAILABLE
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  /contracts/{contractId}/versions/{versionId}/file:
+    parameters:
+      - $ref: '#/components/parameters/ContractId'
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Versions, Workspace]
+      summary: Stream the document (View source). Writes DOCUMENT_VIEWED audit event.
+      responses:
+        '200':
+          description: File stream (inline for PDF, attachment for DOCX)
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        '404':
+          description: CONTRACT_NOT_FOUND | VERSION_NOT_FOUND | FILE_NOT_FOUND
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  /contracts/{contractId}/approvers:
+    parameters:
+      - $ref: '#/components/parameters/ContractId'
+    get:
+      tags: [Approvers]
+      summary: List approvers
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Approval' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Approvers]
+      summary: Replace the approver list (PROCUREMENT, ADMIN). No self-approval (BR-11).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approvers]
+              properties:
+                approvers:
+                  type: array
+                  minItems: 0
+                  items: { $ref: '#/components/schemas/ApprovalInput' }
+      responses:
+        '200':
+          description: Replaced
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Approval' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: SELF_APPROVAL_NOT_ALLOWED | DUPLICATE_APPROVER | USER_NOT_FOUND | VALIDATION_ERROR
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  /suppliers:
+    get:
+      tags: [Suppliers]
+      summary: List / search suppliers
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, INACTIVE] } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 25, maximum: 100 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Supplier' } }
+                  page: { type: integer }
+                  size: { type: integer }
+                  total: { type: integer }
+    post:
+      tags: [Suppliers]
+      summary: Register a supplier (PROCUREMENT, ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupplierCreate' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Supplier' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: SUPPLIER_DUPLICATE | ERP_REFERENCE_DUPLICATE
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /suppliers/{supplierId}:
+    parameters:
+      - { name: supplierId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Suppliers]
+      summary: Get supplier
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Supplier' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Suppliers]
+      summary: Update or deactivate supplier (PROCUREMENT, ADMIN). No DELETE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupplierUpdate' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Supplier' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Duplicate, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    ContractId:
+      name: contractId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Unauthorized:
+      description: UNAUTHORIZED – missing, invalid or expired token
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: FORBIDDEN – role not allowed to write
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Not found or not visible to caller (same response by design)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ValidationError:
+      description: VALIDATION_ERROR
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: SELF_APPROVAL_NOT_ALLOWED }
+            message: { type: string, example: The contract owner cannot be assigned as an approver. }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  issue: { type: string }
+
+    UserRole:
+      type: string
+      enum: [PROCUREMENT, LEGAL, FINANCE, SECURITY, BUSINESS_OWNER, ADMIN]
+
+    UserSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        full_name: { type: string, example: Meera Iyer }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/UserRole' }
+        department: { type: string, example: Procurement }
+
+    WorkspaceSummary:
+      type: object
+      properties:
+        as_of: { type: string, format: date, example: '2026-11-28' }
+        due_soon: { type: integer, example: 3 }
+        awaiting_me: { type: integer, example: 2 }
+        at_risk: { type: integer, example: 1 }
+
+    Bucket:
+      type: string
+      nullable: true
+      enum: [DUE_SOON, AT_RISK, EXPIRED, null]
+
+    ContractListItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        contract_ref: { type: string, example: NS-2026-0001 }
+        title: { type: string, example: Apex IT Services – Support Renewal }
+        supplier_name: { type: string, example: Apex IT Services }
+        notice_deadline: { type: string, format: date, example: '2027-01-30' }
+        days_to_notice: { type: integer, example: 63 }
+        bucket: { $ref: '#/components/schemas/Bucket' }
+        awaiting_me: { type: boolean }
+        status: { type: string, example: IN_REVIEW }
+
+    ContractDetail:
+      allOf:
+        - $ref: '#/components/schemas/ContractListItem'
+        - type: object
+          properties:
+            supplier: { $ref: '#/components/schemas/Supplier' }
+            owner: { $ref: '#/components/schemas/UserSummary' }
+            contract_type: { type: string, enum: [SERVICES, LICENCE, SLA, SUPPLY, OTHER] }
+            start_date: { type: string, format: date }
+            expiry_date: { type: string, format: date }
+            notice_period_days: { type: integer }
+            is_expired: { type: boolean }
+            value: { type: number, nullable: true }
+            currency: { type: string, nullable: true, example: EUR }
+            next_action:
+              type: object
+              nullable: true
+              properties:
+                text: { type: string, example: Finance pricing confirmation }
+                owner: { $ref: '#/components/schemas/UserSummary' }
+                due_date: { type: string, format: date }
+            current_version:
+              allOf: [ { $ref: '#/components/schemas/ContractVersion' } ]
+              nullable: true
+            current_version_is_approved: { type: boolean }
+            approvals:
+              type: array
+              items: { $ref: '#/components/schemas/Approval' }
+
+    ContractCreate:
+      type: object
+      required: [title, supplier_id, owner_user_id, contract_type, start_date, expiry_date, notice_period_days]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 3, maxLength: 200 }
+        supplier_id: { type: string, format: uuid }
+        owner_user_id: { type: string, format: uuid }
+        contract_type: { type: string, enum: [SERVICES, LICENCE, SLA, SUPPLY, OTHER] }
+        status: { type: string, enum: [DRAFT, IN_REVIEW, APPROVED, SIGNED, ACTIVE, TERMINATED], default: DRAFT }
+        start_date: { type: string, format: date }
+        expiry_date: { type: string, format: date }
+        notice_period_days: { type: integer, minimum: 0, maximum: 730 }
+        value: { type: number, minimum: 0 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        next_action_text: { type: string, maxLength: 300 }
+        next_action_owner_id: { type: string, format: uuid }
+        next_action_due: { type: string, format: date }
+
+    ContractUpdate:
+      type: object
+      additionalProperties: false
+      description: Any subset of ContractCreate fields. notice_deadline is read-only (READ_ONLY_FIELD).
+      properties:
+        title: { type: string }
+        owner_user_id: { type: string, format: uuid }
+        status: { type: string, enum: [DRAFT, IN_REVIEW, APPROVED, SIGNED, ACTIVE, TERMINATED] }
+        start_date: { type: string, format: date }
+        expiry_date: { type: string, format: date }
+        notice_period_days: { type: integer, minimum: 0 }
+        value: { type: number }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        next_action_text: { type: string, nullable: true }
+        next_action_owner_id: { type: string, format: uuid, nullable: true }
+        next_action_due: { type: string, format: date, nullable: true }
+
+    ContractVersion:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        version_no: { type: integer, example: 3 }
+        version_status: { type: string, enum: [DRAFT, APPROVED, SUPERSEDED] }
+        file_name: { type: string, example: Apex_Support_Renewal_v3.pdf }
+        mime_type: { type: string }
+        size_bytes: { type: integer }
+        sha256: { type: string }
+        uploaded_by: { $ref: '#/components/schemas/UserSummary' }
+        uploaded_at: { type: string, format: date-time }
+
+    ApprovalInput:
+      type: object
+      required: [approver_user_id, approver_role, status]
+      properties:
+        approver_user_id: { type: string, format: uuid }
+        approver_role: { type: string, enum: [PROCUREMENT, LEGAL, FINANCE, SECURITY] }
+        sequence: { type: integer, minimum: 1 }
+        status: { type: string, enum: [PENDING, IN_REVIEW, DONE, RETURNED], default: PENDING }
+        due_date: { type: string, format: date }
+
+    Approval:
+      allOf:
+        - $ref: '#/components/schemas/ApprovalInput'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            approver: { $ref: '#/components/schemas/UserSummary' }
+
+    ActivityEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        action: { type: string, example: VERSION_UPLOADED }
+        label: { type: string, example: Draft v3 uploaded }
+        actor: { $ref: '#/components/schemas/UserSummary' }
+        occurred_at: { type: string, format: date-time }
+
+    Supplier:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        supplier_code: { type: string, example: SUP-0001 }
+        name: { type: string, example: Apex IT Services }
+        country: { type: string, example: LU }
+        category: { type: string, example: IT Services }
+        erp_reference: { type: string, nullable: true }
+        contact_name: { type: string, nullable: true }
+        contact_email: { type: string, format: email, nullable: true }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+        created_at: { type: string, format: date-time }
+
+    SupplierCreate:
+      type: object
+      required: [name, country, category]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 150 }
+        country: { type: string, pattern: '^[A-Z]{2}$' }
+        category: { type: string, maxLength: 80 }
+        erp_reference: { type: string, maxLength: 40 }
+        contact_name: { type: string, maxLength: 120 }
+        contact_email: { type: string, format: email }
+
+    SupplierUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        country: { type: string, pattern: '^[A-Z]{2}$' }
+        category: { type: string }
+        erp_reference: { type: string, nullable: true }
+        contact_name: { type: string, nullable: true }
+        contact_email: { type: string, format: email, nullable: true }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }

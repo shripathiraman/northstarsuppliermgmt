@@ -1,0 +1,158 @@
+# API Specification – Northstar Contract Workspace MVP1
+
+The machine-readable contract is `openapi.yaml`. FastAPI also serves it at `/docs` (Swagger UI), and Postman can import it directly. This page is the readable summary.
+
+**Base URL:** `http://localhost:8000/api/v1`
+**Auth:** `Authorization: Bearer <JWT>` on everything except `POST /auth/login`
+**Write roles:** `PROCUREMENT`, `ADMIN`
+**Visibility (BR-7):** server setting `VISIBILITY_MODE`. MVP1 runs **ALL**, so every signed-in user reads every contract. Under **SCOPED**, a contract that is not visible returns **404**, never 403.
+
+## 1. Endpoint catalogue
+
+### Auth
+
+| Method | Path | Purpose | Roles |
+|---|---|---|---|
+| POST | `/auth/login` | Sign in → JWT (8 h) | public |
+| GET | `/auth/me` | Current user | any |
+| GET | `/users?role=` | List users (to pick owner / approver IDs in Postman) | any |
+
+### Contract Workspace (used by the UI)
+
+| Method | Path | Purpose | Story |
+|---|---|---|---|
+| GET | `/workspace/summary` | Tile counts `{due_soon, awaiting_me, at_risk}` | US-2 |
+| GET | `/contracts?q=&bucket=&page=&size=` | List / search visible contracts | US-3, US-4 |
+| GET | `/contracts/{id}` | Detail: owner, dates, status, next action, approvals, current version | US-5 |
+| GET | `/contracts/{id}/activity?limit=10` | Activity feed | US-5 |
+| GET | `/contracts/{id}/versions` | Version history | US-6 |
+| GET | `/contracts/{id}/versions/{vid}/file` | Stream the document (View source), audited | US-6 |
+
+### Supplier Management (API only)
+
+| Method | Path | Purpose | Roles |
+|---|---|---|---|
+| POST | `/suppliers` | Register supplier | PROCUREMENT, ADMIN |
+| GET | `/suppliers?q=&status=` | List / search | any |
+| GET | `/suppliers/{id}` | Get one | any |
+| PATCH | `/suppliers/{id}` | Update / deactivate (`status: INACTIVE`) | PROCUREMENT, ADMIN |
+
+### Contract Creation (API only)
+
+| Method | Path | Purpose | Roles |
+|---|---|---|---|
+| POST | `/contracts` | Register contract | PROCUREMENT, ADMIN |
+| PATCH | `/contracts/{id}` | Update dates / status / owner / next action | PROCUREMENT, ADMIN |
+| POST | `/contracts/{id}/versions` | Upload PDF/DOCX version (multipart) | PROCUREMENT, ADMIN |
+| GET | `/contracts/{id}/approvers` | List approvers | visible |
+| PUT | `/contracts/{id}/approvers` | Replace approver list | PROCUREMENT, ADMIN |
+
+## 2. Example payloads
+
+### Register supplier
+
+```http
+POST /api/v1/suppliers
+{
+  "name": "Apex IT Services",
+  "country": "LU",
+  "category": "IT Services",
+  "erp_reference": "ERP-VEND-10421",
+  "contact_name": "Marc Schmit",
+  "contact_email": "contracts@apex-it.test"
+}
+→ 201 { "id": "…", "supplier_code": "SUP-0001", "status": "ACTIVE", … }
+```
+
+### Register contract
+
+```http
+POST /api/v1/contracts
+{
+  "title": "Apex IT Services – Support Renewal",
+  "supplier_id": "<SUP-0001 id>",
+  "owner_user_id": "<Kavya Rao id>",
+  "contract_type": "SERVICES",
+  "status": "IN_REVIEW",
+  "start_date": "2024-04-01",
+  "expiry_date": "2027-03-31",
+  "notice_period_days": 60,
+  "value": 185000, "currency": "EUR",
+  "next_action_text": "Finance pricing confirmation",
+  "next_action_owner_id": "<Sofia Marques id>",
+  "next_action_due": "2026-12-15"
+}
+→ 201 { "contract_ref": "NS-2026-0001", "notice_deadline": "2027-01-30", "bucket": "DUE_SOON", … }
+```
+
+### Upload version
+
+```http
+POST /api/v1/contracts/{id}/versions   (multipart/form-data)
+file=@Apex_Support_Renewal_v3.pdf
+version_status=APPROVED
+→ 201 { "version_no": 3, "version_status": "APPROVED", "sha256": "…" }
+   (the previous APPROVED version becomes SUPERSEDED)
+```
+
+### Assign approvers
+
+```http
+PUT /api/v1/contracts/{id}/approvers
+{ "approvers": [
+  { "approver_user_id": "<Meera>",  "approver_role": "PROCUREMENT", "sequence": 1, "status": "DONE" },
+  { "approver_user_id": "<Daniel>", "approver_role": "LEGAL",       "sequence": 2, "status": "IN_REVIEW", "due_date": "2026-12-10" },
+  { "approver_user_id": "<Sofia>",  "approver_role": "FINANCE",     "sequence": 3, "status": "PENDING",   "due_date": "2026-12-15" }
+]}
+→ 200 [ … ]
+```
+
+### Workspace summary
+
+```http
+GET /api/v1/workspace/summary        (as Meera)
+→ 200 { "as_of": "2026-11-28", "due_soon": 3, "awaiting_me": 2, "at_risk": 1 }
+```
+
+## 3. Error codes
+
+All errors use the shape `{ "error": { "code", "message", "details": [ {field, issue} ] } }`.
+
+| HTTP | Code | When |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | Token missing, invalid or expired; bad login |
+| 403 | `FORBIDDEN` | Role not allowed to write |
+| 404 | `CONTRACT_NOT_FOUND` | Contract does not exist **or is not visible** |
+| 404 | `SUPPLIER_NOT_FOUND`, `VERSION_NOT_FOUND`, `FILE_NOT_FOUND` | — |
+| 409 | `SUPPLIER_DUPLICATE` | Same name (case-insensitive) and same country |
+| 409 | `ERP_REFERENCE_DUPLICATE` | ERP reference already used |
+| 413 | `FILE_TOO_LARGE` | > 20 MB |
+| 415 | `UNSUPPORTED_FILE_TYPE` | Not PDF/DOCX (checked by content sniffing, not by extension) |
+| 422 | `VALIDATION_ERROR` | Schema / field errors |
+| 422 | `INVALID_DATE_RANGE` | expiry_date ≤ start_date |
+| 422 | `NOTICE_BEFORE_START` | Calculated notice deadline < start_date |
+| 422 | `SUPPLIER_INACTIVE` | Contract linked to an inactive supplier |
+| 422 | `OWNER_NOT_FOUND`, `USER_NOT_FOUND` | Unknown user ID |
+| 422 | `READ_ONLY_FIELD` | Client sent `notice_deadline`, `contract_ref` or `supplier_code` |
+| 422 | `SELF_APPROVAL_NOT_ALLOWED` | Owner in approver list (BR-11) |
+| 422 | `DUPLICATE_APPROVER` | Same user twice |
+| 422 | `EMPTY_FILE` | 0-byte upload |
+| 503 | `STORAGE_UNAVAILABLE` | File storage write failed (transaction rolled back) |
+
+## 4. Postman collection outline
+
+Folders, run in order with collection variables `{{token_meera}}`, `{{token_daniel}}` and so on:
+
+1. **Auth** – log in as each seed user; bad password; no token.
+2. **Suppliers** – create; duplicate (409); missing field (422); Legal create (403); deactivate.
+3. **Contracts** – create; bad date range; notice before start; inactive supplier; send `notice_deadline` (422); Finance create (403).
+4. **Versions** – upload v1 DRAFT, v2 APPROVED, v3 APPROVED (v2 → SUPERSEDED); `.exe` (415); 21 MB (413); empty (422).
+5. **Approvers** – assign; self-approval (422); duplicate (422); Business owner (403).
+6. **Workspace** – summary per user matches the count table in `03-Acceptance-Criteria.md`; bucket filters; search; Daniel → C5 detail and file (200 under ALL; a separate SCOPED run expects 404).
+
+## 5. Implementation notes (FastAPI)
+
+- A single dependency, `get_current_user()`, plus a single repository function, `visible_contracts(user)`, which reads `settings.VISIBILITY_MODE` (ALL | SCOPED). It is used by the list, summary, detail, activity, versions and file routes.
+- `today()` comes from one helper using `zoneinfo("Europe/Luxembourg")`. Tests freeze it to 2026-11-28.
+- Uploads: stream to a temp file, check size and magic bytes, compute SHA-256, then write to storage and insert the row in one DB transaction. Delete the temp file on failure.
+- Pydantic models use `extra="forbid"`, so read-only and unknown fields are rejected.

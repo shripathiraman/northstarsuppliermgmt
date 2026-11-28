@@ -1,0 +1,41 @@
+# Screen Designs – Northstar Contract Workspace MVP1
+
+These are mockups for business owner approval. They use the seed data (today = 28 Nov 2026, signed in as Meera Iyer, Procurement). The source is `design/screens.html`; open it in a browser to see it at full size.
+
+| Screen | Purpose | Stories | Key ACs |
+|---|---|---|---|
+| S1 Sign in | Seeded-user login, error message | US-1 | AC-1.1, AC-1.4 |
+| S2 Workspace – default | Tiles, list sorted by notice deadline, detail, approvals, activity | US-2, US-3, US-5 | AC-2.1, AC-3.1, AC-5.1 |
+| S3 Workspace – filter + search | At risk tile active combined with search "orbit" | US-2, US-4 | AC-2.3, AC-4.1, AC-5.3 |
+| S4 View source | Read-only viewer, version history, superseded banner | US-6 | AC-6.1–6.3 |
+| S5 States board | Empty, no match, not found, draft-only, no document, errors | all | see labels |
+
+## S1 · Sign in
+![S1](img/S1.png)
+
+## S2 · Contract Workspace – default
+![S2](img/S2.png)
+
+**Layout:**
+
+- **Top:** three status tiles; each one is a filter.
+- **Left:** the contract list, with bucket badges and days remaining.
+- **Centre:** owner, status, notice deadline, expiry, the next action, **View source**, and a greyed-out **Review contract** button (MVP2).
+- **Right:** approvals and activity.
+
+## S3 · Workspace – At risk filter + search
+![S3](img/S3.png)
+
+## S4 · View source
+![S4](img/S4.png)
+
+## S5 · States board
+![S5](img/S5.png)
+
+## UI decisions (business owner, 28 Nov 2026)
+
+1. The tiles use the notice deadline, not the expiry date (BR-3/BR-4).
+2. Due soon (31–90 days) and At risk (≤ 30 days or passed) are separate. Awaiting me can overlap with either. **Decided.**
+3. The Review contract button is shown greyed out with "Coming in MVP2". **Decided.**
+4. Everyone sees all contracts in MVP1 (VISIBILITY_MODE=ALL). Scoped visibility comes later. **Decided for now.**
+5. DOCX documents download; PDFs preview inline.
