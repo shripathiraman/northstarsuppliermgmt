@@ -13,6 +13,7 @@ import {
   fetchVersionFile,
   type ContractVersion,
 } from "../api";
+import { renderDocxToSanitizedHtml } from "../utils/docxPreview";
 import { formatDateTime } from "../utils/format";
 
 interface DocumentViewerProps {
@@ -73,18 +74,20 @@ export function DocumentViewer({
   const [fileState, setFileState] = useState<{
     loading: boolean;
     pdfUrl: string | null;
-    docxBlob: Blob | null;
+    docxHtml: string | null;
+    docxFallbackMessage: string | null;
+    downloadBlob: Blob | null;
     fileName: string | null;
     error: string | null;
   }>({
     loading: true,
     pdfUrl: null,
-    docxBlob: null,
+    docxHtml: null,
+    docxFallbackMessage: null,
+    downloadBlob: null,
     fileName: null,
     error: null,
   });
-
-  const downloadedKeyRef = useRef<string | null>(null);
 
   const versionsQuery = useQuery({
     queryKey: ["contract-versions", contractId],
@@ -112,13 +115,15 @@ export function DocumentViewer({
     setFileState({
       loading: true,
       pdfUrl: null,
-      docxBlob: null,
+      docxHtml: null,
+      docxFallbackMessage: null,
+      downloadBlob: null,
       fileName: null,
       error: null,
     });
 
     fetchVersionFile(contractId, selectedVersionId)
-      .then(({ blob, contentType, fileName }) => {
+      .then(async ({ blob, contentType, fileName }) => {
         if (!active) return;
         const resolvedName =
           fileName || selectedFileNameRef.current || "contract-document";
@@ -132,20 +137,36 @@ export function DocumentViewer({
           setFileState({
             loading: false,
             pdfUrl: objectUrl,
-            docxBlob: null,
+            docxHtml: null,
+            docxFallbackMessage: null,
+            downloadBlob: blob,
             fileName: resolvedName,
             error: null,
           });
-        } else {
-          const downloadKey = `${contractId}:${selectedVersionId}`;
-          if (downloadedKeyRef.current !== downloadKey) {
-            downloadedKeyRef.current = downloadKey;
-            triggerBrowserDownload(blob, resolvedName);
-          }
+          return;
+        }
+
+        try {
+          const html = await renderDocxToSanitizedHtml(blob);
+          if (!active) return;
           setFileState({
             loading: false,
             pdfUrl: null,
-            docxBlob: blob,
+            docxHtml: html,
+            docxFallbackMessage: null,
+            downloadBlob: blob,
+            fileName: resolvedName,
+            error: null,
+          });
+        } catch {
+          if (!active) return;
+          setFileState({
+            loading: false,
+            pdfUrl: null,
+            docxHtml: null,
+            docxFallbackMessage:
+              "Unable to render inline preview for this DOCX file. You can download it instead.",
+            downloadBlob: blob,
             fileName: resolvedName,
             error: null,
           });
@@ -160,7 +181,9 @@ export function DocumentViewer({
         setFileState({
           loading: false,
           pdfUrl: null,
-          docxBlob: null,
+          docxHtml: null,
+          docxFallbackMessage: null,
+          downloadBlob: null,
           fileName: null,
           error: msg,
         });
@@ -194,6 +217,24 @@ export function DocumentViewer({
             <h2 className="truncate text-sm font-semibold">{contractTitle}</h2>
             <p className="text-xs text-[#cdd6ea]">{contractRef}</p>
           </div>
+          {fileState.downloadBlob && fileState.fileName && (
+            <button
+              type="button"
+              onClick={() => {
+                if (fileState.downloadBlob && fileState.fileName) {
+                  triggerBrowserDownload(
+                    fileState.downloadBlob,
+                    fileState.fileName,
+                  );
+                }
+              }}
+              aria-label={`Download ${fileState.fileName}`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f2f52] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2a3f6b] focus-visible:outline-2 focus-visible:outline-white"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Download
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -256,6 +297,25 @@ export function DocumentViewer({
                 title={fileState.fileName || "Contract PDF"}
                 className="h-full w-full flex-1 border-0 bg-white"
               />
+            ) : fileState.docxHtml !== null ? (
+              <div
+                aria-label={fileState.fileName || "Contract DOCX preview"}
+                className="flex-1 overflow-y-auto p-6"
+              >
+                <div className="mx-auto min-h-full w-full max-w-3xl rounded-sm bg-white px-8 py-8 shadow-lg sm:px-12 sm:py-10">
+                  {fileState.docxHtml.trim().length > 0 ? (
+                    <div
+                      data-testid="docx-preview"
+                      className="docx-preview-content"
+                      dangerouslySetInnerHTML={{ __html: fileState.docxHtml }}
+                    />
+                  ) : (
+                    <p className="text-sm text-[#667085]">
+                      This DOCX document has no displayable text.
+                    </p>
+                  )}
+                </div>
+              </div>
             ) : (
               <div className="flex flex-1 items-center justify-center p-6">
                 <div className="max-w-md rounded-xl bg-white p-6 text-center shadow-lg">
@@ -267,25 +327,26 @@ export function DocumentViewer({
                     {fileState.fileName}
                   </h3>
                   <p className="mt-1 text-xs text-[#667085]">
-                    DOCX preview is not available in MVP1. Your file has been
-                    downloaded.
+                    {fileState.docxFallbackMessage ??
+                      "Preview unavailable. You can download the document."}
                   </p>
-                  {(() => {
-                    const { docxBlob, fileName } = fileState;
-                    if (!docxBlob || !fileName) return null;
-                    return (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          triggerBrowserDownload(docxBlob, fileName)
+                  {fileState.downloadBlob && fileState.fileName && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (fileState.downloadBlob && fileState.fileName) {
+                          triggerBrowserDownload(
+                            fileState.downloadBlob,
+                            fileState.fileName,
+                          );
                         }
-                        className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#14213d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2f52] focus-visible:outline-2 focus-visible:outline-[#14213d]"
-                      >
-                        <Download className="h-4 w-4" aria-hidden="true" />
-                        Download again
-                      </button>
-                    );
-                  })()}
+                      }}
+                      className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#14213d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2f52] focus-visible:outline-2 focus-visible:outline-[#14213d]"
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      Download file
+                    </button>
+                  )}
                 </div>
               </div>
             )}

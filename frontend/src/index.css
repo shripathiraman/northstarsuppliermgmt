@@ -3,3 +3,92 @@
 :root {
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
+
+.docx-preview-content {
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: #1c2333;
+  word-break: break-word;
+}
+
+.docx-preview-content h1 {
+  margin: 0 0 0.85rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #14213d;
+}
+
+.docx-preview-content h2 {
+  margin: 1.4rem 0 0.6rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #14213d;
+}
+
+.docx-preview-content h3,
+.docx-preview-content h4 {
+  margin: 1.1rem 0 0.45rem;
+  font-size: 1.025rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #1c2333;
+}
+
+.docx-preview-content p {
+  margin: 0 0 0.75rem;
+}
+
+.docx-preview-content ul {
+  margin: 0.5rem 0 0.85rem;
+  list-style-type: disc;
+  padding-left: 1.5rem;
+}
+
+.docx-preview-content ol {
+  margin: 0.5rem 0 0.85rem;
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+}
+
+.docx-preview-content li {
+  margin-bottom: 0.3rem;
+}
+
+.docx-preview-content table {
+  margin: 1rem 0;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.docx-preview-content th,
+.docx-preview-content td {
+  border: 1px solid #d0d5dd;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.docx-preview-content th {
+  background-color: #f8fafc;
+  font-weight: 600;
+}
+
+.docx-preview-content blockquote {
+  margin: 0.85rem 0;
+  border-left: 3px solid #cbd5e1;
+  padding-left: 1rem;
+  color: #475467;
+}
+
+.docx-preview-content a {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+.docx-preview-content img {
+  max-width: 100%;
+  height: auto;
+}
