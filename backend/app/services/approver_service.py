@@ -10,7 +10,7 @@ from app.models.contract import Contract
 from app.models.contract_approval import ContractApproval
 from app.models.enums import ApprovalStatus, AssignableApprovalStatus, AuditAction
 from app.models.user import User
-from app.repositories.contract_repository import get_visible_contract
+from app.repositories.contract_repository import require_visible_contract
 from app.schemas.contract import ApprovalInput
 from app.services.audit_service import record_audit_event
 
@@ -21,9 +21,9 @@ def list_approvers(
     viewer: User,
 ) -> list[ContractApproval]:
     """Return ordered approvers for a visible contract."""
-    contract = get_visible_contract(db, viewer, contract_id)
-    if contract is None:
-        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+    contract = require_visible_contract(
+        db, viewer, contract_id, path=f"/api/v1/contracts/{contract_id}/approvers"
+    )
     return sorted(contract.approvals, key=lambda a: a.sequence)
 
 

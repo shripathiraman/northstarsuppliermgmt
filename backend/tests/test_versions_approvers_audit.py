@@ -12,9 +12,10 @@ from sqlalchemy.exc import DBAPIError
 from app.config import get_settings
 from app.errors import AppError
 from app.main import app
+from app.models.audit_event import AuditEvent
 from app.models.contract import Contract
 from app.models.contract_version import ContractVersion
-from app.models.enums import ApprovalStatus, ApproverRole, VersionStatus
+from app.models.enums import ApprovalStatus, ApproverRole, AuditAction, VersionStatus
 from app.models.user import User
 from app.schemas.contract import ApprovalInput
 from app.services import approver_service
@@ -435,3 +436,97 @@ def test_audit_events_append_only_in_db(db_session):
         db_session.execute(text("DELETE FROM northstar.audit_events"))
         db_session.flush()
     db_session.rollback()
+
+
+def test_failed_permission_attempts_403_and_404_are_audited(
+    client, db_session, auth_headers, monkeypatch
+):
+    """Q61: Failed permission attempts (403 FORBIDDEN and 404 SCOPED visibility denials) are audited."""
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    kavya_hdr = auth_headers("kavya.rao@northstar.test")
+    sofia_hdr = auth_headers("sofia.marques@northstar.test")
+    daniel_hdr = auth_headers("daniel.weber@northstar.test")
+
+    c4 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
+    c5 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0005"))
+    kavya = db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    sofia = db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
+    daniel = db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
+    assert c4 and c5 and kavya and sofia and daniel
+
+    # 1. 403 FORBIDDEN on a contract-scoped route (PUT /contracts/{id}/approvers)
+    r_403_contract = client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={"approvers": []},
+        headers=kavya_hdr,
+    )
+    assert r_403_contract.status_code == 403
+
+    contract_403_ev = db_session.scalar(
+        select(AuditEvent)
+        .where(
+            AuditEvent.action == AuditAction.PERMISSION_DENIED,
+            AuditEvent.actor_user_id == kavya.id,
+            AuditEvent.contract_id == c4.id,
+        )
+        .order_by(AuditEvent.occurred_at.desc())
+    )
+    assert contract_403_ev is not None
+    assert contract_403_ev.details["status_code"] == 403
+    assert contract_403_ev.details["error_code"] == "FORBIDDEN"
+    assert contract_403_ev.details["method"] == "PUT"
+
+    c4_activity = client.get(f"/api/v1/contracts/{c4.id}/activity?limit=10", headers=meera_hdr).json()
+    assert any(
+        ev["action"] == "PERMISSION_DENIED" and "403 PUT" in ev["label"]
+        for ev in c4_activity
+    )
+
+    # 2. 403 FORBIDDEN on non-contract route (/admin/users)
+    r_403_admin = client.get("/api/v1/admin/users", headers=sofia_hdr)
+    assert r_403_admin.status_code == 403
+
+    admin_403_ev = db_session.scalar(
+        select(AuditEvent)
+        .where(
+            AuditEvent.action == AuditAction.PERMISSION_DENIED,
+            AuditEvent.actor_user_id == sofia.id,
+            AuditEvent.contract_id.is_(None),
+        )
+        .order_by(AuditEvent.occurred_at.desc())
+    )
+    assert admin_403_ev is not None
+    assert admin_403_ev.details["status_code"] == 403
+    assert admin_403_ev.details["path"] == "/api/v1/admin/users"
+
+    # 3. 404 CONTRACT_NOT_FOUND visibility denial under SCOPED mode (detail + file stream)
+    monkeypatch.setattr(get_settings(), "visibility_mode", "SCOPED")
+    r_404_detail = client.get(f"/api/v1/contracts/{c5.id}", headers=daniel_hdr)
+    assert r_404_detail.status_code == 404
+
+    c5_ver_id = c5.versions[0].id
+    r_404_file = client.get(f"/api/v1/contracts/{c5.id}/versions/{c5_ver_id}/file", headers=daniel_hdr)
+    assert r_404_file.status_code == 404
+
+    denied_c5_events = list(
+        db_session.scalars(
+            select(AuditEvent).where(
+                AuditEvent.action == AuditAction.PERMISSION_DENIED,
+                AuditEvent.actor_user_id == daniel.id,
+                AuditEvent.contract_id == c5.id,
+            )
+        ).all()
+    )
+    assert len(denied_c5_events) >= 2
+    assert all(ev.details["status_code"] == 404 for ev in denied_c5_events)
+    assert any(ev.details["path"] == f"/api/v1/contracts/{c5.id}" for ev in denied_c5_events)
+    assert any(
+        ev.details["path"] == f"/api/v1/contracts/{c5.id}/versions/{c5_ver_id}/file"
+        for ev in denied_c5_events
+    )
+
+    # 4. Genuine missing contract UUID returns 404 without FK error
+    missing_id = uuid.uuid4()
+    r_missing = client.get(f"/api/v1/contracts/{missing_id}", headers=daniel_hdr)
+    assert r_missing.status_code == 404
+    assert r_missing.json()["error"]["code"] == "CONTRACT_NOT_FOUND"

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models.audit_event import AuditEvent
 from app.models.enums import AuditAction
+from app.models.user import User
 
 
 def record_audit_event(
@@ -31,6 +32,45 @@ def record_audit_event(
         details=details or {},
     )
     db.add(event)
+    return event
+
+
+def record_permission_denied(
+    db: Session,
+    *,
+    actor: User,
+    method: str,
+    path: str,
+    status_code: int,
+    error_code: str,
+    reason: str,
+    entity_type: str = "ACCESS_CONTROL",
+    entity_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
+    extra_details: dict[str, Any] | None = None,
+) -> AuditEvent:
+    """Persist an append-only PERMISSION_DENIED audit event for a 403/404 denial."""
+    details: dict[str, Any] = {
+        "method": method,
+        "path": path,
+        "status_code": status_code,
+        "error_code": error_code,
+        "actor_role": actor.role.value,
+        "reason": reason,
+    }
+    if extra_details:
+        details.update(extra_details)
+
+    event = record_audit_event(
+        db,
+        entity_type=entity_type,
+        entity_id=entity_id or actor.id,
+        contract_id=contract_id,
+        action=AuditAction.PERMISSION_DENIED,
+        actor_user_id=actor.id,
+        details=details,
+    )
+    db.commit()
     return event
 
 
@@ -76,5 +116,14 @@ def format_activity_label(event: AuditEvent) -> str:
             return f"User created ({email})" if email else "User created"
         case AuditAction.USER_UPDATED:
             return _format_fields_label("User updated", details)
+        case AuditAction.PERMISSION_DENIED:
+            status_code = details.get("status_code")
+            method = details.get("method")
+            path = details.get("path")
+            if status_code and method and path:
+                return f"Failed permission attempt ({status_code} {method} {path})"
+            if status_code:
+                return f"Failed permission attempt ({status_code})"
+            return "Failed permission attempt"
         case _:
             return event.action.value

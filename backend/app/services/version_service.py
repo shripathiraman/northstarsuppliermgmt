@@ -17,7 +17,7 @@ from app.models.contract import Contract
 from app.models.contract_version import ContractVersion
 from app.models.enums import AuditAction, VersionStatus
 from app.models.user import User
-from app.repositories.contract_repository import get_visible_contract
+from app.repositories.contract_repository import require_visible_contract
 from app.services.audit_service import record_audit_event
 from app.storage.postgres import (
     PostgresDocumentStorage,
@@ -62,9 +62,9 @@ def _sniff_mime_type(file_path: Path) -> str:
 
 def list_versions(db: Session, contract_id: uuid.UUID, viewer: User) -> list[ContractVersion]:
     """Return versions for a visible contract, newest first."""
-    contract = get_visible_contract(db, viewer, contract_id)
-    if contract is None:
-        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+    require_visible_contract(
+        db, viewer, contract_id, path=f"/api/v1/contracts/{contract_id}/versions"
+    )
     return list(
         db.scalars(
             select(ContractVersion)
@@ -212,9 +212,12 @@ def open_version_file(
     storage: PostgresDocumentStorage,
 ) -> tuple[ContractVersion, bytes]:
     """Verify visibility, fetch bytes from PostgreSQL storage, and audit DOCUMENT_VIEWED."""
-    contract = get_visible_contract(db, viewer, contract_id)
-    if contract is None:
-        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+    require_visible_contract(
+        db,
+        viewer,
+        contract_id,
+        path=f"/api/v1/contracts/{contract_id}/versions/{version_id}/file",
+    )
 
     version = db.scalar(
         select(ContractVersion).where(

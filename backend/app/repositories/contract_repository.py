@@ -7,12 +7,14 @@ from sqlalchemy import case, func, literal, or_, select, true
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.config import get_settings
+from app.errors import AppError
 from app.models.contract import Contract
 from app.models.contract_approval import ContractApproval
 from app.models.contract_version import ContractVersion
 from app.models.enums import UserRole
 from app.models.supplier import Supplier
 from app.models.user import User
+from app.services.audit_service import record_permission_denied
 from app.services.bucket_service import (
     sql_awaiting_me_expr,
     sql_bucket_expr,
@@ -150,3 +152,32 @@ def get_visible_contract(
         .where(Contract.id == contract_id, visibility_predicate(user))
     )
     return db.scalar(stmt)
+
+
+def require_visible_contract(
+    db: Session,
+    user: User,
+    contract_id: uuid.UUID,
+    *,
+    path: str,
+) -> Contract:
+    """Return a visible contract or audit a BR-7 visibility denial and raise 404."""
+    contract = get_visible_contract(db, user, contract_id)
+    if contract is not None:
+        return contract
+
+    exists = db.scalar(select(Contract.id).where(Contract.id == contract_id))
+    if exists is not None:
+        record_permission_denied(
+            db,
+            actor=user,
+            method="GET",
+            path=path,
+            status_code=404,
+            error_code="CONTRACT_NOT_FOUND",
+            reason="Contract visibility denied",
+            entity_type="CONTRACT",
+            entity_id=contract_id,
+            contract_id=contract_id,
+        )
+    raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")

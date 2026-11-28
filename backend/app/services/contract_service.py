@@ -14,7 +14,7 @@ from app.models.contract_version import ContractVersion
 from app.models.enums import AuditAction, SupplierStatus, VersionStatus
 from app.models.supplier import Supplier
 from app.models.user import User
-from app.repositories.contract_repository import get_visible_contract
+from app.repositories.contract_repository import get_visible_contract, require_visible_contract
 from app.schemas.auth import UserSummary
 from app.schemas.contract import (
     ActivityEventOut,
@@ -203,9 +203,9 @@ def create_contract(db: Session, payload: ContractCreate, actor: User) -> Contra
 
 def get_contract_detail(db: Session, contract_id: uuid.UUID, viewer: User) -> ContractDetailOut:
     """Return full detail for a visible contract or raise 404 CONTRACT_NOT_FOUND."""
-    contract = get_visible_contract(db, viewer, contract_id)
-    if contract is None:
-        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+    contract = require_visible_contract(
+        db, viewer, contract_id, path=f"/api/v1/contracts/{contract_id}"
+    )
     return build_contract_detail(contract, viewer, business_today())
 
 
@@ -273,9 +273,9 @@ def list_contract_activity(
     limit: int = 10,
 ) -> list[ActivityEventOut]:
     """Return newest audit events for a visible contract."""
-    contract = get_visible_contract(db, viewer, contract_id)
-    if contract is None:
-        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+    require_visible_contract(
+        db, viewer, contract_id, path=f"/api/v1/contracts/{contract_id}/activity"
+    )
 
     events = list(
         db.scalars(
