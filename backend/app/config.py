@@ -22,21 +22,22 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     api_v1_prefix: str = "/api/v1"
 
-    # Database
-    admin_database_url: str = "postgresql+psycopg://fde:fde123@localhost:5433/postgres"
-    database_url: str = "postgresql+psycopg://northstar_app:northstar_app_dev@localhost:5433/postgres"
-    northstar_app_password: str = "northstar_app_dev"
+    # Database (configured via backend/.env or environment variables)
+    admin_database_url: str
+    database_url: str
+    northstar_app_password: str = ""
     db_schema: str = "northstar"
 
-    # Security & Auth
+    # Security & Auth (configured via backend/.env or environment variables)
     visibility_mode: Literal["ALL", "SCOPED"] = "ALL"
-    jwt_secret_key: str = "northstar-mvp1-dev-secret-change-in-prod-32bytes"
+    jwt_secret_key: str
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 15
 
-    # Business & Upload Limits
+    # Business, Upload Limits & Seed
     business_timezone: str = "Europe/Luxembourg"
     max_upload_bytes: int = 20 * 1024 * 1024
+    seed_user_password: str = ""
 
     @property
     def jwt_expire_seconds(self) -> int:

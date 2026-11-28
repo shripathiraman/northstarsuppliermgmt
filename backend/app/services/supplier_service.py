@@ -151,7 +151,7 @@ def update_supplier(
 
     new_name = updates.get("name", supplier.name).strip()
     new_country = updates.get("country", supplier.country)
-    new_erp = updates["erp_reference"] if "erp_reference" in updates else supplier.erp_reference
+    new_erp = updates.get("erp_reference", supplier.erp_reference)
     _check_supplier_uniqueness(
         db,
         name=new_name,
@@ -162,9 +162,7 @@ def update_supplier(
 
     changed_fields: list[str] = []
     for field, val in updates.items():
-        if field == "name" and val is not None:
-            val = val.strip()
-        elif field == "category" and val is not None:
+        if field in {"name", "category"} and val is not None:
             val = val.strip()
         elif field == "contact_email" and val is not None:
             val = str(val)

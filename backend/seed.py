@@ -30,7 +30,6 @@ from app.models import (
     VersionStatus,
 )
 
-DEMO_PASSWORD = "Northstar#2026"
 PDF_MIME = "application/pdf"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -123,7 +122,9 @@ def seed_database() -> None:
             print(f"Seed skipped: {existing_users} user(s) already exist in northstar.users.")
             return
 
-        pwd_hash = _hash_password(DEMO_PASSWORD)
+        if not settings.seed_user_password:
+            raise RuntimeError("SEED_USER_PASSWORD must be set in backend/.env before seeding.")
+        pwd_hash = _hash_password(settings.seed_user_password)
 
         # 1. Users (U1..U8)
         users_spec = {
@@ -257,7 +258,7 @@ def seed_database() -> None:
         contracts_spec = {
             "C1": Contract(
                 contract_ref="NS-2026-0001",
-                title="Apex IT Services - Support Renewal",
+                title="Apex IT Services – Support Renewal",
                 supplier_id=suppliers_spec["S1"].id,
                 owner_user_id=users_spec["U5"].id,
                 contract_type=ContractType.SERVICES,
@@ -273,7 +274,7 @@ def seed_database() -> None:
             ),
             "C2": Contract(
                 contract_ref="NS-2026-0002",
-                title="Orbit Logistics - Courier SLA",
+                title="Orbit Logistics – Courier SLA",
                 supplier_id=suppliers_spec["S2"].id,
                 owner_user_id=users_spec["U6"].id,
                 contract_type=ContractType.SLA,
@@ -289,7 +290,7 @@ def seed_database() -> None:
             ),
             "C3": Contract(
                 contract_ref="NS-2026-0003",
-                title="Vertex Software - Licence Renewal",
+                title="Vertex Software – Licence Renewal",
                 supplier_id=suppliers_spec["S3"].id,
                 owner_user_id=users_spec["U5"].id,
                 contract_type=ContractType.LICENCE,
@@ -305,7 +306,7 @@ def seed_database() -> None:
             ),
             "C4": Contract(
                 contract_ref="NS-2026-0004",
-                title="Northwind Cloud - Hosting Services",
+                title="Northwind Cloud – Hosting Services",
                 supplier_id=suppliers_spec["S4"].id,
                 owner_user_id=users_spec["U5"].id,
                 contract_type=ContractType.SERVICES,
@@ -321,7 +322,7 @@ def seed_database() -> None:
             ),
             "C5": Contract(
                 contract_ref="NS-2026-0005",
-                title="Meridian Facilities - Cleaning Services",
+                title="Meridian Facilities – Cleaning Services",
                 supplier_id=suppliers_spec["S5"].id,
                 owner_user_id=users_spec["U6"].id,
                 contract_type=ContractType.SERVICES,
@@ -334,7 +335,7 @@ def seed_database() -> None:
             ),
             "C6": Contract(
                 contract_ref="NS-2026-0006",
-                title="Helix Print - Office Printing",
+                title="Helix Print – Office Printing",
                 supplier_id=suppliers_spec["S6"].id,
                 owner_user_id=users_spec["U6"].id,
                 contract_type=ContractType.SUPPLY,
@@ -346,13 +347,6 @@ def seed_database() -> None:
                 currency="EUR",
             ),
         }
-        # Preserve exact en-dash titles from docs
-        contracts_spec["C1"].title = "Apex IT Services – Support Renewal"
-        contracts_spec["C2"].title = "Orbit Logistics – Courier SLA"
-        contracts_spec["C3"].title = "Vertex Software – Licence Renewal"
-        contracts_spec["C4"].title = "Northwind Cloud – Hosting Services"
-        contracts_spec["C5"].title = "Meridian Facilities – Cleaning Services"
-        contracts_spec["C6"].title = "Helix Print – Office Printing"
 
         db.add_all(contracts_spec.values())
         db.flush()

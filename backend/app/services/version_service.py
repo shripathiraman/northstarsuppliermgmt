@@ -75,33 +75,8 @@ def list_versions(db: Session, contract_id: uuid.UUID, viewer: User) -> list[Con
     )
 
 
-def upload_version(
-    db: Session,
-    *,
-    contract_id: uuid.UUID,
-    upload: UploadFile,
-    version_status: VersionStatus,
-    note: str | None,
-    actor: User,
-    storage: PostgresDocumentStorage,
-) -> ContractVersion:
-    """Stream upload to temp file, validate type/size, assign version_no, and persist in PostgreSQL."""
-    if version_status not in (VersionStatus.DRAFT, VersionStatus.APPROVED):
-        raise AppError(
-            422,
-            "VALIDATION_ERROR",
-            "version_status must be DRAFT or APPROVED.",
-            details=[{"field": "version_status", "issue": "must be DRAFT or APPROVED"}],
-        )
-
-    contract_exists = db.scalar(select(Contract.id).where(Contract.id == contract_id))
-    if contract_exists is None:
-        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
-
-    settings = get_settings()
-    max_bytes = settings.max_upload_bytes
-    safe_name = Path(upload.filename or "document").name or "document"
-
+def _read_and_validate_upload(upload: UploadFile, max_bytes: int) -> tuple[bytes, str, str]:
+    """Stream upload to a temp file, enforce size and magic-byte rules, and compute SHA-256."""
     temp_path: Path | None = None
     size_bytes = 0
     sha256_hash = hashlib.sha256()
@@ -109,10 +84,7 @@ def upload_version(
     try:
         with tempfile.NamedTemporaryFile(delete=False) as tmp:
             temp_path = Path(tmp.name)
-            while True:
-                chunk = upload.file.read(CHUNK_SIZE)
-                if not chunk:
-                    break
+            while chunk := upload.file.read(CHUNK_SIZE):
                 size_bytes += len(chunk)
                 if size_bytes > max_bytes:
                     raise AppError(
@@ -127,81 +99,108 @@ def upload_version(
             raise AppError(422, "EMPTY_FILE", "Uploaded file is empty (0 bytes).")
 
         mime_type = _sniff_mime_type(temp_path)
-        digest = sha256_hash.hexdigest()
-        file_bytes = temp_path.read_bytes()
-
-        # Lock contract row so concurrent uploads receive distinct consecutive version numbers (AC-9.7)
-        locked_id = db.scalar(
-            select(Contract.id).where(Contract.id == contract_id).with_for_update()
-        )
-        if locked_id is None:
-            raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
-
-        max_vno = (
-            db.scalar(
-                select(func.coalesce(func.max(ContractVersion.version_no), 0)).where(
-                    ContractVersion.contract_id == contract_id
-                )
-            )
-            or 0
-        )
-        next_vno = int(max_vno) + 1
-
-        if version_status == VersionStatus.APPROVED:
-            db.execute(
-                update(ContractVersion)
-                .where(
-                    ContractVersion.contract_id == contract_id,
-                    ContractVersion.version_status == VersionStatus.APPROVED,
-                )
-                .values(version_status=VersionStatus.SUPERSEDED)
-            )
-            db.flush()
-
-        version = ContractVersion(
-            contract_id=contract_id,
-            version_no=next_vno,
-            version_status=version_status,
-            file_name=safe_name,
-            mime_type=mime_type,
-            size_bytes=size_bytes,
-            sha256=digest,
-            note=note,
-            uploaded_by=actor.id,
-        )
-        db.add(version)
-        db.flush()
-
-        try:
-            storage.save(db, version.id, file_bytes)
-        except StorageUnavailableError as exc:
-            db.rollback()
-            logger.error("Document storage unavailable during version upload: %s", exc)
-            raise AppError(503, "STORAGE_UNAVAILABLE", "Document storage is unavailable.") from exc
-
-        record_audit_event(
-            db,
-            entity_type="CONTRACT_VERSION",
-            entity_id=version.id,
-            contract_id=contract_id,
-            action=AuditAction.VERSION_UPLOADED,
-            actor_user_id=actor.id,
-            details={
-                "version_no": next_vno,
-                "version_status": version_status.value,
-                "file_name": safe_name,
-            },
-        )
-        db.commit()
-
-        return db.scalar(
-            select(ContractVersion)
-            .options(joinedload(ContractVersion.uploader))
-            .where(ContractVersion.id == version.id)
-        )  # type: ignore[return-value]
+        return temp_path.read_bytes(), mime_type, sha256_hash.hexdigest()
     finally:
         if temp_path is not None and temp_path.exists():
             temp_path.unlink(missing_ok=True)
+
+
+def upload_version(
+    db: Session,
+    *,
+    contract_id: uuid.UUID,
+    upload: UploadFile,
+    version_status: VersionStatus,
+    note: str | None,
+    actor: User,
+    storage: PostgresDocumentStorage,
+) -> ContractVersion:
+    """Validate upload, assign consecutive version_no under row lock, and persist in PostgreSQL."""
+    if version_status not in (VersionStatus.DRAFT, VersionStatus.APPROVED):
+        raise AppError(
+            422,
+            "VALIDATION_ERROR",
+            "version_status must be DRAFT or APPROVED.",
+            details=[{"field": "version_status", "issue": "must be DRAFT or APPROVED"}],
+        )
+
+    contract_exists = db.scalar(select(Contract.id).where(Contract.id == contract_id))
+    if contract_exists is None:
+        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+
+    settings = get_settings()
+    safe_name = Path(upload.filename or "document").name or "document"
+    file_bytes, mime_type, digest = _read_and_validate_upload(upload, settings.max_upload_bytes)
+
+    # Lock contract row so concurrent uploads receive distinct consecutive version numbers (AC-9.7)
+    locked_id = db.scalar(
+        select(Contract.id).where(Contract.id == contract_id).with_for_update()
+    )
+    if locked_id is None:
+        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+
+    max_vno = (
+        db.scalar(
+            select(func.coalesce(func.max(ContractVersion.version_no), 0)).where(
+                ContractVersion.contract_id == contract_id
+            )
+        )
+        or 0
+    )
+    next_vno = int(max_vno) + 1
+
+    if version_status == VersionStatus.APPROVED:
+        db.execute(
+            update(ContractVersion)
+            .where(
+                ContractVersion.contract_id == contract_id,
+                ContractVersion.version_status == VersionStatus.APPROVED,
+            )
+            .values(version_status=VersionStatus.SUPERSEDED)
+        )
+        db.flush()
+
+    version = ContractVersion(
+        contract_id=contract_id,
+        version_no=next_vno,
+        version_status=version_status,
+        file_name=safe_name,
+        mime_type=mime_type,
+        size_bytes=len(file_bytes),
+        sha256=digest,
+        note=note,
+        uploaded_by=actor.id,
+    )
+    db.add(version)
+    db.flush()
+
+    try:
+        storage.save(db, version.id, file_bytes)
+    except StorageUnavailableError as exc:
+        db.rollback()
+        logger.error("Document storage unavailable during version upload: %s", exc)
+        raise AppError(503, "STORAGE_UNAVAILABLE", "Document storage is unavailable.") from exc
+
+    record_audit_event(
+        db,
+        entity_type="CONTRACT_VERSION",
+        entity_id=version.id,
+        contract_id=contract_id,
+        action=AuditAction.VERSION_UPLOADED,
+        actor_user_id=actor.id,
+        details={
+            "version_no": next_vno,
+            "version_status": version_status.value,
+            "file_name": safe_name,
+        },
+    )
+    db.commit()
+
+    return db.scalar(
+        select(ContractVersion)
+        .options(joinedload(ContractVersion.uploader))
+        .where(ContractVersion.id == version.id)
+    )  # type: ignore[return-value]
 
 
 def open_version_file(

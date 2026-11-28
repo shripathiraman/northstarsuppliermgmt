@@ -94,7 +94,7 @@ class ContractDetailOut(ContractListItemOut):
     next_action: NextActionOut | None = None
     current_version: ContractVersionOut | None = None
     current_version_is_approved: bool
-    approvals: list[ApprovalOut] = []
+    approvals: list[ApprovalOut] = Field(default_factory=list)
 
 
 class ContractCreate(StrictSchema):

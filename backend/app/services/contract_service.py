@@ -191,7 +191,8 @@ def create_contract(db: Session, payload: ContractCreate, actor: User) -> Contra
     db.commit()
 
     loaded = get_visible_contract(db, actor, contract.id)
-    assert loaded is not None
+    if loaded is None:
+        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
     return build_contract_detail(loaded, actor, today)
 
 
@@ -201,6 +202,19 @@ def get_contract_detail(db: Session, contract_id: uuid.UUID, viewer: User) -> Co
     if contract is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
     return build_contract_detail(contract, viewer, business_today())
+
+
+def _apply_contract_updates(contract: Contract, updates: dict) -> list[str]:
+    changed_fields: list[str] = []
+    for field, val in updates.items():
+        if field == "title" and val is not None:
+            val = val.strip()
+        elif field == "value" and val is not None:
+            val = Decimal(str(val))
+        if getattr(contract, field) != val:
+            setattr(contract, field, val)
+            changed_fields.append(field)
+    return changed_fields
 
 
 def update_contract(
@@ -216,26 +230,17 @@ def update_contract(
 
     updates = payload.model_dump(exclude_unset=True)
     if updates:
-        if "owner_user_id" in updates and updates["owner_user_id"] is not None:
+        if updates.get("owner_user_id") is not None:
             _require_user(db, updates["owner_user_id"], "OWNER_NOT_FOUND", "owner_user_id")
-        if "next_action_owner_id" in updates and updates["next_action_owner_id"] is not None:
+        if updates.get("next_action_owner_id") is not None:
             _require_user(db, updates["next_action_owner_id"], "USER_NOT_FOUND", "next_action_owner_id")
 
-        new_start = updates.get("start_date", contract.start_date)
-        new_expiry = updates.get("expiry_date", contract.expiry_date)
-        new_notice = updates.get("notice_period_days", contract.notice_period_days)
-        _validate_dates(new_start, new_expiry, new_notice)
-
-        changed_fields: list[str] = []
-        for field, val in updates.items():
-            if field == "title" and val is not None:
-                val = val.strip()
-            elif field == "value" and val is not None:
-                val = Decimal(str(val))
-            if getattr(contract, field) != val:
-                setattr(contract, field, val)
-                changed_fields.append(field)
-
+        _validate_dates(
+            updates.get("start_date", contract.start_date),
+            updates.get("expiry_date", contract.expiry_date),
+            updates.get("notice_period_days", contract.notice_period_days),
+        )
+        changed_fields = _apply_contract_updates(contract, updates)
         if changed_fields:
             record_audit_event(
                 db,
@@ -250,7 +255,8 @@ def update_contract(
         db.expire(contract)
 
     loaded = get_visible_contract(db, actor, contract_id)
-    assert loaded is not None
+    if loaded is None:
+        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
     return build_contract_detail(loaded, actor, business_today())
 
 
