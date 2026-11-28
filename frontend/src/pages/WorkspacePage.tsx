@@ -106,13 +106,23 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
 
   const detailQuery = useQuery({
     queryKey: ["contract-detail", selectedContractId],
-    queryFn: () => fetchContractDetail(selectedContractId!),
+    queryFn: () => {
+      if (!selectedContractId) {
+        throw new Error("No contract selected");
+      }
+      return fetchContractDetail(selectedContractId);
+    },
     enabled: selectedContractId !== null,
   });
 
   const activityQuery = useQuery({
     queryKey: ["contract-activity", selectedContractId],
-    queryFn: () => fetchContractActivity(selectedContractId!, 10),
+    queryFn: () => {
+      if (!selectedContractId) {
+        throw new Error("No contract selected");
+      }
+      return fetchContractActivity(selectedContractId, 10);
+    },
     enabled: selectedContractId !== null,
   });
 

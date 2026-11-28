@@ -158,6 +158,7 @@ Installed libraries: `react`, `react-dom`, `@tanstack/react-query`, `lucide-reac
 ```powershell
 cd frontend
 npm run dev        # Starts Vite on http://localhost:5173 (proxies /api -> http://127.0.0.1:8000)
+npm run lint       # Runs ESLint (TypeScript, React Hooks, jsx-a11y)
 npm run typecheck  # Runs tsc --noEmit
 npm run build      # Runs tsc -b && vite build
 ```

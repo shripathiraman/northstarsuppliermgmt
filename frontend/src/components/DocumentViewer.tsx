@@ -94,6 +94,8 @@ export function DocumentViewer({
   const selectedVersion = versionsQuery.data?.find(
     (v) => v.id === selectedVersionId,
   );
+  const selectedFileNameRef = useRef<string | undefined>(undefined);
+  selectedFileNameRef.current = selectedVersion?.file_name;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -119,7 +121,7 @@ export function DocumentViewer({
       .then(({ blob, contentType, fileName }) => {
         if (!active) return;
         const resolvedName =
-          fileName || selectedVersion?.file_name || "contract-document";
+          fileName || selectedFileNameRef.current || "contract-document";
 
         void queryClient.invalidateQueries({
           queryKey: ["contract-activity", contractId],
@@ -170,7 +172,7 @@ export function DocumentViewer({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [contractId, selectedVersionId, queryClient, selectedVersion?.file_name]);
+  }, [contractId, selectedVersionId, queryClient]);
 
   const isSupersededSelection =
     selectedVersion !== undefined &&
@@ -268,21 +270,22 @@ export function DocumentViewer({
                     DOCX preview is not available in MVP1. Your file has been
                     downloaded.
                   </p>
-                  {fileState.docxBlob && fileState.fileName && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        triggerBrowserDownload(
-                          fileState.docxBlob!,
-                          fileState.fileName!,
-                        )
-                      }
-                      className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#14213d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2f52] focus-visible:outline-2 focus-visible:outline-[#14213d]"
-                    >
-                      <Download className="h-4 w-4" aria-hidden="true" />
-                      Download again
-                    </button>
-                  )}
+                  {(() => {
+                    const { docxBlob, fileName } = fileState;
+                    if (!docxBlob || !fileName) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          triggerBrowserDownload(docxBlob, fileName)
+                        }
+                        className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#14213d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2f52] focus-visible:outline-2 focus-visible:outline-[#14213d]"
+                      >
+                        <Download className="h-4 w-4" aria-hidden="true" />
+                        Download again
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
             )}

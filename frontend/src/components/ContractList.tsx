@@ -129,7 +129,7 @@ export function ContractList({
             )}
           </div>
         ) : (
-          <ul role="list" className="divide-y divide-[#e4e7ec]">
+          <ul className="divide-y divide-[#e4e7ec]">
             {items.map((item) => {
               const isSelected = item.id === selectedId;
               const isExpired = item.bucket === "EXPIRED";
