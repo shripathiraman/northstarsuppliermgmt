@@ -13,7 +13,7 @@ The machine-readable contract is `openapi.yaml`. FastAPI also serves it at `/doc
 
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
-| POST | `/auth/login` | Sign in → JWT (8 h) | public |
+| POST | `/auth/login` | Sign in → JWT (1 h) | public |
 | GET | `/auth/me` | Current user | any |
 | GET | `/users?role=` | List users (to pick owner / approver IDs in Postman) | any |
 
