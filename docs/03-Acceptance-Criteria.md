@@ -541,8 +541,8 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 
 **AC-10.2 (P) Diff-update the list without losing history (Q61)**
 **Given** C4 has assigned approvers (including prior `DONE`/`RETURNED` decisions)
-**When** `PUT /contracts/{C4}/approvers` removes, adds, or reorders approvers
-**Then** removed users lose visibility unless another rule (BR-7) applies, retained approvers preserve their existing `ContractApproval` IDs and `DONE`/`RETURNED` decisions, `SIGNED`/`ACTIVE`/`TERMINATED` contracts return `422 APPROVALS_LOCKED`, and `APPROVERS_ASSIGNED` records full `previous`/`current`/`added`/`removed`/`updated` snapshots
+**When** `PUT /contracts/{C4}/approvers` removes undecided approvers, adds, or reorders approvers
+**Then** removed users lose visibility unless another rule (BR-7) applies, retained approvers preserve their existing `ContractApproval` IDs and `DONE`/`RETURNED` decisions, removing an approver who has already decided (`DONE`/`RETURNED`) returns `409 DECIDED_APPROVER_LOCKED`, `SIGNED`/`ACTIVE`/`TERMINATED` contracts return `422 APPROVALS_LOCKED`, and `APPROVERS_ASSIGNED` records full `previous`/`current`/`added`/`removed`/`updated` snapshots
 
 **AC-10.7 (P/S) Review decisions, signed copy, and status preconditions (Q49, Q61, Q65)**
 **Given** a contract with assigned approvers and uploaded documents

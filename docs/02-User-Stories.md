@@ -449,7 +449,7 @@ The brief's "wrong version risk" incident: Legal reviewed an older draft while F
 
 ### Technical Notes
 
-- `PUT /contracts/{id}/approvers` diff-updates the approver list in place, preserves retained row IDs and existing `DONE`/`RETURNED` decisions, locks edits on `SIGNED`/`ACTIVE`/`TERMINATED` contracts (`422 APPROVALS_LOCKED`), and records `previous`/`current`/`added`/`removed`/`updated` snapshots in `APPROVERS_ASSIGNED`.
+- `PUT /contracts/{id}/approvers` diff-updates the approver list in place, preserves retained row IDs and existing `DONE`/`RETURNED` decisions, rejects removing an approver who has already decided (`DONE`/`RETURNED`) with `409 DECIDED_APPROVER_LOCKED`, locks edits on `SIGNED`/`ACTIVE`/`TERMINATED` contracts (`422 APPROVALS_LOCKED`), and records `previous`/`current`/`added`/`removed`/`updated` snapshots in `APPROVERS_ASSIGNED`.
 - `POST /contracts/{id}/approvers/decision` lets an assigned approver submit `DONE` or `RETURNED` (recording `APPROVAL_DECIDED` with `previous_status` and `version_no`).
 
 ### Out of Scope

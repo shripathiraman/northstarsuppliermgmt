@@ -141,6 +141,17 @@ def _apply_approver_diff(
 
     removed: list[dict[str, Any]] = []
     for row in existing_rows:
+        if (
+            row.approver_user_id not in incoming_user_ids
+            and row.status in (ApprovalStatus.DONE, ApprovalStatus.RETURNED)
+        ):
+            raise AppError(
+                409,
+                "DECIDED_APPROVER_LOCKED",
+                "An approver who has already decided cannot be removed.",
+                details=[{"field": "approvers", "issue": f"{row.approver_user_id} has decided"}],
+            )
+    for row in existing_rows:
         if row.approver_user_id not in incoming_user_ids:
             removed.append(_serialize_approval(row))
             db.delete(row)

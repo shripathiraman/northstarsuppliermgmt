@@ -177,6 +177,7 @@ All errors use the shape `{ "error": { "code", "message", "details": [ {field, i
 | 409 | `USER_EMAIL_DUPLICATE` | User email already exists (case-insensitive) |
 | 409 | `SELF_DEACTIVATION_FORBIDDEN` | Admin attempted to deactivate their own account |
 | 409 | `SELF_ROLE_CHANGE_FORBIDDEN` | Admin attempted to remove their own `ADMIN` role |
+| 409 | `DECIDED_APPROVER_LOCKED` | Attempted to remove an approver who has already decided (`DONE` or `RETURNED`) |
 | 413 | `FILE_TOO_LARGE` | > 20 MB |
 | 415 | `UNSUPPORTED_FILE_TYPE` | Not PDF/DOCX (checked by content sniffing, not by extension) |
 | 422 | `VALIDATION_ERROR` | Schema / field errors |
