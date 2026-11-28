@@ -870,24 +870,64 @@ export function CreateContractWizard({
                 <FieldError id="c-notice-error" message={noticePeriodError} />
               </div>
 
-              <div className="flex items-end">
+              <div>
+                <span className="block text-xs font-semibold text-[#1c2333]">
+                  Notice deadline (auto-calculated)
+                </span>
                 <div
-                  className={`w-full rounded-lg border px-3 py-2 text-xs ${
+                  className={`mt-1 flex min-h-9.5 items-center rounded-lg border px-3 py-1.5 text-xs ${
                     noticeCalc.error
                       ? "border-[#f5c2bd] bg-[#fff8f7] text-[#b42318]"
-                      : "border-[#d6e2ff] bg-[#f3f7ff] text-[#1c2333]"
+                      : noticeCalc.deadline
+                        ? "border-[#d6e2ff] bg-[#f3f7ff] text-[#1c2333]"
+                        : "border-[#e4e7ec] bg-[#fafbfc] text-[#475467]"
                   }`}
                 >
-                  <div className="font-semibold">
-                    Calculated Notice Deadline
-                  </div>
-                  <div className="mt-0.5">
-                    {noticeCalc.error
-                      ? noticeCalc.error
-                      : noticeCalc.deadline
-                        ? formatDate(noticeCalc.deadline)
-                        : "Enter start, expiry, and notice days"}
-                  </div>
+                  {noticeCalc.error ? (
+                    <span className="font-medium">{noticeCalc.error}</span>
+                  ) : noticeCalc.deadline ? (
+                    <span>
+                      <strong className="text-sm font-semibold text-[#14213d]">
+                        {formatDate(noticeCalc.deadline)}
+                      </strong>{" "}
+                      <span className="text-[#475467]">
+                        · Last day to give notice ({noticePeriodDays} days
+                        before expiry)
+                      </span>
+                    </span>
+                  ) : !startDate && !expiryDate ? (
+                    <span>
+                      Calculated as{" "}
+                      <strong className="font-semibold text-[#1c2333]">
+                        Expiry date − Notice days
+                      </strong>{" "}
+                      once start &amp; expiry dates are set.
+                    </span>
+                  ) : !startDate ? (
+                    <span>
+                      Select a{" "}
+                      <strong className="font-semibold text-[#1c2333]">
+                        Start date
+                      </strong>{" "}
+                      to validate the notice deadline (Expiry − Notice days).
+                    </span>
+                  ) : !expiryDate ? (
+                    <span>
+                      Select an{" "}
+                      <strong className="font-semibold text-[#1c2333]">
+                        Expiry date
+                      </strong>{" "}
+                      to calculate (Expiry − Notice days).
+                    </span>
+                  ) : (
+                    <span>
+                      Enter{" "}
+                      <strong className="font-semibold text-[#1c2333]">
+                        Notice period (days)
+                      </strong>{" "}
+                      to calculate (Expiry − Notice days).
+                    </span>
+                  )}
                 </div>
               </div>
 
