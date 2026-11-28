@@ -1,0 +1,648 @@
+"""Idempotent seed script for Northstar Contract Workspace MVP1 (baseline today = 2026-11-28)."""
+
+import hashlib
+import io
+import uuid
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+import bcrypt
+from docx import Document
+from sqlalchemy import create_engine, func, select, text
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.models import (
+    ApprovalStatus,
+    ApproverRole,
+    AuditAction,
+    AuditEvent,
+    Contract,
+    ContractApproval,
+    ContractStatus,
+    ContractType,
+    ContractVersion,
+    Supplier,
+    SupplierStatus,
+    User,
+    UserRole,
+    VersionStatus,
+)
+from app.storage.local import LocalFileStorage
+
+DEMO_PASSWORD = "Northstar#2026"
+PDF_MIME = "application/pdf"
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def _hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
+def _pdf_escape(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def build_synthetic_pdf(title: str, subtitle: str, body_lines: list[str]) -> bytes:
+    """Build a valid single-page PDF 1.4 document with readable text."""
+    text_ops = [
+        "BT",
+        "/F1 16 Tf",
+        "50 760 Td",
+        f"({_pdf_escape(title)}) Tj",
+        "/F1 11 Tf",
+        "0 -24 Td",
+        f"({_pdf_escape(subtitle)}) Tj",
+        "0 -20 Td",
+    ]
+    for line in body_lines:
+        text_ops.append(f"({_pdf_escape(line)}) Tj")
+        text_ops.append("0 -16 Td")
+    text_ops.append("ET")
+    stream_bytes = "\n".join(text_ops).encode("latin-1", errors="replace")
+
+    objects = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        (
+            b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n"
+        ),
+        b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+        (
+            f"5 0 obj\n<< /Length {len(stream_bytes)} >>\nstream\n".encode("ascii")
+            + stream_bytes
+            + b"\nendstream\nendobj\n"
+        ),
+    ]
+
+    buf = io.BytesIO()
+    buf.write(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets: list[int] = []
+    for obj in objects:
+        offsets.append(buf.tell())
+        buf.write(obj)
+
+    xref_pos = buf.tell()
+    buf.write(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    buf.write(b"0000000000 65535 f \n")
+    for off in offsets:
+        buf.write(f"{off:010d} 00000 n \n".encode("ascii"))
+    buf.write(
+        (
+            f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+            f"startxref\n{xref_pos}\n%%EOF\n"
+        ).encode("ascii")
+    )
+    return buf.getvalue()
+
+
+def build_synthetic_docx(title: str, subtitle: str, body_lines: list[str]) -> bytes:
+    """Build a valid DOCX document using python-docx."""
+    doc = Document()
+    doc.add_heading(title, level=1)
+    doc.add_paragraph(subtitle)
+    for line in body_lines:
+        doc.add_paragraph(line)
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def seed_database() -> None:
+    """Populate the Northstar seed dataset if not already present."""
+    settings = get_settings()
+    engine = create_engine(
+        settings.admin_database_url,
+        connect_args={"options": f"-csearch_path={settings.db_schema},public"},
+    )
+    storage = LocalFileStorage(settings.resolved_storage_path)
+
+    with Session(engine) as db:
+        existing_users = db.scalar(select(func.count(User.id))) or 0
+        if existing_users > 0:
+            print(f"Seed skipped: {existing_users} user(s) already exist in northstar.users.")
+            return
+
+        pwd_hash = _hash_password(DEMO_PASSWORD)
+
+        # 1. Users (U1..U8)
+        users_spec = {
+            "U1": User(
+                email="meera.iyer@northstar.test",
+                full_name="Meera Iyer",
+                role=UserRole.PROCUREMENT,
+                department="Procurement",
+                password_hash=pwd_hash,
+            ),
+            "U2": User(
+                email="daniel.weber@northstar.test",
+                full_name="Daniel Weber",
+                role=UserRole.LEGAL,
+                department="Legal",
+                password_hash=pwd_hash,
+            ),
+            "U3": User(
+                email="sofia.marques@northstar.test",
+                full_name="Sofia Marques",
+                role=UserRole.FINANCE,
+                department="Finance",
+                password_hash=pwd_hash,
+            ),
+            "U4": User(
+                email="lucas.klein@northstar.test",
+                full_name="Lucas Klein",
+                role=UserRole.SECURITY,
+                department="IT Security",
+                password_hash=pwd_hash,
+            ),
+            "U5": User(
+                email="kavya.rao@northstar.test",
+                full_name="Kavya Rao",
+                role=UserRole.BUSINESS_OWNER,
+                department="IT Operations",
+                password_hash=pwd_hash,
+            ),
+            "U6": User(
+                email="tom.becker@northstar.test",
+                full_name="Tom Becker",
+                role=UserRole.BUSINESS_OWNER,
+                department="Facilities",
+                password_hash=pwd_hash,
+            ),
+            "U7": User(
+                email="admin@northstar.test",
+                full_name="Admin",
+                role=UserRole.ADMIN,
+                department="IT",
+                password_hash=pwd_hash,
+            ),
+            "U8": User(
+                email="nina.patel@northstar.test",
+                full_name="Nina Patel",
+                role=UserRole.LEGAL,
+                department="Legal",
+                password_hash=pwd_hash,
+            ),
+        }
+        db.add_all(users_spec.values())
+        db.flush()
+
+        # 2. Suppliers (SUP-0001..SUP-0006)
+        suppliers_spec = {
+            "S1": Supplier(
+                supplier_code="SUP-0001",
+                name="Apex IT Services",
+                country="LU",
+                category="IT Services",
+                erp_reference="ERP-VEND-10421",
+                contact_name="Marc Schmit",
+                contact_email="contracts@apex-it.test",
+                status=SupplierStatus.ACTIVE,
+            ),
+            "S2": Supplier(
+                supplier_code="SUP-0002",
+                name="Orbit Logistics",
+                country="BE",
+                category="Logistics",
+                erp_reference="ERP-VEND-10422",
+                contact_name="Claire Janssens",
+                contact_email="legal@orbit-logistics.test",
+                status=SupplierStatus.ACTIVE,
+            ),
+            "S3": Supplier(
+                supplier_code="SUP-0003",
+                name="Vertex Software",
+                country="DE",
+                category="Software",
+                erp_reference="ERP-VEND-10423",
+                contact_name="Hannah Braun",
+                contact_email="licensing@vertex-soft.test",
+                status=SupplierStatus.ACTIVE,
+            ),
+            "S4": Supplier(
+                supplier_code="SUP-0004",
+                name="Northwind Cloud",
+                country="FR",
+                category="Cloud Hosting",
+                erp_reference="ERP-VEND-10424",
+                contact_name="Julien Moreau",
+                contact_email="contracts@northwind-cloud.test",
+                status=SupplierStatus.ACTIVE,
+            ),
+            "S5": Supplier(
+                supplier_code="SUP-0005",
+                name="Meridian Facilities",
+                country="LU",
+                category="Facilities",
+                erp_reference="ERP-VEND-10425",
+                contact_name="Paul Kieffer",
+                contact_email="billing@meridian-fac.test",
+                status=SupplierStatus.ACTIVE,
+            ),
+            "S6": Supplier(
+                supplier_code="SUP-0006",
+                name="Helix Print",
+                country="LU",
+                category="Printing",
+                erp_reference="ERP-VEND-10426",
+                contact_name="Anne Faber",
+                contact_email="support@helix-print.test",
+                status=SupplierStatus.ACTIVE,
+            ),
+        }
+        db.add_all(suppliers_spec.values())
+        db.flush()
+
+        # 3. Contracts (C1..C6)
+        contracts_spec = {
+            "C1": Contract(
+                contract_ref="NS-2026-0001",
+                title="Apex IT Services - Support Renewal",
+                supplier_id=suppliers_spec["S1"].id,
+                owner_user_id=users_spec["U5"].id,
+                contract_type=ContractType.SERVICES,
+                status=ContractStatus.IN_REVIEW,
+                start_date=date(2024, 4, 1),
+                expiry_date=date(2027, 3, 31),
+                notice_period_days=60,
+                value=Decimal("185000.00"),
+                currency="EUR",
+                next_action_text="Finance pricing confirmation",
+                next_action_owner_id=users_spec["U3"].id,
+                next_action_due=date(2026, 12, 15),
+            ),
+            "C2": Contract(
+                contract_ref="NS-2026-0002",
+                title="Orbit Logistics - Courier SLA",
+                supplier_id=suppliers_spec["S2"].id,
+                owner_user_id=users_spec["U6"].id,
+                contract_type=ContractType.SLA,
+                status=ContractStatus.IN_REVIEW,
+                start_date=date(2025, 2, 1),
+                expiry_date=date(2027, 1, 31),
+                notice_period_days=45,
+                value=Decimal("92000.00"),
+                currency="EUR",
+                next_action_text="Renewal decision request to business owner",
+                next_action_owner_id=users_spec["U1"].id,
+                next_action_due=date(2026, 12, 5),
+            ),
+            "C3": Contract(
+                contract_ref="NS-2026-0003",
+                title="Vertex Software - Licence Renewal",
+                supplier_id=suppliers_spec["S3"].id,
+                owner_user_id=users_spec["U5"].id,
+                contract_type=ContractType.LICENCE,
+                status=ContractStatus.IN_REVIEW,
+                start_date=date(2024, 5, 22),
+                expiry_date=date(2027, 5, 21),
+                notice_period_days=90,
+                value=Decimal("140000.00"),
+                currency="EUR",
+                next_action_text="Security assessment of new licence terms",
+                next_action_owner_id=users_spec["U4"].id,
+                next_action_due=date(2027, 1, 10),
+            ),
+            "C4": Contract(
+                contract_ref="NS-2026-0004",
+                title="Northwind Cloud - Hosting Services",
+                supplier_id=suppliers_spec["S4"].id,
+                owner_user_id=users_spec["U5"].id,
+                contract_type=ContractType.SERVICES,
+                status=ContractStatus.IN_REVIEW,
+                start_date=date(2025, 2, 5),
+                expiry_date=date(2027, 2, 4),
+                notice_period_days=30,
+                value=Decimal("210000.00"),
+                currency="EUR",
+                next_action_text="Finance budget check",
+                next_action_owner_id=users_spec["U3"].id,
+                next_action_due=date(2026, 12, 20),
+            ),
+            "C5": Contract(
+                contract_ref="NS-2026-0005",
+                title="Meridian Facilities - Cleaning Services",
+                supplier_id=suppliers_spec["S5"].id,
+                owner_user_id=users_spec["U6"].id,
+                contract_type=ContractType.SERVICES,
+                status=ContractStatus.ACTIVE,
+                start_date=date(2025, 10, 1),
+                expiry_date=date(2027, 9, 30),
+                notice_period_days=90,
+                value=Decimal("64000.00"),
+                currency="EUR",
+            ),
+            "C6": Contract(
+                contract_ref="NS-2026-0006",
+                title="Helix Print - Office Printing",
+                supplier_id=suppliers_spec["S6"].id,
+                owner_user_id=users_spec["U6"].id,
+                contract_type=ContractType.SUPPLY,
+                status=ContractStatus.ACTIVE,
+                start_date=date(2024, 11, 16),
+                expiry_date=date(2026, 11, 15),
+                notice_period_days=30,
+                value=Decimal("28000.00"),
+                currency="EUR",
+            ),
+        }
+        # Preserve exact en-dash titles from docs
+        contracts_spec["C1"].title = "Apex IT Services – Support Renewal"
+        contracts_spec["C2"].title = "Orbit Logistics – Courier SLA"
+        contracts_spec["C3"].title = "Vertex Software – Licence Renewal"
+        contracts_spec["C4"].title = "Northwind Cloud – Hosting Services"
+        contracts_spec["C5"].title = "Meridian Facilities – Cleaning Services"
+        contracts_spec["C6"].title = "Helix Print – Office Printing"
+
+        db.add_all(contracts_spec.values())
+        db.flush()
+
+        # 4. Approvals
+        approvals = [
+            # C1
+            ContractApproval(
+                contract_id=contracts_spec["C1"].id,
+                approver_user_id=users_spec["U1"].id,
+                approver_role=ApproverRole.PROCUREMENT,
+                sequence=1,
+                status=ApprovalStatus.DONE,
+            ),
+            ContractApproval(
+                contract_id=contracts_spec["C1"].id,
+                approver_user_id=users_spec["U2"].id,
+                approver_role=ApproverRole.LEGAL,
+                sequence=2,
+                status=ApprovalStatus.IN_REVIEW,
+                due_date=date(2026, 12, 10),
+            ),
+            ContractApproval(
+                contract_id=contracts_spec["C1"].id,
+                approver_user_id=users_spec["U3"].id,
+                approver_role=ApproverRole.FINANCE,
+                sequence=3,
+                status=ApprovalStatus.PENDING,
+                due_date=date(2026, 12, 15),
+            ),
+            # C2
+            ContractApproval(
+                contract_id=contracts_spec["C2"].id,
+                approver_user_id=users_spec["U1"].id,
+                approver_role=ApproverRole.PROCUREMENT,
+                sequence=1,
+                status=ApprovalStatus.PENDING,
+                due_date=date(2026, 12, 3),
+            ),
+            ContractApproval(
+                contract_id=contracts_spec["C2"].id,
+                approver_user_id=users_spec["U2"].id,
+                approver_role=ApproverRole.LEGAL,
+                sequence=2,
+                status=ApprovalStatus.PENDING,
+                due_date=date(2026, 12, 8),
+            ),
+            # C3
+            ContractApproval(
+                contract_id=contracts_spec["C3"].id,
+                approver_user_id=users_spec["U1"].id,
+                approver_role=ApproverRole.PROCUREMENT,
+                sequence=1,
+                status=ApprovalStatus.PENDING,
+                due_date=date(2026, 12, 18),
+            ),
+            ContractApproval(
+                contract_id=contracts_spec["C3"].id,
+                approver_user_id=users_spec["U4"].id,
+                approver_role=ApproverRole.SECURITY,
+                sequence=2,
+                status=ApprovalStatus.PENDING,
+                due_date=date(2027, 1, 10),
+            ),
+            # C4
+            ContractApproval(
+                contract_id=contracts_spec["C4"].id,
+                approver_user_id=users_spec["U1"].id,
+                approver_role=ApproverRole.PROCUREMENT,
+                sequence=1,
+                status=ApprovalStatus.DONE,
+            ),
+            ContractApproval(
+                contract_id=contracts_spec["C4"].id,
+                approver_user_id=users_spec["U3"].id,
+                approver_role=ApproverRole.FINANCE,
+                sequence=2,
+                status=ApprovalStatus.PENDING,
+                due_date=date(2026, 12, 20),
+            ),
+            # C5
+            ContractApproval(
+                contract_id=contracts_spec["C5"].id,
+                approver_user_id=users_spec["U1"].id,
+                approver_role=ApproverRole.PROCUREMENT,
+                sequence=1,
+                status=ApprovalStatus.DONE,
+            ),
+            ContractApproval(
+                contract_id=contracts_spec["C5"].id,
+                approver_user_id=users_spec["U3"].id,
+                approver_role=ApproverRole.FINANCE,
+                sequence=2,
+                status=ApprovalStatus.DONE,
+            ),
+        ]
+        db.add_all(approvals)
+
+        # 5. Versions & synthetic files (C1..C5; C6 has none)
+        versions_data = [
+            (
+                "C1",
+                1,
+                VersionStatus.SUPERSEDED,
+                "Apex_Support_Renewal_v1.pdf",
+                PDF_MIME,
+                datetime(2026, 9, 2, 10, 0, tzinfo=timezone.utc),
+                "Initial renewal draft from supplier.",
+            ),
+            (
+                "C1",
+                2,
+                VersionStatus.SUPERSEDED,
+                "Apex_Support_Renewal_v2.pdf",
+                PDF_MIME,
+                datetime(2026, 10, 10, 14, 30, tzinfo=timezone.utc),
+                "Updated SLA credits and notice clause.",
+            ),
+            (
+                "C1",
+                3,
+                VersionStatus.APPROVED,
+                "Apex_Support_Renewal_v3.pdf",
+                PDF_MIME,
+                datetime(2026, 11, 12, 9, 14, tzinfo=timezone.utc),
+                "Approved commercial terms for renewal.",
+            ),
+            (
+                "C2",
+                1,
+                VersionStatus.APPROVED,
+                "Orbit_Courier_SLA_v1.pdf",
+                PDF_MIME,
+                datetime(2026, 10, 20, 11, 0, tzinfo=timezone.utc),
+                "Baseline executed Courier SLA.",
+            ),
+            (
+                "C2",
+                2,
+                VersionStatus.DRAFT,
+                "Orbit_Courier_SLA_v2.pdf",
+                PDF_MIME,
+                datetime(2026, 11, 18, 16, 15, tzinfo=timezone.utc),
+                "Draft amendment for Q1 rate card.",
+            ),
+            (
+                "C3",
+                1,
+                VersionStatus.DRAFT,
+                "Vertex_Licence_Renewal_v1.docx",
+                DOCX_MIME,
+                datetime(2026, 11, 15, 10, 30, tzinfo=timezone.utc),
+                "Redlined licence renewal draft awaiting security review.",
+            ),
+            (
+                "C4",
+                1,
+                VersionStatus.APPROVED,
+                "Northwind_Hosting_v1.pdf",
+                PDF_MIME,
+                datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc),
+                "Approved cloud hosting master agreement.",
+            ),
+            (
+                "C5",
+                1,
+                VersionStatus.APPROVED,
+                "Meridian_Cleaning_v1.pdf",
+                PDF_MIME,
+                datetime(2025, 9, 25, 15, 0, tzinfo=timezone.utc),
+                "Executed facilities cleaning agreement.",
+            ),
+        ]
+
+        meera_id = users_spec["U1"].id
+        version_rows: list[ContractVersion] = []
+        audit_rows: list[AuditEvent] = []
+
+        # Supplier + Contract creation audit events
+        for skey, sup in suppliers_spec.items():
+            audit_rows.append(
+                AuditEvent(
+                    entity_type="SUPPLIER",
+                    entity_id=sup.id,
+                    contract_id=None,
+                    action=AuditAction.SUPPLIER_CREATED,
+                    actor_user_id=meera_id,
+                    occurred_at=datetime(2026, 9, 1, 9, 0, tzinfo=timezone.utc),
+                    details={"supplier_code": sup.supplier_code, "name": sup.name},
+                )
+            )
+
+        for ckey, con in contracts_spec.items():
+            audit_rows.append(
+                AuditEvent(
+                    entity_type="CONTRACT",
+                    entity_id=con.id,
+                    contract_id=con.id,
+                    action=AuditAction.CONTRACT_CREATED,
+                    actor_user_id=meera_id,
+                    occurred_at=datetime(2026, 9, 1, 10, 0, tzinfo=timezone.utc),
+                    details={"contract_ref": con.contract_ref, "title": con.title},
+                )
+            )
+
+        for ckey, vno, vstatus, fname, mime, uploaded_at, note in versions_data:
+            con = contracts_spec[ckey]
+            body = [
+                f"Contract Ref: {con.contract_ref}",
+                f"Supplier: {suppliers_spec['S' + ckey[1]].name}",
+                f"Version: v{vno} ({vstatus.value})",
+                f"Start Date: {con.start_date.isoformat()}  |  Expiry Date: {con.expiry_date.isoformat()}",
+                f"Notice Period: {con.notice_period_days} days",
+                f"Note: {note}",
+                "Synthetic MVP1 document generated for Northstar Contract Workspace.",
+            ]
+            if mime == PDF_MIME:
+                payload = build_synthetic_pdf(
+                    f"{con.contract_ref} - v{vno}",
+                    con.title.replace("\u2013", "-"),
+                    body,
+                )
+            else:
+                payload = build_synthetic_docx(
+                    f"{con.contract_ref} - v{vno}",
+                    con.title,
+                    body,
+                )
+
+            digest = hashlib.sha256(payload).hexdigest()
+            storage_key = f"contracts/{con.id}/v{vno}/{fname}"
+            storage.save(storage_key, payload)
+
+            ver_id = uuid.uuid4()
+            ver = ContractVersion(
+                id=ver_id,
+                contract_id=con.id,
+                version_no=vno,
+                version_status=vstatus,
+                file_name=fname,
+                mime_type=mime,
+                size_bytes=len(payload),
+                sha256=digest,
+                storage_key=storage_key,
+                note=note,
+                uploaded_by=meera_id,
+                uploaded_at=uploaded_at,
+            )
+            version_rows.append(ver)
+            audit_rows.append(
+                AuditEvent(
+                    entity_type="CONTRACT_VERSION",
+                    entity_id=ver_id,
+                    contract_id=con.id,
+                    action=AuditAction.VERSION_UPLOADED,
+                    actor_user_id=meera_id,
+                    occurred_at=uploaded_at,
+                    details={
+                        "version_no": vno,
+                        "version_status": vstatus.value,
+                        "file_name": fname,
+                    },
+                )
+            )
+
+        for ckey in ("C1", "C2", "C3", "C4", "C5"):
+            con = contracts_spec[ckey]
+            audit_rows.append(
+                AuditEvent(
+                    entity_type="CONTRACT",
+                    entity_id=con.id,
+                    contract_id=con.id,
+                    action=AuditAction.APPROVERS_ASSIGNED,
+                    actor_user_id=meera_id,
+                    occurred_at=datetime(2026, 11, 19, 10, 0, tzinfo=timezone.utc),
+                    details={"contract_ref": con.contract_ref},
+                )
+            )
+
+        db.add_all(version_rows)
+        db.add_all(audit_rows)
+
+        # Advance sequences so next generated references start at SUP-0007 / NS-2026-0007
+        db.execute(text("SELECT setval('northstar.supplier_code_seq', 6, true)"))
+        db.execute(text("SELECT setval('northstar.contract_ref_seq', 6, true)"))
+
+        db.commit()
+        print("Seeded 8 users, 6 suppliers, 6 contracts, 11 approvals, 8 versions, and audit events.")
+
+
+if __name__ == "__main__":
+    seed_database()
