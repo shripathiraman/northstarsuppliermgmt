@@ -1,8 +1,9 @@
 """Approver assignment and BR-11 no-self-approval enforcement."""
 
 import uuid
+from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.errors import AppError
@@ -20,6 +21,7 @@ from app.models.user import User
 from app.repositories.contract_repository import require_visible_contract
 from app.schemas.contract import ApprovalInput
 from app.services.audit_service import record_audit_event, record_permission_denied
+from app.services.contract_service import select_current_version
 
 
 def list_approvers(
@@ -34,17 +36,22 @@ def list_approvers(
     return sorted(contract.approvals, key=lambda a: a.sequence)
 
 
-def replace_approvers(
-    db: Session,
-    contract_id: uuid.UUID,
-    approvers: list[ApprovalInput],
-    actor: User,
-) -> list[ContractApproval]:
-    """Replace the approver list for a contract (BR-11 no self-approval, no duplicates)."""
-    contract = db.get(Contract, contract_id)
-    if contract is None:
-        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+def _serialize_approval(row: ContractApproval) -> dict[str, Any]:
+    """Build an immutable audit snapshot of an approval row."""
+    return {
+        "approval_id": str(row.id),
+        "approver_user_id": str(row.approver_user_id),
+        "approver_role": row.approver_role.value,
+        "sequence": row.sequence,
+        "status": row.status.value,
+        "due_date": row.due_date.isoformat() if row.due_date else None,
+    }
 
+
+def _validate_approver_inputs(
+    db: Session, contract: Contract, approvers: list[ApprovalInput]
+) -> None:
+    """Validate statuses, BR-11 no self-approval, no duplicates, and active users."""
     seen_users: set[uuid.UUID] = set()
     for item in approvers:
         if item.status not in (
@@ -90,23 +97,133 @@ def replace_approvers(
                 details=[{"field": "approver_user_id", "issue": f"unknown user: {uid}"} for uid in missing],
             )
 
-    db.execute(delete(ContractApproval).where(ContractApproval.contract_id == contract_id))
-    db.flush()
 
-    new_rows: list[ContractApproval] = []
+def _update_existing_approval(
+    row: ContractApproval,
+    item: ApprovalInput,
+    sequence: int,
+) -> dict[str, Any] | None:
+    """Update an existing approval row in place while preserving prior decisions."""
+    before = _serialize_approval(row)
+    requested_status = ApprovalStatus(item.status.value)
+    if (
+        row.status in (ApprovalStatus.DONE, ApprovalStatus.RETURNED)
+        and row.approver_role == item.approver_role
+    ):
+        next_status = row.status
+    else:
+        next_status = requested_status
+
+    if row.approver_role != item.approver_role:
+        row.approver_role = item.approver_role
+    if row.sequence != sequence:
+        row.sequence = sequence
+    if row.status != next_status:
+        row.status = next_status
+    if row.due_date != item.due_date:
+        row.due_date = item.due_date
+
+    after = _serialize_approval(row)
+    return {"before": before, "after": after} if before != after else None
+
+
+def _apply_approver_diff(
+    db: Session,
+    contract_id: uuid.UUID,
+    existing_rows: list[ContractApproval],
+    approvers: list[ApprovalInput],
+) -> tuple[list[ContractApproval], dict[str, Any]]:
+    """Apply incremental deletes, updates, and inserts and return audit diff details."""
+    previous_snapshot = [_serialize_approval(row) for row in existing_rows]
+    existing_by_user = {row.approver_user_id: row for row in existing_rows}
+    incoming_user_ids = {item.approver_user_id for item in approvers}
+
+    removed: list[dict[str, Any]] = []
+    for row in existing_rows:
+        if row.approver_user_id not in incoming_user_ids:
+            removed.append(_serialize_approval(row))
+            db.delete(row)
+    if removed:
+        db.flush()
+
+    updated: list[dict[str, Any]] = []
+    added_rows: list[ContractApproval] = []
+    final_rows: list[ContractApproval] = []
+
     for idx, item in enumerate(approvers, start=1):
-        new_rows.append(
-            ContractApproval(
+        seq = item.sequence if item.sequence is not None else idx
+        existing = existing_by_user.get(item.approver_user_id)
+        if existing is not None:
+            change = _update_existing_approval(existing, item, seq)
+            if change is not None:
+                updated.append(change)
+            final_rows.append(existing)
+        else:
+            new_row = ContractApproval(
                 contract_id=contract_id,
                 approver_user_id=item.approver_user_id,
                 approver_role=item.approver_role,
-                sequence=item.sequence if item.sequence is not None else idx,
+                sequence=seq,
                 status=ApprovalStatus(item.status.value),
                 due_date=item.due_date,
             )
+            db.add(new_row)
+            added_rows.append(new_row)
+            final_rows.append(new_row)
+
+    db.flush()
+
+    details = {
+        "count": len(final_rows),
+        "previous": previous_snapshot,
+        "current": [
+            _serialize_approval(row) for row in sorted(final_rows, key=lambda r: r.sequence)
+        ],
+        "added": [_serialize_approval(row) for row in added_rows],
+        "removed": removed,
+        "updated": updated,
+    }
+    return final_rows, details
+
+
+def replace_approvers(
+    db: Session,
+    contract_id: uuid.UUID,
+    approvers: list[ApprovalInput],
+    actor: User,
+) -> list[ContractApproval]:
+    """Diff-update the approver list while preserving existing decisions and full audit history."""
+    contract = db.scalar(
+        select(Contract).where(Contract.id == contract_id).with_for_update()
+    )
+    if contract is None:
+        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+
+    if contract.status in (
+        ContractStatus.SIGNED,
+        ContractStatus.ACTIVE,
+        ContractStatus.TERMINATED,
+    ):
+        raise AppError(
+            422,
+            "APPROVALS_LOCKED",
+            f"Approvers cannot be modified when contract status is {contract.status.value}.",
+            details=[{"field": "approvers", "issue": f"contract is {contract.status.value}"}],
         )
-    db.add_all(new_rows)
-    if contract.status == ContractStatus.APPROVED:
+
+    _validate_approver_inputs(db, contract, approvers)
+
+    existing_rows = list(
+        db.scalars(
+            select(ContractApproval)
+            .where(ContractApproval.contract_id == contract_id)
+            .order_by(ContractApproval.sequence.asc())
+        ).all()
+    )
+    final_rows, diff_details = _apply_approver_diff(db, contract_id, existing_rows, approvers)
+
+    all_done = bool(final_rows) and all(r.status == ApprovalStatus.DONE for r in final_rows)
+    if contract.status == ContractStatus.APPROVED and not all_done:
         contract.status = ContractStatus.IN_REVIEW
         record_audit_event(
             db,
@@ -117,7 +234,6 @@ def replace_approvers(
             actor_user_id=actor.id,
             details={"changed_fields": ["status"]},
         )
-    db.flush()
 
     record_audit_event(
         db,
@@ -126,7 +242,7 @@ def replace_approvers(
         contract_id=contract_id,
         action=AuditAction.APPROVERS_ASSIGNED,
         actor_user_id=actor.id,
-        details={"count": len(new_rows)},
+        details=diff_details,
     )
     db.commit()
 
@@ -203,6 +319,34 @@ def _promote_latest_draft_on_full_approval(
         )
 
 
+def _build_decision_details(
+    db: Session,
+    contract_id: uuid.UUID,
+    my_approval: ContractApproval,
+    decision: ApprovalStatus,
+    previous_status: ApprovalStatus,
+    note: str | None,
+) -> dict[str, Any]:
+    """Assemble audit details including prior status, current document version, and note."""
+    versions = list(
+        db.scalars(
+            select(ContractVersion).where(ContractVersion.contract_id == contract_id)
+        ).all()
+    )
+    current_ver, _ = select_current_version(versions)
+    details: dict[str, Any] = {
+        "decision": decision.value,
+        "previous_status": previous_status.value,
+        "approver_role": my_approval.approver_role.value,
+    }
+    if current_ver is not None:
+        details["version_id"] = str(current_ver.id)
+        details["version_no"] = current_ver.version_no
+    if note and note.strip():
+        details["note"] = note.strip()
+    return details
+
+
 def submit_decision(
     db: Session,
     *,
@@ -260,26 +404,18 @@ def submit_decision(
         )
         raise AppError(403, "FORBIDDEN", "You are not assigned as an approver on this contract.")
 
-    if decision == ApprovalStatus.DONE:
-        has_doc = db.scalar(
-            select(ContractVersion.id)
-            .where(ContractVersion.contract_id == contract_id)
-            .limit(1)
+    if decision == ApprovalStatus.DONE and not db.scalar(
+        select(ContractVersion.id).where(ContractVersion.contract_id == contract_id).limit(1)
+    ):
+        raise AppError(
+            422,
+            "NO_DOCUMENT_TO_APPROVE",
+            "A document version must be uploaded before approving.",
         )
-        if has_doc is None:
-            raise AppError(
-                422,
-                "NO_DOCUMENT_TO_APPROVE",
-                "A document version must be uploaded before approving.",
-            )
 
+    previous_status = my_approval.status
     my_approval.status = decision
-    details: dict[str, str] = {
-        "decision": decision.value,
-        "approver_role": my_approval.approver_role.value,
-    }
-    if note and note.strip():
-        details["note"] = note.strip()
+    details = _build_decision_details(db, contract_id, my_approval, decision, previous_status, note)
 
     record_audit_event(
         db,

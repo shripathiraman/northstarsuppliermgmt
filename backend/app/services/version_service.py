@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 from fastapi import UploadFile
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import get_settings
@@ -134,23 +134,37 @@ def _validate_signed_upload_ready(db: Session, contract_id: uuid.UUID) -> None:
 
 def _invalidate_stale_reviews_on_new_draft(
     db: Session, contract: Contract, actor: User
-) -> None:
+) -> list[dict[str, str]]:
     """Reset prior approval decisions when a new non-signed draft is uploaded."""
     if contract.status not in (
         ContractStatus.DRAFT,
         ContractStatus.IN_REVIEW,
         ContractStatus.APPROVED,
     ):
-        return
+        return []
 
-    db.execute(
-        update(ContractApproval)
-        .where(
-            ContractApproval.contract_id == contract.id,
-            ContractApproval.status.in_([ApprovalStatus.DONE, ApprovalStatus.RETURNED]),
-        )
-        .values(status=ApprovalStatus.PENDING)
+    stale_rows = list(
+        db.scalars(
+            select(ContractApproval)
+            .where(
+                ContractApproval.contract_id == contract.id,
+                ContractApproval.status.in_([ApprovalStatus.DONE, ApprovalStatus.RETURNED]),
+            )
+            .order_by(ContractApproval.sequence.asc())
+        ).all()
     )
+    reset_approvals = [
+        {
+            "approval_id": str(row.id),
+            "approver_user_id": str(row.approver_user_id),
+            "approver_role": row.approver_role.value,
+            "previous_status": row.status.value,
+        }
+        for row in stale_rows
+    ]
+    for row in stale_rows:
+        row.status = ApprovalStatus.PENDING
+
     if contract.status == ContractStatus.APPROVED:
         contract.status = ContractStatus.IN_REVIEW
         record_audit_event(
@@ -162,6 +176,7 @@ def _invalidate_stale_reviews_on_new_draft(
             actor_user_id=actor.id,
             details={"changed_fields": ["status"]},
         )
+    return reset_approvals
 
 
 def upload_version(
@@ -199,10 +214,11 @@ def upload_version(
     if contract is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
 
+    reset_approvals: list[dict[str, str]] = []
     if is_signed:
         _validate_signed_upload_ready(db, contract_id)
     else:
-        _invalidate_stale_reviews_on_new_draft(db, contract, actor)
+        reset_approvals = _invalidate_stale_reviews_on_new_draft(db, contract, actor)
 
     max_vno = (
         db.scalar(
@@ -236,6 +252,15 @@ def upload_version(
         logger.error("Document storage unavailable during version upload: %s", exc)
         raise AppError(503, "STORAGE_UNAVAILABLE", "Document storage is unavailable.") from exc
 
+    details: dict[str, object] = {
+        "version_no": next_vno,
+        "version_status": VersionStatus.DRAFT.value,
+        "is_signed": is_signed,
+        "file_name": safe_name,
+    }
+    if reset_approvals:
+        details["reset_approvals"] = reset_approvals
+
     record_audit_event(
         db,
         entity_type="CONTRACT_VERSION",
@@ -243,12 +268,7 @@ def upload_version(
         contract_id=contract_id,
         action=AuditAction.SIGNED_COPY_UPLOADED if is_signed else AuditAction.VERSION_UPLOADED,
         actor_user_id=actor.id,
-        details={
-            "version_no": next_vno,
-            "version_status": VersionStatus.DRAFT.value,
-            "is_signed": is_signed,
-            "file_name": safe_name,
-        },
+        details=details,
     )
     db.commit()
 

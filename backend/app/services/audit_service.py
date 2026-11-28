@@ -111,6 +111,28 @@ def _format_approval_decided(details: dict[str, Any]) -> str:
     return f"Review {decision} ({role})" if decision and role else "Approval decision recorded"
 
 
+def _format_approvers_assigned(details: dict[str, Any]) -> str:
+    count = details.get("count")
+    previous = details.get("previous")
+    added = details.get("added") or []
+    removed = details.get("removed") or []
+    updated = details.get("updated") or []
+    if isinstance(previous, list) and previous and (added or removed or updated):
+        parts: list[str] = []
+        if added:
+            parts.append(f"+{len(added)} added")
+        if removed:
+            parts.append(f"-{len(removed)} removed")
+        if updated:
+            parts.append(f"{len(updated)} updated")
+        return (
+            f"Approvers updated ({count}: {', '.join(parts)})"
+            if count is not None
+            else "Approvers updated"
+        )
+    return f"Approvers assigned ({count})" if count is not None else "Approvers assigned"
+
+
 def _format_with_key(template: str, key: str, fallback: str, details: dict[str, Any]) -> str:
     val = details.get(key)
     return template.format(val=val) if val is not None else fallback
@@ -128,9 +150,7 @@ _ACTIVITY_FORMATTERS: dict[AuditAction, Any] = {
     AuditAction.SIGNED_COPY_UPLOADED: lambda d: _format_with_key(
         "Signed copy v{val} uploaded", "version_no", "Signed copy uploaded", d
     ),
-    AuditAction.APPROVERS_ASSIGNED: lambda d: _format_with_key(
-        "Approvers assigned ({val})", "count", "Approvers assigned", d
-    ),
+    AuditAction.APPROVERS_ASSIGNED: _format_approvers_assigned,
     AuditAction.APPROVAL_DECIDED: _format_approval_decided,
     AuditAction.DOCUMENT_VIEWED: lambda d: _format_with_key(
         "Document viewed · v{val}", "version_no", "Document viewed", d

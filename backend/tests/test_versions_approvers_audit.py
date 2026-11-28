@@ -620,3 +620,128 @@ def test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval(
         ).status_code
         == 403
     )
+
+
+def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
+    client, db_session, auth_headers
+):
+    """Q61: PUT /approvers preserves retained approval IDs/decisions, locks post-sign, and audits full diff."""
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    sofia_hdr = auth_headers("sofia.marques@northstar.test")
+
+    c4 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
+    c5 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0005"))
+    c6 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0006"))
+    meera = db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    sofia = db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
+    daniel = db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
+    lucas = db_session.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
+    assert c4 and c5 and c6 and meera and sofia and daniel and lucas
+
+    # Record initial approval row IDs on C4 (Meera DONE, Sofia PENDING)
+    before = client.get(f"/api/v1/contracts/{c4.id}/approvers", headers=meera_hdr).json()
+    before_by_user = {row["approver_user_id"]: row for row in before}
+    meera_approval_id = before_by_user[str(meera.id)]["id"]
+    sofia_approval_id = before_by_user[str(sofia.id)]["id"]
+    assert before_by_user[str(meera.id)]["status"] == "DONE"
+
+    # Sofia submits RETURNED decision; check APPROVAL_DECIDED captures version and previous_status
+    r_ret = client.post(
+        f"/api/v1/contracts/{c4.id}/approvers/decision",
+        json={"decision": "RETURNED", "note": "Need SLA cap clarification"},
+        headers=sofia_hdr,
+    )
+    assert r_ret.status_code == 200
+    dec_ev = db_session.scalar(
+        select(AuditEvent)
+        .where(
+            AuditEvent.contract_id == c4.id,
+            AuditEvent.action == AuditAction.APPROVAL_DECIDED,
+            AuditEvent.actor_user_id == sofia.id,
+        )
+        .order_by(AuditEvent.occurred_at.desc())
+    )
+    assert dec_ev is not None
+    assert dec_ev.details["decision"] == "RETURNED"
+    assert dec_ev.details["previous_status"] == "PENDING"
+    assert dec_ev.details["version_no"] == 1
+    assert dec_ev.details["note"] == "Need SLA cap clarification"
+
+    # PUT /approvers retains Meera (passing PENDING as required by schema) and replaces Sofia with Lucas
+    r_put = client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={
+            "approvers": [
+                {"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT", "sequence": 1, "status": "PENDING"},
+                {"approver_user_id": str(lucas.id), "approver_role": "SECURITY", "sequence": 2, "status": "IN_REVIEW"},
+            ]
+        },
+        headers=meera_hdr,
+    )
+    assert r_put.status_code == 200
+    after_by_user = {row["approver_user_id"]: row for row in r_put.json()}
+
+    # Retained approver keeps both their original approval ID and earlier DONE decision
+    assert after_by_user[str(meera.id)]["id"] == meera_approval_id
+    assert after_by_user[str(meera.id)]["status"] == "DONE"
+    assert after_by_user[str(lucas.id)]["status"] == "IN_REVIEW"
+
+    # Audit event stores full diff including removed Sofia's RETURNED decision
+    assign_ev = db_session.scalar(
+        select(AuditEvent)
+        .where(
+            AuditEvent.contract_id == c4.id,
+            AuditEvent.action == AuditAction.APPROVERS_ASSIGNED,
+        )
+        .order_by(AuditEvent.occurred_at.desc())
+    )
+    assert assign_ev is not None
+    assert assign_ev.details["count"] == 2
+    assert len(assign_ev.details["previous"]) == 2
+    assert len(assign_ev.details["current"]) == 2
+    assert [r["approver_user_id"] for r in assign_ev.details["removed"]] == [str(sofia.id)]
+    assert assign_ev.details["removed"][0]["approval_id"] == sofia_approval_id
+    assert assign_ev.details["removed"][0]["status"] == "RETURNED"
+    assert [a["approver_user_id"] for a in assign_ev.details["added"]] == [str(lucas.id)]
+    assert assign_ev.details["updated"] == []
+
+    # Uploading a new draft resets Meera's DONE decision and records reset_approvals in VERSION_UPLOADED
+    pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+    r_draft = client.post(
+        f"/api/v1/contracts/{c4.id}/versions",
+        data={"version_status": "DRAFT", "note": "Clarified SLA cap"},
+        files={"file": ("C4_v2.pdf", pdf_bytes, "application/pdf")},
+        headers=meera_hdr,
+    )
+    assert r_draft.status_code == 201
+    ver_ev = db_session.scalar(
+        select(AuditEvent)
+        .where(
+            AuditEvent.contract_id == c4.id,
+            AuditEvent.action == AuditAction.VERSION_UPLOADED,
+        )
+        .order_by(AuditEvent.occurred_at.desc())
+    )
+    assert ver_ev is not None
+    assert ver_ev.details["reset_approvals"] == [
+        {
+            "approval_id": meera_approval_id,
+            "approver_user_id": str(meera.id),
+            "approver_role": "PROCUREMENT",
+            "previous_status": "DONE",
+        }
+    ]
+
+    # Post-signature/active/terminated contracts lock approver edits (422 APPROVALS_LOCKED)
+    for locked_contract in (c5, c6):
+        r_locked = client.put(
+            f"/api/v1/contracts/{locked_contract.id}/approvers",
+            json={
+                "approvers": [
+                    {"approver_user_id": str(daniel.id), "approver_role": "LEGAL", "sequence": 1, "status": "PENDING"}
+                ]
+            },
+            headers=meera_hdr,
+        )
+        assert r_locked.status_code == 422
+        assert r_locked.json()["error"]["code"] == "APPROVALS_LOCKED"
