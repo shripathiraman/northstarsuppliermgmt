@@ -46,12 +46,11 @@ Outcome of this spec:
 | accessibility-engineering | addyosmani/agent-skills | ✅ | Dialogs, focus, labels, contrast |
 | fastapi-best-practices | ofershap/fastapi-best-practices (based on zhanymkanov/fastapi-best-practices) | ✅ | Every backend change |
 | ui-ux-pro-max | nextlevelbuilder/ui-ux-pro-max-skill | ✅ | Every UI change, design system |
-| **documentation-and-adrs** | addyosmani/agent-skills | ❌ **install in T1** | ADRs, docs index, doc updates |
-| **code-review-and-quality** | addyosmani/agent-skills | ❌ **install in T1** | Review before each commit |
-| **git-workflow-and-versioning** | addyosmani/agent-skills | ❌ **install in T1** | Commit per task, CHANGELOG |
+| documentation-and-adrs | addyosmani/agent-skills | ✅ | ADRs, docs index, doc updates |
+| code-review-and-quality | addyosmani/agent-skills | ✅ | Review before each commit |
+| git-workflow-and-versioning | addyosmani/agent-skills | ✅ | Commit per task, CHANGELOG |
 
-Install the three missing skills with the **same skills CLI that created `skills-lock.json`**, so they land
-in `.claude/skills/` and are recorded in the lock file. If unsure of the command, stop and ask.
+All 13 skills are installed in `.claude/skills/` (real copies, committed in `793b66f`) and recorded in `skills-lock.json`.
 
 ## 3. Scope
 
