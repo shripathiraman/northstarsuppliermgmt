@@ -568,3 +568,101 @@ async def test_ac_13_9_renegotiate_and_terminate_decisions(
         )
     ).json()
     assert detail["next_action"]["text"] == "Renegotiate terms - upload new draft"
+
+
+async def test_ac_13_10_notice_proof_on_time_late_terminate_and_duplicate_409(
+    client, db_session, auth_headers
+):
+    """AC-13.10: Notice proof sets on_time/late, TERMINATE -> TERMINATED, second notice -> 409."""
+    c8, case, _ = await _prepare_all_done_c8_case(client, db_session, auth_headers)
+    term = (
+        await client.post(
+            f"/api/v1/renewals/{case['id']}/decision",
+            json={"decision": "TERMINATE", "reason": "Consolidating IT vendors"},
+            headers={**auth_headers("admin@northstar.test"), "If-Match": f'"{case["version"]}"'},
+        )
+    ).json()
+    assert term["decision"] == "TERMINATE"
+
+    # Contract is still ACTIVE until notice is recorded
+    before = (
+        await client.get(
+            f"/api/v1/contracts/{c8.id}", headers=auth_headers("meera.iyer@northstar.test")
+        )
+    ).json()
+    assert before["status"] == "ACTIVE"
+    assert before["next_action"]["text"] == "Send termination notice"
+
+    # Record notice on time (C8 notice_deadline is 2026-12-02)
+    notice = await client.post(
+        f"/api/v1/renewals/{case['id']}/notice",
+        json={
+            "sent_at": "2026-11-30T10:00:00Z",
+            "method": "EMAIL",
+            "reference": "TERM-C8-2026-001",
+        },
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{term["version"]}"'},
+    )
+    assert notice.status_code == 200, notice.text
+    n_body = notice.json()
+    assert n_body["notice_on_time"] is True
+    assert n_body["notice_method"] == "EMAIL"
+    assert n_body["notice_reference"] == "TERM-C8-2026-001"
+
+    # Contract transitioned to TERMINATED
+    after = (
+        await client.get(
+            f"/api/v1/contracts/{c8.id}", headers=auth_headers("meera.iyer@northstar.test")
+        )
+    ).json()
+    assert after["status"] == "TERMINATED"
+
+    # Second notice -> 409 NOTICE_ALREADY_RECORDED
+    dup = await client.post(
+        f"/api/v1/renewals/{case['id']}/notice",
+        json={
+            "sent_at": "2026-12-01T10:00:00Z",
+            "method": "LETTER",
+            "reference": "TERM-C8-DUP",
+        },
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{n_body["version"]}"'},
+    )
+    assert dup.status_code == 409
+    assert dup.json()["error"]["code"] == "NOTICE_ALREADY_RECORDED"
+
+
+async def test_ac_13_11_due_renewals_list_respects_visibility_and_state(
+    client, db_session, auth_headers, monkeypatch
+):
+    """AC-13.11: GET /renewals/due returns visible due contracts with none/open/decided state."""
+    monkeypatch.setattr(get_auth_settings(), "visibility_mode", "SCOPED")
+    due_before = await client.get(
+        "/api/v1/renewals/due?days=90",
+        headers=auth_headers("kavya.rao@northstar.test"),
+    )
+    assert due_before.status_code == 200, due_before.text
+    items = due_before.json()
+    c8_item = next((i for i in items if i["contract_ref"] == "NS-2026-0008"), None)
+    assert c8_item is not None
+    assert c8_item["renewal_state"] == "none"
+
+    # Start renewal -> state becomes "open"
+    _, case = await _start_c8_renewal(client, db_session, auth_headers)
+    due_open = (
+        await client.get(
+            "/api/v1/renewals/due?days=90",
+            headers=auth_headers("kavya.rao@northstar.test"),
+        )
+    ).json()
+    c8_open = next(i for i in due_open if i["contract_ref"] == "NS-2026-0008")
+    assert c8_open["renewal_state"] == "open"
+    assert c8_open["renewal_case_id"] == case["id"]
+
+    # Legal (Daniel) cannot see C8 in SCOPED mode before being assigned
+    daniel_due = (
+        await client.get(
+            "/api/v1/renewals/due?days=90",
+            headers=auth_headers("daniel.weber@northstar.test"),
+        )
+    ).json()
+    assert all(i["contract_ref"] != "NS-2026-0008" for i in daniel_due)

@@ -13,6 +13,7 @@ from app.core.enums import (
     ApproverRole,
     AuditAction,
     ContractStatus,
+    NoticeMethod,
     RenewalCaseStatus,
     RenewalDecision,
     UserRole,
@@ -21,7 +22,7 @@ from app.core.exceptions import AppError
 from app.notifications import service as notification_service
 from app.renewals import repository
 from app.renewals.models import RenewalCase, RenewalReview
-from app.renewals.schemas import RenewalReviewerIn
+from app.renewals.schemas import DueRenewalItemOut, RenewalReviewerIn
 from app.users.models import User
 
 ELIGIBLE_CONTRACT_STATUSES = {
@@ -664,3 +665,138 @@ async def submit_final_decision(
         await db.flush()
     loaded = await repository.get_renewal_case_by_id(db, case.id)
     return loaded or case
+
+
+async def record_notice_proof(
+    db: AsyncSession,
+    *,
+    case: RenewalCase,
+    contract: Contract,
+    sent_at: datetime,
+    method: NoticeMethod,
+    reference: str,
+    actor: User,
+    expected_version: int,
+    request_path: str,
+    request_method: str,
+    commit: bool = True,
+) -> RenewalCase:
+    """Record notice-sent proof for a decided renewal case (T4, Q27, Q64)."""
+    is_allowed = (
+        actor.role in (UserRole.PROCUREMENT, UserRole.ADMIN)
+        or contract.owner_user_id == actor.id
+    )
+    if not is_allowed:
+        await record_permission_denied(
+            db,
+            actor=actor,
+            method=request_method,
+            path=request_path,
+            status_code=403,
+            error_code="FORBIDDEN",
+            reason="Only Procurement, Admin, or the contract owner can record notice proof",
+            entity_type="RENEWAL_CASE",
+            entity_id=case.id,
+            contract_id=contract.id,
+        )
+        raise AppError(
+            403,
+            "FORBIDDEN",
+            "Only Procurement, Admin, or the contract owner can record notice proof",
+        )
+
+    if case.notice_sent_at is not None:
+        raise AppError(
+            409,
+            "NOTICE_ALREADY_RECORDED",
+            "Notice proof has already been recorded for this renewal case",
+        )
+
+    check_expected_version(case.version, expected_version, entity_label="RenewalCase")
+    if case.status != RenewalCaseStatus.DECIDED.value:
+        raise AppError(
+            409,
+            "INVALID_STATUS",
+            "Notice proof can only be recorded after the final decision",
+        )
+
+    cleaned_ref = reference.strip()
+    if not cleaned_ref:
+        raise AppError(422, "VALIDATION_ERROR", "Notice reference cannot be blank")
+
+    on_time = sent_at.date() <= contract.notice_deadline
+    case.notice_sent_at = sent_at
+    case.notice_method = method.value
+    case.notice_reference = cleaned_ref
+    case.notice_on_time = on_time
+    case.version += 1
+
+    if case.decision == RenewalDecision.TERMINATE.value:
+        contract.status = ContractStatus.TERMINATED
+        contract.next_action_text = None
+        contract.next_action_owner_id = None
+        contract.version += 1
+
+    record_audit_event(
+        db,
+        entity_type="RENEWAL_CASE",
+        entity_id=case.id,
+        contract_id=contract.id,
+        action=AuditAction.RENEWAL_NOTICE_RECORDED,
+        actor_user_id=actor.id,
+        details={
+            "method": method.value,
+            "reference": cleaned_ref,
+            "sent_at": sent_at.isoformat(),
+            "notice_on_time": on_time,
+        },
+    )
+
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    loaded = await repository.get_renewal_case_by_id(db, case.id)
+    return loaded or case
+
+
+async def list_due_renewals(
+    db: AsyncSession, actor: User, *, days: int
+) -> list[DueRenewalItemOut]:
+    """Return visible contracts with notice deadline within N days and their renewal state."""
+    today = business_today()
+    rows = await repository.list_due_renewal_contracts(db, actor, today=today, days=days)
+    items: list[DueRenewalItemOut] = []
+    for contract, supplier_name, cases in rows:
+        open_case = next(
+            (c for c in cases if c.status in (RenewalCaseStatus.OPEN.value, RenewalCaseStatus.IN_REVIEW.value)),
+            None,
+        )
+        decided_case = next(
+            (c for c in cases if c.status == RenewalCaseStatus.DECIDED.value),
+            None,
+        )
+        if open_case is not None:
+            state = "open"
+            case_id = open_case.id
+        elif decided_case is not None:
+            state = "decided"
+            case_id = decided_case.id
+        else:
+            state = "none"
+            case_id = None
+        items.append(
+            DueRenewalItemOut(
+                contract_id=contract.id,
+                contract_ref=contract.contract_ref,
+                title=contract.title,
+                supplier_name=supplier_name,
+                status=contract.status.value,
+                expiry_date=contract.expiry_date,
+                notice_deadline=contract.notice_deadline,
+                days_to_notice=(contract.notice_deadline - today).days,
+                renewal_state=state,
+                renewal_case_id=case_id,
+            )
+        )
+    return items

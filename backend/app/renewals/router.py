@@ -1,6 +1,6 @@
 """FastAPI routes for the renewals domain (CC-04)."""
 
-from fastapi import APIRouter, Depends, Header, Request, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user, require_role
@@ -18,8 +18,10 @@ from app.renewals import service
 from app.renewals.dependencies import valid_visible_renewal_case
 from app.renewals.models import RenewalCase
 from app.renewals.schemas import (
+    DueRenewalItemOut,
     RenewalCaseOut,
     RenewalFinalDecisionRequest,
+    RenewalNoticeRequest,
     RenewalRecommendationRequest,
     RenewalReviewDecisionRequest,
     RenewalReviewersPutRequest,
@@ -83,6 +85,16 @@ async def list_contract_renewals(
     """List renewal cases for a visible contract."""
     cases = await service.list_contract_renewals(db, contract)
     return [RenewalCaseOut.model_validate(c) for c in cases]
+
+
+@router.get("/renewals/due", response_model=list[DueRenewalItemOut])
+async def get_due_renewals(
+    days: int = Query(default=90, ge=1, le=365),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[DueRenewalItemOut]:
+    """List visible contracts with notice deadline within N days and renewal state (T4)."""
+    return await service.list_due_renewals(db, current_user, days=days)
 
 
 @router.get("/renewals/{renewal_id}", response_model=RenewalCaseOut)
@@ -293,6 +305,50 @@ async def post_renewal_decision(
         actor=current_user,
         method="POST",
         path=f"/api/v1/renewals/{case.id}/decision",
+        idempotency_key=idempotency_key,
+        request_hash=compute_request_hash(
+            {"if_match": expected_version, "body": payload.model_dump(mode="json")}
+        ),
+        status_code=status.HTTP_200_OK,
+        execute=_exec,
+    )
+
+
+@router.post("/renewals/{renewal_id}/notice", response_model=RenewalCaseOut)
+async def post_renewal_notice(
+    payload: RenewalNoticeRequest,
+    request: Request,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    current_user: User = Depends(get_current_user),
+    resolved: tuple[RenewalCase, Contract] = Depends(valid_visible_renewal_case),
+    db: AsyncSession = Depends(get_db),
+):
+    """Record notice-sent proof for a decided renewal case (T4)."""
+    case, contract = resolved
+    expected_version = parse_if_match(if_match)
+
+    async def _exec():
+        updated = await service.record_notice_proof(
+            db,
+            case=case,
+            contract=contract,
+            sent_at=payload.sent_at,
+            method=payload.method,
+            reference=payload.reference,
+            actor=current_user,
+            expected_version=expected_version,
+            request_path=request.url.path,
+            request_method=request.method,
+            commit=False,
+        )
+        return RenewalCaseOut.model_validate(updated), {"ETag": format_etag(updated.version)}
+
+    return await run_idempotent(
+        db,
+        actor=current_user,
+        method="POST",
+        path=f"/api/v1/renewals/{case.id}/notice",
         idempotency_key=idempotency_key,
         request_hash=compute_request_hash(
             {"if_match": expected_version, "body": payload.model_dump(mode="json")}

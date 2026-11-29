@@ -47,6 +47,25 @@ class RenewalFinalDecisionRequest(StrictSchema):
     new_notice_period_days: int | None = Field(default=None, ge=0)
 
 
+class RenewalNoticeRequest(StrictSchema):
+    sent_at: datetime
+    method: NoticeMethod
+    reference: str = Field(..., min_length=1, max_length=200)
+
+
+class DueRenewalItemOut(StrictSchema):
+    contract_id: uuid.UUID
+    contract_ref: str
+    title: str
+    supplier_name: str
+    status: str
+    expiry_date: date
+    notice_deadline: date
+    days_to_notice: int
+    renewal_state: str
+    renewal_case_id: uuid.UUID | None = None
+
+
 class RenewalReviewOut(StrictSchema):
     model_config = ConfigDict(from_attributes=True)
 
