@@ -9,3 +9,4 @@ pwdlib[bcrypt]
 pydantic-settings
 httpx
 ruff
+python-multipart

@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from backend.app.auth.dependencies import get_current_user
 from backend.app.auth.passwords import verify_dummy_password, verify_password
@@ -31,9 +32,13 @@ async def login(
     email = str(request.email).strip().lower()
     user = await session.scalar(select(User).where(func.lower(User.email) == email))
     if user is None or not user.active:
-        verify_dummy_password(request.password)
+        await run_in_threadpool(verify_dummy_password, request.password)
         raise ApiError(401, "UNAUTHORIZED", "Email or password is incorrect.")
-    if not verify_password(request.password, user.password_hash):
+    if not await run_in_threadpool(
+        verify_password,
+        request.password,
+        user.password_hash,
+    ):
         raise ApiError(401, "UNAUTHORIZED", "Email or password is incorrect.")
 
     return LoginResponse(

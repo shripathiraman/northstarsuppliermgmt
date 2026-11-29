@@ -1,16 +1,10 @@
-from sqlalchemy import Column, Uuid, exists, or_, select, table, true
+from sqlalchemy import exists, or_, select, true
 from sqlalchemy.sql import ColumnElement, FromClause
 
 from backend.app.config import settings
+from backend.app.models.approval import ContractApproval
 from backend.app.models.user import User
 from backend.app.schemas.auth import UserRole
-
-_approvals = table(
-    "contract_approvals",
-    Column("contract_id", Uuid(as_uuid=True)),
-    Column("approver_user_id", Uuid(as_uuid=True)),
-    schema=settings.database_schema,
-)
 
 
 def visible_contracts(user: User, contracts: FromClause) -> ColumnElement[bool]:
@@ -21,11 +15,9 @@ def visible_contracts(user: User, contracts: FromClause) -> ColumnElement[bool]:
         return true()
 
     approval_exists = exists(
-        select(1)
-        .select_from(_approvals)
-        .where(
-            _approvals.c.contract_id == contracts.c.id,
-            _approvals.c.approver_user_id == user.id,
+        select(1).where(
+            ContractApproval.contract_id == contracts.c.id,
+            ContractApproval.approver_user_id == user.id,
         )
     )
     return or_(

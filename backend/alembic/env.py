@@ -6,14 +6,14 @@ from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from backend.app.config import require_database_url, settings
-from backend.app.models.user import User
+from backend.app.models.base import Base
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = User.metadata
+target_metadata = Base.metadata
 
 
 def include_name(

@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -23,10 +24,18 @@ class Settings(BaseSettings):
     visibility_mode: Literal["ALL", "SCOPED"] = "ALL"
     business_timezone: str = "Europe/Luxembourg"
     environment: Literal["local", "staging", "production"] = "production"
+    document_storage_path: Path = Path("storage")
 
     def model_post_init(self, __context: object) -> None:
         if self.jwt_access_token_expire_minutes <= 0:
             raise ValueError("JWT_ACCESS_TOKEN_EXPIRE_MINUTES must be positive")
+
+    @field_validator("document_storage_path")
+    @classmethod
+    def resolve_document_storage_path(cls, value: Path) -> Path:
+        if not value.is_absolute():
+            value = PROJECT_ROOT / value
+        return value.resolve()
 
     @property
     def database_connect_args(self) -> dict[str, str]:

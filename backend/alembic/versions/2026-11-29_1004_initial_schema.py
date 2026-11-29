@@ -117,7 +117,7 @@ def upgrade() -> None:
     op.create_index(
         "uq_suppliers_name_country_ci",
         "suppliers",
-        [sa.text("lower(name)", quoted=False), "country"],
+        [sa.text("lower(name)"), "country"],
         unique=True,
         schema=SCHEMA,
     )
