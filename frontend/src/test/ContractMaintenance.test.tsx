@@ -5,10 +5,10 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
 import { ApiError } from "../api";
-import { ApprovalsPanel } from "../components/contracts/ApprovalsPanel";
+import { AssignStepsModal } from "../components/contracts/AssignStepsModal";
 import { ContractDetail } from "../components/contracts/ContractDetail";
 import { EditContractModal } from "../components/contracts/EditContractModal";
-import { ManageApproversModal } from "../components/contracts/ManageApproversModal";
+import { ReviewCyclePanel } from "../components/contracts/ReviewCyclePanel";
 import { UploadVersionModal } from "../components/contracts/UploadVersionModal";
 
 const KAVYA: api.UserSummary = {
@@ -68,26 +68,87 @@ function buildContract(overrides: Partial<api.ContractDetail> = {}): api.Contrac
     next_action: null,
     current_version: null,
     current_version_is_approved: false,
-    approvals: [
-      {
-        id: "a1",
-        approver_user_id: MEERA.id,
-        approver_role: "PROCUREMENT",
-        sequence: 1,
-        status: "DONE",
-        due_date: null,
-        approver: MEERA,
-      },
-      {
-        id: "a2",
-        approver_user_id: DANIEL.id,
-        approver_role: "LEGAL",
-        sequence: 2,
-        status: "PENDING",
-        due_date: "2026-12-10",
-        approver: DANIEL,
-      },
-    ],
+    current_cycle: {
+      id: "cyc-1",
+      contract_id: "c1",
+      round_no: 1,
+      current_round: 1,
+      purpose: "INITIAL_APPROVAL",
+      status: "OPEN",
+      contract_version_id: null,
+      baseline_version_id: null,
+      created_by: MEERA.id,
+      submitted_by: null,
+      submitted_at: null,
+      closed_at: null,
+      proposed_value: null,
+      proposed_currency: null,
+      proposed_start_date: null,
+      proposed_expiry_date: null,
+      proposed_notice_period_days: null,
+      proposed_uplift: null,
+      proposed_auto_renewal: null,
+      change_summary: null,
+      renewal_decision: null,
+      renewal_decision_reason: null,
+      renewal_decided_by: null,
+      renewal_decided_at: null,
+      new_expiry_date: null,
+      new_notice_period_days: null,
+      notice_sent_at: null,
+      notice_method: null,
+      notice_reference: null,
+      notice_on_time: null,
+      version: 4,
+      created_at: "2026-11-28T10:00:00Z",
+      updated_at: "2026-11-28T10:00:00Z",
+      round_events: [],
+      steps: [
+        {
+          id: "a1",
+          cycle_id: "cyc-1",
+          reviewer_user_id: MEERA.id,
+          role: "PROCUREMENT",
+          sequence: 1,
+          status: "APPROVED",
+          due_date: null,
+          checklist: null,
+          decision: "APPROVE",
+          decision_category: null,
+          decision_reason: null,
+          owner_response: null,
+          responded_at: null,
+          decided_at: "2026-11-28T10:00:00Z",
+          delegated_from_user_id: null,
+          delegated_at: null,
+          is_overdue: false,
+          reviewer: MEERA,
+          delegated_from: null,
+        },
+        {
+          id: "a2",
+          cycle_id: "cyc-1",
+          reviewer_user_id: DANIEL.id,
+          role: "LEGAL",
+          sequence: 2,
+          status: "PENDING",
+          due_date: "2026-12-10",
+          checklist: null,
+          decision: null,
+          decision_category: null,
+          decision_reason: null,
+          owner_response: null,
+          responded_at: null,
+          decided_at: null,
+          delegated_from_user_id: null,
+          delegated_at: null,
+          is_overdue: false,
+          reviewer: DANIEL,
+          delegated_from: null,
+        },
+      ],
+    },
+    review_cycles: [],
     category: "IT_SERVICES",
     source_reference: null,
     confidential: false,
@@ -139,14 +200,41 @@ describe("Contract detail maintenance actions", () => {
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
   });
 
-  it("AC-10.27 shows Manage approvers only when an action is provided", () => {
+  it("AC-10.27 shows Manage reviewers only for manager roles on an OPEN cycle", () => {
+    const contract = buildContract();
     const { unmount } = render(
-      <ApprovalsPanel approvals={buildContract().approvals} isLoading={false} onManage={vi.fn()} />,
+      <ReviewCyclePanel
+        contract={contract}
+        currentUser={MEERA}
+        submittingCycle={false}
+        onOpenCycle={vi.fn()}
+        onManageSteps={vi.fn()}
+        onSubmitCycle={vi.fn()}
+        onResubmitCycle={vi.fn()}
+        onOpenReviewScreen={vi.fn()}
+        onDelegateStep={vi.fn()}
+        onRecordRenewalOutcome={vi.fn()}
+        onRecordNoticeProof={vi.fn()}
+      />,
     );
-    expect(screen.getByRole("button", { name: /Manage approvers/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Manage reviewers/ })).toBeInTheDocument();
     unmount();
-    render(<ApprovalsPanel approvals={buildContract().approvals} isLoading={false} />);
-    expect(screen.queryByRole("button", { name: /Manage approvers/ })).not.toBeInTheDocument();
+    render(
+      <ReviewCyclePanel
+        contract={contract}
+        currentUser={DANIEL}
+        submittingCycle={false}
+        onOpenCycle={vi.fn()}
+        onManageSteps={vi.fn()}
+        onSubmitCycle={vi.fn()}
+        onResubmitCycle={vi.fn()}
+        onOpenReviewScreen={vi.fn()}
+        onDelegateStep={vi.fn()}
+        onRecordRenewalOutcome={vi.fn()}
+        onRecordNoticeProof={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /Manage reviewers/ })).not.toBeInTheDocument();
   });
 });
 
@@ -290,7 +378,7 @@ describe("UploadVersionModal", () => {
   it("AC-9.19 uploads straight away when no review would be reset", async () => {
     const user = userEvent.setup();
     const uploadSpy = vi.spyOn(api, "uploadContractVersion").mockResolvedValue({ id: "v2" } as api.ContractVersion);
-    const contract = buildContract({ approvals: [] });
+    const contract = buildContract({ current_cycle: null });
     withQuery(<UploadVersionModal contract={contract} onClose={vi.fn()} onUploaded={vi.fn()} />);
 
     await user.upload(screen.getByLabelText("Contract document (PDF or DOCX, max 20 MB)"), pdf());
@@ -310,58 +398,78 @@ describe("UploadVersionModal", () => {
   });
 });
 
-describe("ManageApproversModal", () => {
-  it("AC-10.28 shows decided approvers as locked with no remove button", () => {
-    withQuery(<ManageApproversModal contract={buildContract()} onClose={vi.fn()} onSaved={vi.fn()} />);
-
-    const locked = screen.getByTestId("locked-approver-a1");
-    expect(within(locked).getByText("Meera Iyer")).toBeInTheDocument();
-    expect(within(locked).getByText("Decision recorded – cannot be removed")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Remove approver row 1" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remove approver row 2" })).toBeInTheDocument();
-  });
-
-  it("AC-10.29 does not offer the contract owner as an approver", async () => {
-    const user = userEvent.setup();
-    withQuery(<ManageApproversModal contract={buildContract()} onClose={vi.fn()} onSaved={vi.fn()} />);
-    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
-
-    await user.click(screen.getByRole("button", { name: "Add approver" }));
-    const inputs = screen.getAllByLabelText("Approver");
-    await user.click(inputs[inputs.length - 1]);
-    const listbox = await screen.findByRole("listbox", { name: "Approver 3 users" });
-    expect(within(listbox).queryByRole("option", { name: /Kavya Rao/ })).not.toBeInTheDocument();
-  });
-
-  it("AC-10.30 replacing a pending approver sends the full list with the version", async () => {
+describe("AssignStepsModal", () => {
+  it("AC-10.29 does not offer the contract owner as a reviewer", async () => {
     const user = userEvent.setup();
     const contract = buildContract();
-    const saveSpy = vi.spyOn(api, "replaceContractApprovers").mockResolvedValue(contract.approvals);
+    if (!contract.current_cycle) throw new Error("missing cycle");
+    withQuery(
+      <AssignStepsModal
+        contract={contract}
+        cycle={contract.current_cycle}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        onReload={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+
+    await user.click(screen.getByRole("button", { name: "Add step" }));
+    const userSelects = screen.getAllByLabelText("Reviewer");
+    const lastSelect = userSelects[userSelects.length - 1];
+    expect(within(lastSelect).queryByRole("option", { name: /Kavya Rao/ })).not.toBeInTheDocument();
+  });
+
+  it("AC-10.30 saving steps sends sequence and If-Match header", async () => {
+    const user = userEvent.setup();
+    const contract = buildContract();
+    if (!contract.current_cycle) throw new Error("missing cycle");
+    const saveSpy = vi.spyOn(api, "assignReviewSteps").mockResolvedValue(contract.current_cycle);
     const concurrencySpy = vi.spyOn(api, "withRequestConcurrency");
     const onSaved = vi.fn();
-    withQuery(<ManageApproversModal contract={contract} onClose={vi.fn()} onSaved={onSaved} />);
+    withQuery(
+      <AssignStepsModal
+        contract={contract}
+        cycle={contract.current_cycle}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+        onReload={vi.fn()}
+      />,
+    );
 
-    await user.click(screen.getByRole("button", { name: "Save approvers" }));
+    await user.click(screen.getByRole("button", { name: "Save reviewers" }));
 
     await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
-    expect(saveSpy).toHaveBeenCalledWith("c1", [
-      expect.objectContaining({ approver_user_id: MEERA.id, sequence: 1, status: "PENDING" }),
-      expect.objectContaining({ approver_user_id: DANIEL.id, sequence: 2, status: "PENDING" }),
-    ]);
+    expect(saveSpy).toHaveBeenCalledWith(
+      "cyc-1",
+      [
+        expect.objectContaining({ reviewer_user_id: MEERA.id, sequence: 1 }),
+        expect.objectContaining({ reviewer_user_id: DANIEL.id, sequence: 2 }),
+      ],
+      4,
+    );
     expect(concurrencySpy.mock.calls[0][0]).toMatchObject({ ifMatch: 4 });
     expect(onSaved).toHaveBeenCalled();
   });
 
-  it("AC-10.31 shows the server message when a decided approver is locked", async () => {
+  it("AC-10.31 shows the server message on step assignment error", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "replaceContractApprovers").mockRejectedValue(
-      new ApiError(409, "DECIDED_APPROVER_LOCKED", "An approver who has already decided cannot be removed.", []),
+    const contract = buildContract();
+    if (!contract.current_cycle) throw new Error("missing cycle");
+    vi.spyOn(api, "assignReviewSteps").mockRejectedValue(
+      new ApiError(422, "REQUIRED_ROLE_MISSING", "FINANCE reviewer must be assigned.", []),
     );
-    withQuery(<ManageApproversModal contract={buildContract()} onClose={vi.fn()} onSaved={vi.fn()} />);
+    withQuery(
+      <AssignStepsModal
+        contract={contract}
+        cycle={contract.current_cycle}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        onReload={vi.fn()}
+      />,
+    );
 
-    await user.click(screen.getByRole("button", { name: "Save approvers" }));
-    expect(
-      await screen.findByText("An approver who has already decided cannot be removed."),
-    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save reviewers" }));
+    expect(await screen.findByText("FINANCE reviewer must be assigned.")).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import type { ApproverRole, AssignableApprovalStatus, ContractDetail } from "../../../api";
+import type { ApproverRole, ContractDetail } from "../../../api";
 import { CONTRACT_CATEGORY_LABELS } from "../../../utils/format";
 import type { SearchableSelectOption } from "../../common/SearchableSelect";
 
@@ -27,7 +27,6 @@ export function validateSourceReference(raw: string): string | null {
 
 export const CONTRACT_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
   { value: "DRAFT", label: "Draft" },
-  { value: "IN_REVIEW", label: "In review" },
 ];
 
 export const VERSION_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
@@ -35,22 +34,17 @@ export const VERSION_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
 ];
 
 export const APPROVER_ROLE_OPTIONS: readonly SearchableSelectOption[] = [
-  { value: "PROCUREMENT", label: "Procurement" },
   { value: "LEGAL", label: "Legal" },
   { value: "FINANCE", label: "Finance" },
   { value: "SECURITY", label: "Security" },
-];
-
-export const APPROVER_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
-  { value: "PENDING", label: "Pending" },
-  { value: "IN_REVIEW", label: "In review" },
+  { value: "PROCUREMENT", label: "Procurement" },
 ];
 
 export interface CreateContractWizardProps {
   onCancel: () => void;
   onComplete: (contractId: string) => void;
   canSetConfidential?: boolean;
-  /** Resume an unfinished contract: opens at the first missing step (document, then approvers). */
+  /** Resume an unfinished contract: opens at the first missing step (document, then reviewers). */
   resumeContract?: ContractDetail | null;
 }
 
@@ -60,7 +54,6 @@ export interface ApproverRowDraft {
   key: string;
   approver_role: ApproverRole;
   approver_user_id: string;
-  status: AssignableApprovalStatus;
   due_date: string;
 }
 

@@ -4,34 +4,33 @@ import {
   ApiError,
   fetchContractActivity,
   fetchContractDetail,
-  fetchContractRenewals,
+  fetchContractReviewReadiness,
   fetchContracts,
-  fetchDueRenewals,
+  fetchDueReviews,
   fetchWorkspaceSummary,
-  submitContractForReview,
+  submitReviewCycle,
+  withRequestConcurrency,
   type BucketFilter,
   type ContractDetail as ContractDetailModel,
   type ContractListItem,
-  type RenewalCase,
+  type ReviewCycle,
+  type ReviewCyclePurpose,
+  type ReviewStep,
   type UserSummary,
 } from "../api";
 import { ActivityFeed } from "../components/contracts/ActivityFeed";
-import { ApprovalsPanel } from "../components/contracts/ApprovalsPanel";
+import { AssignStepsModal } from "../components/contracts/AssignStepsModal";
 import { ContractDetail } from "../components/contracts/ContractDetail";
 import { ContractList } from "../components/contracts/ContractList";
 import { CreateContractWizard } from "../components/contracts/CreateContractWizard";
+import { DelegateStepModal } from "../components/contracts/DelegateStepModal";
 import { DocumentViewer } from "../components/contracts/DocumentViewer";
 import { EditContractModal } from "../components/contracts/EditContractModal";
-import { ManageApproversModal } from "../components/contracts/ManageApproversModal";
-import {
-  AssignRenewalReviewersModal,
-  FinalDecisionModal,
-  NoticeProofModal,
-  RecommendationModal,
-  ResubmitRenewalModal,
-  StartRenewalModal,
-} from "../components/contracts/RenewalDialogs";
-import { RenewalSection } from "../components/contracts/RenewalSection";
+import { OpenCycleModal } from "../components/contracts/OpenCycleModal";
+import { RecordNoticeModal } from "../components/contracts/RecordNoticeModal";
+import { RenewalOutcomeModal } from "../components/contracts/RenewalOutcomeModal";
+import { ResubmitCycleModal } from "../components/contracts/ResubmitCycleModal";
+import { ReviewCyclePanel } from "../components/contracts/ReviewCyclePanel";
 import { ReviewPanelModal } from "../components/contracts/ReviewPanelModal";
 import { UploadVersionModal } from "../components/contracts/UploadVersionModal";
 import { NotificationBell } from "../components/layout/NotificationBell";
@@ -42,6 +41,7 @@ import { StatusTiles } from "../components/common/StatusTiles";
 import { SuppliersView } from "../components/suppliers/SuppliersView";
 import { UsersView } from "../components/users/UsersView";
 import { EmailLogPage } from "./EmailLogPage";
+import { createIdempotencyKey } from "../api";
 import {
   normalizePathname,
   resolveViewFromPath,
@@ -105,25 +105,29 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   const [maintenanceDialog, setMaintenanceDialog] = useState<
     | "edit"
     | "upload"
-    | "approvers"
+    | "open-cycle"
+    | "assign-steps"
+    | "resubmit-cycle"
     | "review"
-    | "start-renewal"
-    | "assign-reviewers"
-    | "resubmit-renewal"
-    | "recommend"
-    | "decide-renewal"
+    | "delegate-step"
+    | "renewal-outcome"
     | "record-notice"
     | null
   >(null);
-  const [submittingForReview, setSubmittingForReview] = useState(false);
+  const [defaultCyclePurpose, setDefaultCyclePurpose] =
+    useState<ReviewCyclePurpose>("INITIAL_APPROVAL");
+  const [activeModalCycle, setActiveModalCycle] = useState<ReviewCycle | null>(null);
+  const [delegateTargetStep, setDelegateTargetStep] = useState<ReviewStep | null>(null);
+  const [submittingCycle, setSubmittingCycle] = useState(false);
   const queryClient = useQueryClient();
   const [resumeContract, setResumeContract] = useState<ContractDetailModel | null>(null);
 
   async function refreshAfterContractChange() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["contract-detail"] }),
-      queryClient.invalidateQueries({ queryKey: ["contract-renewals"] }),
-      queryClient.invalidateQueries({ queryKey: ["due-renewals"] }),
+      queryClient.invalidateQueries({ queryKey: ["contract-readiness"] }),
+      queryClient.invalidateQueries({ queryKey: ["due-reviews"] }),
+      queryClient.invalidateQueries({ queryKey: ["review-view"] }),
       queryClient.invalidateQueries({ queryKey: ["contracts"] }),
       queryClient.invalidateQueries({ queryKey: ["workspace-summary"] }),
       queryClient.invalidateQueries({ queryKey: ["contract-activity"] }),
@@ -133,28 +137,35 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
 
   function closeMaintenanceDialog() {
     setMaintenanceDialog(null);
+    setActiveModalCycle(null);
+    setDelegateTargetStep(null);
   }
 
   async function handleContractMaintained() {
-    setMaintenanceDialog(null);
+    closeMaintenanceDialog();
     await refreshAfterContractChange();
   }
 
-  const dueRenewalsQuery = useQuery({
-    queryKey: ["due-renewals"],
-    queryFn: () => fetchDueRenewals(365),
+  const dueReviewsQuery = useQuery({
+    queryKey: ["due-reviews"],
+    queryFn: () => fetchDueReviews(365),
     retry: false,
   });
 
   const openRenewalContractIds = useMemo(() => {
     const ids = new Set<string>();
-    for (const item of dueRenewalsQuery.data ?? []) {
-      if (item.renewal_state === "open") {
+    for (const item of dueReviewsQuery.data ?? []) {
+      if (
+        item.cycle_purpose === "RENEWAL" &&
+        (item.cycle_status === "OPEN" ||
+          item.cycle_status === "IN_REVIEW" ||
+          item.cycle_status === "RETURNED")
+      ) {
         ids.add(item.contract_id);
       }
     }
     return ids;
-  }, [dueRenewalsQuery.data]);
+  }, [dueReviewsQuery.data]);
 
   // 300 ms search debounce
   useEffect(() => {
@@ -234,50 +245,32 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     enabled: selectedContractId !== null,
   });
 
-  const renewalsQuery = useQuery({
-    queryKey: ["contract-renewals", selectedContractId],
+  const readinessQuery = useQuery({
+    queryKey: ["contract-readiness", selectedContractId],
     queryFn: () => {
-      if (!selectedContractId) return Promise.resolve([] as RenewalCase[]);
-      return fetchContractRenewals(selectedContractId);
+      if (!selectedContractId) throw new Error("No contract selected");
+      return fetchContractReviewReadiness(selectedContractId);
     },
     enabled: selectedContractId !== null && detailQuery.isSuccess,
     retry: false,
   });
 
-  const activeRenewalCase = useMemo(
-    () =>
-      renewalsQuery.data?.find(
-        (c) => c.status === "OPEN" || c.status === "IN_REVIEW",
-      ) ?? renewalsQuery.data?.[0],
-    [renewalsQuery.data],
-  );
+  const currentCycle =
+    readinessQuery.data?.cycle ?? detailQuery.data?.current_cycle ?? null;
+  const modalCycle = activeModalCycle ?? currentCycle;
 
-  const pendingApproval = useMemo(
+  const activeUserStep = useMemo(
     () =>
-      detailQuery.data?.status === "IN_REVIEW"
-        ? detailQuery.data.approvals.find(
-            (a) =>
-              a.approver.id === user.id &&
-              (a.status === "PENDING" || a.status === "IN_REVIEW"),
+      currentCycle?.status === "IN_REVIEW"
+        ? currentCycle.steps.find(
+            (s) => s.reviewer_user_id === user.id && s.status === "IN_REVIEW",
           )
         : undefined,
-    [detailQuery.data?.approvals, detailQuery.data?.status, user.id],
+    [currentCycle, user.id],
   );
 
-  const pendingRenewalReview = useMemo(
-    () =>
-      activeRenewalCase?.status === "IN_REVIEW"
-        ? activeRenewalCase.reviews.find(
-            (r) =>
-              r.reviewer_user_id === user.id &&
-              (r.status === "PENDING" || r.status === "IN_REVIEW"),
-          )
-        : undefined,
-    [activeRenewalCase, user.id],
-  );
-
-  const canReviewRole = user.role !== "BUSINESS_OWNER";
-  const hasPendingReview = Boolean(pendingApproval || pendingRenewalReview);
+  const canReviewRole = user.role !== "BUSINESS_OWNER" && !isAdmin;
+  const hasPendingReview = Boolean(activeUserStep);
 
   const activityQuery = useQuery({
     queryKey: ["contract-activity", selectedContractId],
@@ -439,23 +432,11 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 onViewSource={(versionId) => setViewerVersionId(versionId)}
                 onEdit={canWrite ? () => setMaintenanceDialog("edit") : undefined}
                 onUploadVersion={canWrite ? () => setMaintenanceDialog("upload") : undefined}
-                allowUploadDuringRenewal={
-                  activeRenewalCase?.status === "OPEN" ||
-                  activeRenewalCase?.status === "IN_REVIEW"
+                allowUploadDuringCycle={
+                  currentCycle?.status === "OPEN" ||
+                  currentCycle?.status === "IN_REVIEW" ||
+                  currentCycle?.status === "RETURNED"
                 }
-                onSubmitForReview={
-                  canWrite && detailQuery.data?.status === "DRAFT"
-                    ? () => {
-                        const target = detailQuery.data;
-                        if (!target) return;
-                        setSubmittingForReview(true);
-                        void submitContractForReview(target.id, target.version)
-                          .then(() => refreshAfterContractChange())
-                          .finally(() => setSubmittingForReview(false));
-                      }
-                    : undefined
-                }
-                submittingForReview={submittingForReview}
                 onContinueSetup={
                   canWrite && detailQuery.data
                     ? () => {
@@ -466,45 +447,73 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 }
                 showReviewButton={canReviewRole}
                 onReview={
-                  hasPendingReview ? () => setMaintenanceDialog("review") : undefined
+                  hasPendingReview && currentCycle
+                    ? () => {
+                        setActiveModalCycle(currentCycle);
+                        setMaintenanceDialog("review");
+                      }
+                    : undefined
                 }
-                reviewDisabledReason="No pending review assigned to you"
-                renewalSection={
-                  detailQuery.data ? (
-                    <RenewalSection
-                      contract={detailQuery.data}
-                      currentUser={user}
-                      renewalCase={activeRenewalCase}
-                      onStartRenewal={() => setMaintenanceDialog("start-renewal")}
-                      onAssignReviewers={() => setMaintenanceDialog("assign-reviewers")}
-                      onResubmit={() => setMaintenanceDialog("resubmit-renewal")}
-                      onRecommend={() => setMaintenanceDialog("recommend")}
-                      onDecide={() => setMaintenanceDialog("decide-renewal")}
-                      onRecordNotice={() => setMaintenanceDialog("record-notice")}
-                    />
-                  ) : undefined
-                }
+                reviewDisabledReason="No active review step assigned to you"
               />
 
               <aside
-                aria-label="Approvals and activity"
-                className="grid min-h-0 grid-rows-2 gap-4"
+                aria-label="Review cycle and activity"
+                className="grid min-h-0 grid-rows-[auto_1fr] gap-4"
               >
-                <ApprovalsPanel
-                  approvals={detailQuery.data?.approvals}
-                  isLoading={selectedContractId !== null && detailQuery.isLoading}
-                  isPostApproval={Boolean(
-                    detailQuery.data &&
-                      ["SIGNED", "ACTIVE", "TERMINATED"].includes(detailQuery.data.status),
-                  )}
-                  onManage={
-                    canWrite &&
-                    detailQuery.data &&
-                    !["SIGNED", "ACTIVE", "TERMINATED"].includes(detailQuery.data.status)
-                      ? () => setMaintenanceDialog("approvers")
-                      : undefined
-                  }
-                />
+                {detailQuery.data ? (
+                  <ReviewCyclePanel
+                    contract={detailQuery.data}
+                    currentUser={user}
+                    readiness={readinessQuery.data}
+                    submittingCycle={submittingCycle}
+                    onOpenCycle={(purpose) => {
+                      setDefaultCyclePurpose(purpose);
+                      setMaintenanceDialog("open-cycle");
+                    }}
+                    onManageSteps={(cycle) => {
+                      setActiveModalCycle(cycle);
+                      setMaintenanceDialog("assign-steps");
+                    }}
+                    onSubmitCycle={(cycle) => {
+                      setSubmittingCycle(true);
+                      void withRequestConcurrency(
+                        { idempotencyKey: createIdempotencyKey(), ifMatch: cycle.version },
+                        () => submitReviewCycle(cycle.id, cycle.version),
+                      )
+                        .then(() => refreshAfterContractChange())
+                        .finally(() => setSubmittingCycle(false));
+                    }}
+                    onResubmitCycle={(cycle) => {
+                      setActiveModalCycle(cycle);
+                      setMaintenanceDialog("resubmit-cycle");
+                    }}
+                    onOpenReviewScreen={(cycle) => {
+                      setActiveModalCycle(cycle);
+                      setMaintenanceDialog("review");
+                    }}
+                    onDelegateStep={(cycle, step) => {
+                      setActiveModalCycle(cycle);
+                      setDelegateTargetStep(step);
+                      setMaintenanceDialog("delegate-step");
+                    }}
+                    onRecordRenewalOutcome={(cycle) => {
+                      setActiveModalCycle(cycle);
+                      setMaintenanceDialog("renewal-outcome");
+                    }}
+                    onRecordNoticeProof={(cycle) => {
+                      setActiveModalCycle(cycle);
+                      setMaintenanceDialog("record-notice");
+                    }}
+                  />
+                ) : (
+                  <section
+                    aria-label="Review cycle"
+                    className="rounded-md border border-(--color-border) bg-(--color-card) p-4 text-xs text-(--color-muted-foreground)"
+                  >
+                    Select a contract to inspect its review cycle.
+                  </section>
+                )}
                 <ActivityFeed
                   events={activityQuery.data}
                   isLoading={
@@ -533,75 +542,83 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           onUploaded={() => void handleContractMaintained()}
         />
       )}
-      {maintenanceDialog === "approvers" && detailQuery.data && (
-        <ManageApproversModal
+      {maintenanceDialog === "open-cycle" && detailQuery.data && (
+        <OpenCycleModal
           contract={detailQuery.data}
+          defaultPurpose={defaultCyclePurpose}
           onClose={closeMaintenanceDialog}
-          onSaved={() => void handleContractMaintained()}
+          onCreated={() => void handleContractMaintained()}
         />
       )}
-      {maintenanceDialog === "review" && detailQuery.data && (
-        <ReviewPanelModal
-          contract={detailQuery.data}
-          pendingApproval={pendingApproval}
-          pendingRenewalReview={pendingRenewalReview}
-          renewalCase={activeRenewalCase}
-          onViewSource={(versionId) => setViewerVersionId(versionId)}
-          onClose={closeMaintenanceDialog}
-          onSubmitted={() => void refreshAfterContractChange()}
-        />
-      )}
-      {maintenanceDialog === "start-renewal" && detailQuery.data && (
-        <StartRenewalModal
-          contract={detailQuery.data}
-          onClose={closeMaintenanceDialog}
-          onSuccess={() => void handleContractMaintained()}
-        />
-      )}
-      {maintenanceDialog === "assign-reviewers" &&
+      {maintenanceDialog === "assign-steps" &&
         detailQuery.data &&
-        activeRenewalCase && (
-          <AssignRenewalReviewersModal
+        modalCycle && (
+          <AssignStepsModal
             contract={detailQuery.data}
-            renewalCase={activeRenewalCase}
+            cycle={modalCycle}
+            readiness={readinessQuery.data}
             onClose={closeMaintenanceDialog}
-            onSuccess={() => void handleContractMaintained()}
+            onSaved={() => void handleContractMaintained()}
+            onReload={() => void refreshAfterContractChange()}
           />
         )}
-      {maintenanceDialog === "resubmit-renewal" &&
+      {maintenanceDialog === "resubmit-cycle" &&
         detailQuery.data &&
-        activeRenewalCase && (
-          <ResubmitRenewalModal
+        modalCycle && (
+          <ResubmitCycleModal
             contract={detailQuery.data}
-            renewalCase={activeRenewalCase}
+            cycle={modalCycle}
             onClose={closeMaintenanceDialog}
-            onSuccess={() => void handleContractMaintained()}
+            onResubmitted={() => void handleContractMaintained()}
+            onReload={() => void refreshAfterContractChange()}
           />
         )}
-      {maintenanceDialog === "recommend" && activeRenewalCase && (
-        <RecommendationModal
-          renewalCase={activeRenewalCase}
-          onClose={closeMaintenanceDialog}
-          onSuccess={() => void handleContractMaintained()}
-        />
-      )}
-      {maintenanceDialog === "decide-renewal" &&
+      {maintenanceDialog === "review" &&
         detailQuery.data &&
-        activeRenewalCase && (
-          <FinalDecisionModal
+        modalCycle && (
+          <ReviewPanelModal
             contract={detailQuery.data}
-            renewalCase={activeRenewalCase}
+            cycle={modalCycle}
+            currentUser={user}
+            onViewSource={(versionId) => setViewerVersionId(versionId)}
             onClose={closeMaintenanceDialog}
-            onSuccess={() => void handleContractMaintained()}
+            onSubmitted={() => void refreshAfterContractChange()}
           />
         )}
-      {maintenanceDialog === "record-notice" && activeRenewalCase && (
-        <NoticeProofModal
-          renewalCase={activeRenewalCase}
-          onClose={closeMaintenanceDialog}
-          onSuccess={() => void handleContractMaintained()}
-        />
-      )}
+      {maintenanceDialog === "delegate-step" &&
+        detailQuery.data &&
+        modalCycle &&
+        delegateTargetStep && (
+          <DelegateStepModal
+            contract={detailQuery.data}
+            cycle={modalCycle}
+            step={delegateTargetStep}
+            onClose={closeMaintenanceDialog}
+            onDelegated={() => void handleContractMaintained()}
+          />
+        )}
+      {maintenanceDialog === "renewal-outcome" &&
+        detailQuery.data &&
+        modalCycle && (
+          <RenewalOutcomeModal
+            contract={detailQuery.data}
+            cycle={modalCycle}
+            onClose={closeMaintenanceDialog}
+            onSaved={() => void handleContractMaintained()}
+            onReload={() => void refreshAfterContractChange()}
+          />
+        )}
+      {maintenanceDialog === "record-notice" &&
+        detailQuery.data &&
+        modalCycle && (
+          <RecordNoticeModal
+            contract={detailQuery.data}
+            cycle={modalCycle}
+            onClose={closeMaintenanceDialog}
+            onSaved={() => void handleContractMaintained()}
+            onReload={() => void refreshAfterContractChange()}
+          />
+        )}
 
       {/* View Source Document Modal (S4) */}
       {viewerVersionId && detailQuery.data && (

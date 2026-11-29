@@ -2,10 +2,9 @@ import type { UserSummary } from "./auth";
 import {
   apiFetch,
   apiFetchBlob,
-  createIdempotencyKey,
-  withRequestConcurrency,
   type FileStreamResult,
 } from "./client";
+import type { ReviewCycle } from "./reviews";
 
 export type Bucket = "DUE_SOON" | "AT_RISK" | "EXPIRED" | null;
 export type BucketFilter = "DUE_SOON" | "AWAITING_ME" | "AT_RISK";
@@ -29,8 +28,6 @@ export type ContractCategory =
   | "OTHER";
 export type VersionStatus = "DRAFT" | "APPROVED" | "SUPERSEDED";
 export type ApproverRole = "PROCUREMENT" | "LEGAL" | "FINANCE" | "SECURITY";
-export type ApprovalStatus = "PENDING" | "IN_REVIEW" | "DONE" | "RETURNED";
-export type AssignableApprovalStatus = "PENDING" | "IN_REVIEW";
 export type SupplierStatus = "ACTIVE" | "INACTIVE";
 
 export interface Supplier {
@@ -98,17 +95,6 @@ export interface ContractVersion {
   uploaded_at: string;
 }
 
-export interface Approval {
-  id: string;
-  approver_user_id: string;
-  approver_role: ApproverRole;
-  sequence: number;
-  status: ApprovalStatus;
-  due_date: string | null;
-  is_overdue?: boolean;
-  approver: UserSummary;
-}
-
 export interface ContractDetail extends ContractListItem {
   supplier: Supplier;
   owner: UserSummary;
@@ -120,13 +106,16 @@ export interface ContractDetail extends ContractListItem {
   is_expired: boolean;
   value: number | null;
   currency: string | null;
+  uplift?: string | null;
+  auto_renewal?: boolean;
   next_action: NextAction | null;
   current_version: ContractVersion | null;
   latest_version?: ContractVersion | null;
   current_version_is_approved: boolean;
   has_signed_copy?: boolean;
   signed_version?: ContractVersion | null;
-  approvals: Approval[];
+  current_cycle: ReviewCycle | null;
+  review_cycles: ReviewCycle[];
   category?: ContractCategory | null;
   source_reference?: string | null;
   version?: number;
@@ -214,18 +203,12 @@ export interface ContractCreateRequest {
   next_action_text?: string;
   next_action_owner_id?: string;
   next_action_due?: string;
+  uplift?: string | null;
+  auto_renewal?: boolean;
   category: ContractCategory;
   source_reference?: string;
   confidential?: boolean;
   duplicate_acknowledged?: boolean;
-}
-
-export interface ApprovalInput {
-  approver_user_id: string;
-  approver_role: ApproverRole;
-  sequence?: number;
-  status: AssignableApprovalStatus;
-  due_date?: string;
 }
 
 export function createContract(
@@ -248,6 +231,8 @@ export interface ContractUpdateRequest {
   notice_period_days?: number;
   value?: number | null;
   currency?: string | null;
+  uplift?: string | null;
+  auto_renewal?: boolean;
   next_action_text?: string | null;
   next_action_owner_id?: string | null;
   next_action_due?: string | null;
@@ -264,19 +249,6 @@ export function updateContract(
     method: "PATCH",
     body: JSON.stringify(changes),
   });
-}
-
-export function submitContractForReview(
-  contractId: string,
-  ifMatch?: number,
-): Promise<ContractDetail> {
-  return withRequestConcurrency(
-    { ifMatch, idempotencyKey: createIdempotencyKey() },
-    () =>
-      apiFetch<ContractDetail>(`/contracts/${contractId}/submit`, {
-        method: "POST",
-      }),
-  );
 }
 
 export function uploadContractVersion(
@@ -303,27 +275,6 @@ export function uploadContractVersion(
   });
 }
 
-export function submitApprovalDecision(
-  contractId: string,
-  decision: "DONE" | "RETURNED",
-  note?: string,
-  expectedVersionId?: string,
-  ifMatch?: number,
-): Promise<Approval[]> {
-  return withRequestConcurrency(
-    { ifMatch, idempotencyKey: createIdempotencyKey() },
-    () =>
-    apiFetch<Approval[]>(`/contracts/${contractId}/approvers/decision`, {
-      method: "POST",
-      body: JSON.stringify({
-        decision,
-        note: note?.trim() || undefined,
-        expected_version_id: expectedVersionId,
-      }),
-    }),
-  );
-}
-
 export interface DuplicateCandidate {
   id: string;
   contract_ref: string;
@@ -343,14 +294,4 @@ export function fetchDuplicateCandidates(params: {
   if (params.contractType) qs.set("contract_type", params.contractType);
   if (params.title && params.title.trim().length >= 3) qs.set("title", params.title.trim());
   return apiFetch<DuplicateCandidate[]>(`/contracts/duplicate-check?${qs.toString()}`);
-}
-
-export function replaceContractApprovers(
-  contractId: string,
-  approvers: ApprovalInput[],
-): Promise<Approval[]> {
-  return apiFetch<Approval[]>(`/contracts/${contractId}/approvers`, {
-    method: "PUT",
-    body: JSON.stringify({ approvers }),
-  });
 }

@@ -7,11 +7,9 @@ import {
   ListChecks,
   Lock,
   Pencil,
-  Send,
   SquarePen,
   Upload,
 } from "lucide-react";
-import type { ReactNode } from "react";
 import type { ContractDetail as ContractDetailModel } from "../../api";
 import { getCountryName } from "../../utils/countries";
 import {
@@ -19,6 +17,8 @@ import {
   formatContractStatus,
   formatContractType,
   formatCurrency,
+  formatCyclePurpose,
+  formatCycleStatus,
   formatDate,
   formatUserRole,
 } from "../../utils/format";
@@ -32,23 +32,18 @@ interface ContractDetailProps {
   onViewSource: (versionId: string) => void;
   /** Shown only when provided (Procurement / Admin). */
   onEdit?: () => void;
-  /** Shown only when provided and the contract is not SIGNED / ACTIVE / TERMINATED (unless an open renewal is active). */
+  /** Shown only when provided and the contract is not SIGNED / ACTIVE / TERMINATED (unless an open review cycle is active). */
   onUploadVersion?: () => void;
-  /** Allows uploading a new draft version on SIGNED / ACTIVE contracts while a renewal is open. */
-  allowUploadDuringRenewal?: boolean;
-  /** Shown only when provided on DRAFT contracts to transition to IN_REVIEW. */
-  onSubmitForReview?: () => void;
-  submittingForReview?: boolean;
-  /** Shown only when provided and the contract still needs a document or approvers. */
+  /** Allows uploading a new draft version on SIGNED / ACTIVE contracts while a review cycle is active. */
+  allowUploadDuringCycle?: boolean;
+  /** Shown only when provided and the contract still needs a document or reviewers. */
   onContinueSetup?: () => void;
-  /** Whether the current user's role can perform contract/renewal reviews. */
+  /** Whether the current user's role can perform contract reviews. */
   showReviewButton?: boolean;
-  /** Opens the Review panel when the user has a pending review. */
+  /** Opens the Review panel when the user has an active step. */
   onReview?: () => void;
   /** Reason shown when the Review button is disabled. */
   reviewDisabledReason?: string;
-  /** Optional renewal section rendered below the action bar. */
-  renewalSection?: ReactNode;
 }
 
 const UPLOAD_BLOCKED_STATUSES = ["SIGNED", "ACTIVE", "TERMINATED"];
@@ -64,14 +59,11 @@ export function ContractDetail({
   onViewSource,
   onEdit,
   onUploadVersion,
-  allowUploadDuringRenewal = false,
-  onSubmitForReview,
-  submittingForReview = false,
+  allowUploadDuringCycle = false,
   onContinueSetup,
   showReviewButton = false,
   onReview,
   reviewDisabledReason,
-  renewalSection,
 }: ContractDetailProps) {
   if (isLoading) {
     return (
@@ -208,11 +200,9 @@ export function ContractDetail({
             {formatContractStatus(contract.status, contract.is_expired)}
           </div>
           <div className="mt-0.5 text-xs text-(--color-muted-foreground)">
-            {contract.approvals.length > 0
-              ? `${contract.approvals.length} approver(s) assigned`
-              : contract.status === "SIGNED" || contract.status === "ACTIVE" || contract.status === "TERMINATED"
-                ? "No pre-signing approvers recorded"
-                : "No approvers assigned"}
+            {contract.current_cycle
+              ? `${formatCyclePurpose(contract.current_cycle.purpose)} · ${formatCycleStatus(contract.current_cycle.status)} (Round ${contract.current_cycle.current_round})`
+              : "No active review cycle"}
           </div>
         </div>
 
@@ -318,30 +308,9 @@ export function ContractDetail({
           </button>
         )}
 
-        {onSubmitForReview && contract.status === "DRAFT" && (
-          <button
-            type="button"
-            disabled={
-              submittingForReview ||
-              !contract.current_version ||
-              contract.approvals.length === 0
-            }
-            title={
-              !contract.current_version || contract.approvals.length === 0
-                ? "Upload a document and assign at least one approver before submitting"
-                : "Submit contract for review"
-            }
-            onClick={onSubmitForReview}
-            className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-sm bg-(--color-accent) px-4 text-sm font-semibold text-(--color-on-accent) hover:opacity-90 disabled:cursor-not-allowed disabled:bg-(--color-muted) disabled:text-(--color-muted-foreground) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
-          >
-            <Send className="h-4 w-4" aria-hidden="true" />
-            {submittingForReview ? "Submitting..." : "Submit for review"}
-          </button>
-        )}
-
         {onUploadVersion &&
           (!UPLOAD_BLOCKED_STATUSES.includes(contract.status) ||
-            (allowUploadDuringRenewal && contract.status !== "TERMINATED")) && (
+            (allowUploadDuringCycle && contract.status !== "TERMINATED")) && (
             <button type="button" onClick={onUploadVersion} className={SECONDARY_BUTTON_CLASS}>
               <Upload className="h-4 w-4" aria-hidden="true" />
               Upload new version
@@ -386,8 +355,6 @@ export function ContractDetail({
           – reference only. The controlled copy is the document under View source.
         </p>
       )}
-
-      {renewalSection}
     </section>
   );
 }

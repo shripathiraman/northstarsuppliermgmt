@@ -2,7 +2,6 @@ import { AlertTriangle, Lock, Trash2, UserPlus } from "lucide-react";
 import type { FormEvent } from "react";
 import type {
   ApproverRole,
-  AssignableApprovalStatus,
   ContractDetail,
   UserSummary,
 } from "../../../api";
@@ -13,7 +12,6 @@ import {
 } from "../../common/SearchableSelect";
 import {
   APPROVER_ROLE_OPTIONS,
-  APPROVER_STATUS_OPTIONS,
   type ApproverRowDraft,
 } from "./types";
 
@@ -124,7 +122,7 @@ export function Step3ApproversReview({
           return (
             <div
               key={row.key}
-              className="grid grid-cols-1 items-end gap-3 rounded-sm border border-(--color-border) bg-(--color-surface-subtle) p-3.5 sm:grid-cols-[90px_140px_1fr_130px_140px_36px]"
+              className="grid grid-cols-1 items-end gap-3 rounded-sm border border-(--color-border) bg-(--color-surface-subtle) p-3.5 sm:grid-cols-[80px_150px_1fr_150px_36px]"
             >
               <div className="text-xs font-bold text-(--color-muted-foreground)">
                 Step #{idx + 1}
@@ -182,31 +180,6 @@ export function Step3ApproversReview({
                   listboxLabel={`Approver ${idx + 1} users`}
                   emptyMessage="No matching users found."
                   allowEmpty
-                  compact
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor={`approver-status-${row.key}`}
-                  className="block text-[11px] font-semibold text-(--color-muted-foreground)"
-                >
-                  Status
-                </label>
-                <SearchableSelect
-                  id={`approver-status-${row.key}`}
-                  value={row.status}
-                  options={APPROVER_STATUS_OPTIONS}
-                  onChange={(val) => {
-                    if (val) {
-                      updateApproverRow(row.key, {
-                        status: val as AssignableApprovalStatus,
-                      });
-                    }
-                  }}
-                  placeholder="Select status..."
-                  listboxLabel={`Approver ${idx + 1} statuses`}
-                  emptyMessage="No matching statuses found."
                   compact
                 />
               </div>

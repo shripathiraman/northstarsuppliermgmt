@@ -26,6 +26,8 @@ export interface ContractFormValues {
   notice_period_days: string;
   value: string;
   currency: string;
+  uplift: string;
+  auto_renewal: boolean;
   next_action_text: string;
   next_action_owner_id: string;
   next_action_due: string;
@@ -423,6 +425,37 @@ export function ContractDetailsForm({
           )}
           <FieldError id={errorId("currency")} message={errors.currency ?? null} />
           {renderLockedHint("currency")}
+        </div>
+
+        <div>
+          <label htmlFor={fieldId("uplift")} className={LABEL_CLASS}>
+            Uplift / indexation (optional)
+          </label>
+          <input
+            id={fieldId("uplift")}
+            type="text"
+            maxLength={100}
+            value={values.uplift}
+            disabled={isDisabled("uplift")}
+            onChange={(e) => onChange("uplift", e.target.value)}
+            placeholder="e.g. CPI capped at 3%"
+            className={getFieldInputClass(false)}
+          />
+          {renderLockedHint("uplift")}
+        </div>
+
+        <div className="flex items-end pb-2">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-(--color-foreground)">
+            <input
+              id={fieldId("auto-renewal")}
+              type="checkbox"
+              checked={values.auto_renewal}
+              disabled={isDisabled("auto_renewal")}
+              onChange={(e) => onChange("auto_renewal", e.target.checked)}
+              className="h-4 w-4 cursor-pointer rounded border-(--color-border) accent-(--color-accent) disabled:cursor-not-allowed"
+            />
+            Auto-renewal enabled
+          </label>
         </div>
 
         <div className="sm:col-span-2">

@@ -153,7 +153,8 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
       next_action: null,
       current_version: null,
       current_version_is_approved: false,
-      approvals: [],
+      current_cycle: null,
+      review_cycles: [],
     });
 
     renderWizard();
@@ -190,14 +191,9 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
     expect(within(typeListbox).queryByRole("option", { name: "Services" })).not.toBeInTheDocument();
     await user.click(within(typeListbox).getByRole("option", { name: "SLA" }));
 
-    // Initial status dropdown filters as user types
+    // Initial status defaults to Draft under CC-06 (transitions to In review via Submit for review)
     const statusInput = screen.getByLabelText("Initial status");
-    await user.clear(statusInput);
-    await user.type(statusInput, "review");
-    const statusListbox = screen.getByRole("listbox", { name: "Initial statuses" });
-    expect(within(statusListbox).getByRole("option", { name: "In review" })).toBeInTheDocument();
-    expect(within(statusListbox).queryByRole("option", { name: "Draft" })).not.toBeInTheDocument();
-    await user.click(within(statusListbox).getByRole("option", { name: "In review" }));
+    expect(statusInput).toHaveValue("Draft");
 
     // Next action owner dropdown filters as user types and displays user role like Contract owner
     const nextOwnerInput = screen.getByLabelText("Next action owner");
@@ -239,16 +235,6 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
     const approverListbox = screen.getByRole("listbox", { name: "Approver 1 users" });
     expect(within(approverListbox).getByRole("option", { name: /Daniel Weber/ })).toBeInTheDocument();
     await user.click(within(approverListbox).getByRole("option", { name: /Daniel Weber/ }));
-
-    const approverStatusInput = screen.getByLabelText("Status");
-    await user.click(approverStatusInput);
-    const approverStatusListbox = screen.getByRole("listbox", { name: "Approver 1 statuses" });
-    expect(within(approverStatusListbox).queryByRole("option", { name: "Done" })).not.toBeInTheDocument();
-    await user.clear(approverStatusInput);
-    await user.type(approverStatusInput, "review");
-    expect(within(approverStatusListbox).getByRole("option", { name: "In review" })).toBeInTheDocument();
-    expect(within(approverStatusListbox).queryByRole("option", { name: "Pending" })).not.toBeInTheDocument();
-    await user.click(within(approverStatusListbox).getByRole("option", { name: "In review" }));
   });
 
   it("displays inline errors on mandatory Contract Creation fields when entered and left blank", async () => {
@@ -333,7 +319,8 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
       next_action: null,
       current_version: null,
       current_version_is_approved: false,
-      approvals: [],
+      current_cycle: null,
+      review_cycles: [],
     });
     const uploadSpy = vi
       .spyOn(api, "uploadContractVersion")

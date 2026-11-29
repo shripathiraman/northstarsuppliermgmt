@@ -39,6 +39,8 @@ const AMENDMENT_ONLY_FIELDS: readonly ContractFormField[] = [
   "notice_period_days",
   "value",
   "currency",
+  "uplift",
+  "auto_renewal",
 ];
 
 function initialValues(c: ContractDetail): ContractFormValues {
@@ -53,6 +55,8 @@ function initialValues(c: ContractDetail): ContractFormValues {
     notice_period_days: String(c.notice_period_days),
     value: c.value !== null && c.value !== undefined ? String(c.value) : "",
     currency: c.currency ?? "",
+    uplift: c.uplift ?? "",
+    auto_renewal: Boolean(c.auto_renewal),
     next_action_text: c.next_action?.text ?? "",
     next_action_owner_id: c.next_action?.owner?.id ?? "",
     next_action_due: c.next_action?.due_date ?? "",
@@ -66,6 +70,7 @@ function toApiValue(field: ContractFormField, values: ContractFormValues): unkno
   const raw = values[field];
   switch (field) {
     case "confidential":
+    case "auto_renewal":
       return raw;
     case "notice_period_days":
       return Number(raw);
@@ -75,6 +80,7 @@ function toApiValue(field: ContractFormField, values: ContractFormValues): unkno
       return String(raw).trim() === "" ? null : String(raw).trim().toUpperCase();
     case "title":
       return String(raw).trim();
+    case "uplift":
     case "effective_date":
     case "next_action_text":
     case "next_action_owner_id":
@@ -120,8 +126,8 @@ export function EditContractModal({
 
   const isLocked = (LOCKED_AFTER_APPROVAL_STATUSES as readonly string[]).includes(contract.status);
   const confidentialLocked = initial.confidential && !isAdmin;
-  const completedReviews = contract.approvals.filter(
-    (a) => a.status === "DONE" || a.status === "RETURNED",
+  const completedReviews = (contract.current_cycle?.steps ?? []).filter(
+    (s) => s.status === "APPROVED" || s.status === "RETURNED",
   ).length;
 
   const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => fetchUsers() });

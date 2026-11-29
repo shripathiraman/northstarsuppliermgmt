@@ -164,6 +164,13 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
         role: "PROCUREMENT",
         department: "Procurement",
       },
+      {
+        id: "u2",
+        full_name: "Daniel Weber",
+        email: "daniel.weber@northstar.test",
+        role: "LEGAL",
+        department: "Legal",
+      },
     ]);
 
     // The warn-only duplicate check is covered elsewhere; keep the fetch sequence for steps 1-3.
@@ -215,7 +222,8 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
             next_action: null,
             current_version: null,
             current_version_is_approved: false,
-            approvals: [],
+            current_cycle: null,
+            review_cycles: [],
             version: 1,
           }),
           { status: 201, headers: { "Content-Type": "application/json", ETag: '"1"' } },
@@ -245,9 +253,15 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
           { status: 201, headers: { "Content-Type": "application/json", ETag: '"2"' } },
         ),
       )
-      // Step 3 approvers
+      // Step 3 opens ReviewCycle (version 1) then assigns steps (If-Match: "1")
       .mockResolvedValueOnce(
-        new Response(JSON.stringify([]), {
+        new Response(JSON.stringify({ id: "cyc-1", contract_id: "c1", version: 1, steps: [] }), {
+          status: 201,
+          headers: { "Content-Type": "application/json", ETag: '"1"' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "cyc-1", contract_id: "c1", version: 2, steps: [] }), {
           status: 200,
           headers: { "Content-Type": "application/json", ETag: '"2"' },
         }),
@@ -302,12 +316,18 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
     expect(getHeader(fetchSpy.mock.calls[2][1], "If-Match")).toBe('"1"');
     expect(getHeader(fetchSpy.mock.calls[2][1], "Idempotency-Key")).toBeTruthy();
 
-    // Step 3 submit sends updated If-Match: "2" from Step 2 ETag
+    // Select Daniel Weber for Step 3 LEGAL reviewer
+    const approverInput = screen.getByLabelText("Approver");
+    await user.click(approverInput);
+    await user.click(await screen.findByRole("option", { name: /Daniel Weber/ }));
+
+    // Step 3 opens ReviewCycle + assigns steps with Idempotency-Key & If-Match
     await user.click(
       screen.getByRole("button", { name: /Save Approvers & Open in Workspace/i }),
     );
     await waitFor(() => expect(onComplete).toHaveBeenCalledWith("c1"));
-    expect(getHeader(fetchSpy.mock.calls[3][1], "If-Match")).toBe('"2"');
     expect(getHeader(fetchSpy.mock.calls[3][1], "Idempotency-Key")).toBeTruthy();
+    expect(getHeader(fetchSpy.mock.calls[4][1], "If-Match")).toBe('"1"');
+    expect(getHeader(fetchSpy.mock.calls[4][1], "Idempotency-Key")).toBeTruthy();
   });
 });

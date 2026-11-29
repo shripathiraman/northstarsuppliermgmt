@@ -1,18 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
+  assignReviewSteps,
   createContract,
+  createReviewCycle,
   fetchDuplicateCandidates,
   updateContract,
   fetchSuppliers,
   fetchUsers,
   getLastResponseVersion,
-  replaceContractApprovers,
   uploadContractVersion,
   withRequestConcurrency,
-  type ApprovalInput,
   type ContractDetail,
   type ContractStatus,
+  type ReviewStepInput,
   type Supplier,
 } from "../../../api";
 import { isStaleVersionError, useStableIdempotencyKey } from "../../../utils/concurrency";
@@ -59,6 +60,8 @@ const INITIAL_STEP1_VALUES: ContractFormValues = {
   notice_period_days: "60",
   value: "",
   currency: "EUR",
+  uplift: "",
+  auto_renewal: false,
   next_action_text: "",
   next_action_owner_id: "",
   next_action_due: "",
@@ -112,22 +115,20 @@ export function CreateContractWizard({
 
   // Step 3 state
   const [approvers, setApprovers] = useState<ApproverRowDraft[]>(() =>
-    resumeContract && resumeContract.approvals.length > 0
-      ? [...resumeContract.approvals]
+    resumeContract?.current_cycle && resumeContract.current_cycle.steps.length > 0
+      ? [...resumeContract.current_cycle.steps]
           .sort((a, b) => a.sequence - b.sequence)
-          .map((a) => ({
-            key: a.id,
-            approver_role: a.approver_role,
-            approver_user_id: a.approver_user_id,
-            status: a.status === "IN_REVIEW" ? "IN_REVIEW" : "PENDING",
-            due_date: a.due_date ?? "",
+          .map((s) => ({
+            key: s.id,
+            approver_role: s.role,
+            approver_user_id: s.reviewer_user_id,
+            due_date: s.due_date ?? "",
           }))
       : [
           {
             key: "row-1",
-            approver_role: "PROCUREMENT",
+            approver_role: "LEGAL",
             approver_user_id: "",
-            status: "PENDING",
             due_date: "",
           },
         ],
@@ -415,6 +416,8 @@ export function CreateContractWizard({
           parsedValue !== undefined && step1Values.currency.trim()
             ? step1Values.currency.trim().toUpperCase()
             : undefined,
+        uplift: step1Values.uplift.trim() || undefined,
+        auto_renewal: step1Values.auto_renewal,
         next_action_text: step1Values.next_action_text.trim() || undefined,
         next_action_owner_id: step1Values.next_action_owner_id || undefined,
         next_action_due: step1Values.next_action_due || undefined,
@@ -440,6 +443,8 @@ export function CreateContractWizard({
                 notice_period_days: payload.notice_period_days,
                 value: payload.value ?? null,
                 currency: payload.currency ?? null,
+                uplift: payload.uplift ?? null,
+                auto_renewal: payload.auto_renewal,
                 next_action_text: payload.next_action_text ?? null,
                 next_action_owner_id: payload.next_action_owner_id ?? null,
                 next_action_due: payload.next_action_due ?? null,
@@ -571,7 +576,6 @@ export function CreateContractWizard({
         key: `row-${Date.now()}-${prev.length}`,
         approver_role: "LEGAL",
         approver_user_id: "",
-        status: "PENDING",
         due_date: "",
       },
     ]);
@@ -595,26 +599,45 @@ export function CreateContractWizard({
     if (!createdContract || submittingLockRef.current) return;
 
     const filled = approvers.filter((r) => r.approver_user_id !== "");
-    const payload: ApprovalInput[] = filled.map((r, idx) => ({
-      approver_user_id: r.approver_user_id,
-      approver_role: r.approver_role,
+    if (filled.length === 0) {
+      setStep3Error("Select at least one reviewer or click Finish without reviewers.");
+      return;
+    }
+    const stepsPayload: ReviewStepInput[] = filled.map((r, idx) => ({
+      reviewer_user_id: r.approver_user_id,
+      role: r.approver_role,
       sequence: idx + 1,
-      status: r.status,
-      due_date: r.due_date || undefined,
+      due_date: r.due_date || null,
     }));
 
     setStep3Error(null);
     submittingLockRef.current = true;
     setStep3Submitting(true);
     try {
-      const idempotencyKey = step3Idempotency.getKeyFor({
-        contractId: createdContract.id,
-        payload,
-        ifMatch: createdContract.version,
+      let cycle = createdContract.current_cycle;
+      if (!cycle) {
+        const openKey = step3Idempotency.getKeyFor({
+          op: "open",
+          contractId: createdContract.id,
+        });
+        cycle = await withRequestConcurrency(
+          { idempotencyKey: openKey },
+          () =>
+            createReviewCycle({
+              contract_id: createdContract.id,
+              purpose: "INITIAL_APPROVAL",
+            }),
+        );
+      }
+      const assignKey = step3Idempotency.getKeyFor({
+        op: "assign",
+        cycleId: cycle.id,
+        version: cycle.version,
+        stepsPayload,
       });
       await withRequestConcurrency(
-        { idempotencyKey, ifMatch: createdContract.version },
-        () => replaceContractApprovers(createdContract.id, payload),
+        { idempotencyKey: assignKey, ifMatch: cycle.version },
+        () => assignReviewSteps(cycle.id, stepsPayload, cycle.version),
       );
       step3Idempotency.clearKey();
       await Promise.all([
@@ -622,6 +645,9 @@ export function CreateContractWizard({
         queryClient.invalidateQueries({ queryKey: ["contracts"] }),
         queryClient.invalidateQueries({
           queryKey: ["contract-detail", createdContract.id],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["contract-readiness", createdContract.id],
         }),
       ]);
       onComplete(createdContract.id);
@@ -631,7 +657,7 @@ export function CreateContractWizard({
           queryKey: ["contract-detail", createdContract.id],
         });
       }
-      setStep3Error(formatApiError(err, "Failed to assign approvers."));
+      setStep3Error(formatApiError(err, "Failed to assign reviewers."));
     } finally {
       submittingLockRef.current = false;
       setStep3Submitting(false);

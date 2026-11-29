@@ -24,6 +24,7 @@ export function UploadVersionModal({ contract, onClose, onUploaded }: UploadVers
   const [versionStatus, setVersionStatus] = useState<"DRAFT" | "">("DRAFT");
   const [versionStatusError, setVersionStatusError] = useState<string | null>(null);
   const [versionNote, setVersionNote] = useState("");
+  const [isSignedCopy, setIsSignedCopy] = useState(contract.status === "APPROVED");
   const [error, setError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -33,7 +34,9 @@ export function UploadVersionModal({ contract, onClose, onUploaded }: UploadVers
   const approvalsLocked = ["SIGNED", "ACTIVE", "TERMINATED"].includes(contract.status);
   const completedReviews = approvalsLocked
     ? 0
-    : contract.approvals.filter((a) => a.status === "DONE" || a.status === "RETURNED").length;
+    : (contract.current_cycle?.steps ?? []).filter(
+        (s) => s.status === "APPROVED" || s.status === "RETURNED",
+      ).length;
 
   function handleFileSelect(file: File | null) {
     setConfirmReset(false);
@@ -63,11 +66,18 @@ export function UploadVersionModal({ contract, onClose, onUploaded }: UploadVers
         version: contract.version,
         name: file.name,
         size: file.size,
+        isSignedCopy,
         note,
       });
       const created = await withRequestConcurrency(
         { idempotencyKey: key, ifMatch: contract.version ?? null },
-        () => uploadContractVersion(contract.id, { file, version_status: "DRAFT", note }),
+        () =>
+          uploadContractVersion(contract.id, {
+            file,
+            version_status: "DRAFT",
+            is_signed: isSignedCopy || undefined,
+            note,
+          }),
       );
       idempotency.clearKey();
       onUploaded(created);
@@ -109,6 +119,19 @@ export function UploadVersionModal({ contract, onClose, onUploaded }: UploadVers
             Uploading a new draft resets {completedReviews} completed review
             {completedReviews === 1 ? "" : "s"} to Pending. Click “Confirm upload” to continue.
           </span>
+        </div>
+      )}
+      {contract.status === "APPROVED" && (
+        <div className="mx-6 mt-4 rounded-sm border border-(--color-info-border) bg-(--color-info-bg) px-4 py-2.5 text-xs text-(--color-foreground)">
+          <label className="flex cursor-pointer items-center gap-2 font-medium">
+            <input
+              type="checkbox"
+              checked={isSignedCopy}
+              onChange={(e) => setIsSignedCopy(e.target.checked)}
+              className="h-4 w-4 rounded-sm border-(--color-border)"
+            />
+            Mark as signed executed copy (activates contract immediately)
+          </label>
         </div>
       )}
       <Step2VersionUpload
