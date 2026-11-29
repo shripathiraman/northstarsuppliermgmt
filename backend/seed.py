@@ -569,11 +569,11 @@ def seed_database() -> None:
             (
                 "C4",
                 1,
-                VersionStatus.APPROVED,
+                VersionStatus.DRAFT,
                 "Northwind_Hosting_v1.pdf",
                 PDF_MIME,
                 datetime(2026, 11, 1, 9, 0, tzinfo=UTC),
-                "Approved cloud hosting master agreement.",
+                "Cloud hosting master agreement draft awaiting Finance review.",
             ),
             (
                 "C5",

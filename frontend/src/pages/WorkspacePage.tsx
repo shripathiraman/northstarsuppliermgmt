@@ -403,7 +403,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
         ) : activeView === "users" && isAdmin ? (
           <UsersView currentUserId={user.id} />
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <StatusTiles
               summary={summaryQuery.data}
               isLoading={summaryQuery.isLoading}
@@ -413,7 +413,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
               onRetry={() => void summaryQuery.refetch()}
             />
 
-            <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto px-4 py-4 sm:px-6 lg:grid-cols-[340px_1fr_340px] lg:overflow-hidden">
+            <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto px-4 py-4 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_320px] xl:overflow-hidden">
               <ContractList
                 items={firstPageItems}
                 total={totalContracts}

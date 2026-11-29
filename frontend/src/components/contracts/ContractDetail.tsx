@@ -211,7 +211,7 @@ export function ContractDetail({
             {contract.approvals.length > 0
               ? `${contract.approvals.length} approver(s) assigned`
               : contract.status === "SIGNED" || contract.status === "ACTIVE" || contract.status === "TERMINATED"
-                ? "Pre-signing approvals complete"
+                ? "No pre-signing approvers recorded"
                 : "No approvers assigned"}
           </div>
         </div>
