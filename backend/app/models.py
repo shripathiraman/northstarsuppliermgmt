@@ -20,6 +20,7 @@ from app.core.enums import (
     UserRole,
     VersionStatus,
 )
+from app.notifications.models import EmailLog, Notification
 from app.suppliers.models import Supplier
 from app.users.models import User
 
@@ -36,7 +37,9 @@ __all__ = [
     "ContractType",
     "ContractVersion",
     "ContractVersionFile",
+    "EmailLog",
     "IdempotencyKey",
+    "Notification",
     "Supplier",
     "SupplierStatus",
     "User",
