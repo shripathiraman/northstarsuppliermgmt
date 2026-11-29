@@ -1,5 +1,4 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   createContract,
@@ -12,10 +11,8 @@ import {
   uploadContractVersion,
   withRequestConcurrency,
   type ApprovalInput,
-  type ContractCategory,
   type ContractDetail,
   type ContractStatus,
-  type ContractType,
   type Supplier,
 } from "../../../api";
 import { isStaleVersionError, useStableIdempotencyKey } from "../../../utils/concurrency";
@@ -23,25 +20,25 @@ import { getCountryName } from "../../../utils/countries";
 import {
   categoryFromSupplier,
   formatApiError,
-  formatDate,
   formatUserRole,
 } from "../../../utils/format";
-import {
-  getFieldInputClass,
-  validateRequiredField,
-} from "../../../utils/validation";
-import { FieldError } from "../../common/FieldError";
+import { validateRequiredField } from "../../../utils/validation";
 import { QuickSupplierModal } from "../../suppliers/QuickSupplierModal";
 import {
-  SearchableSelect,
+  type SearchableSelectInvalidReason,
   type SearchableSelectOption,
 } from "../../common/SearchableSelect";
+import {
+  validateContractForm,
+  validateNoticePeriodDays,
+  type ContractFormErrors,
+  type ContractFormField,
+  type ContractFormValues,
+} from "../ContractDetailsForm";
+import { Step1ContractDetails } from "./Step1ContractDetails";
 import { Step2VersionUpload } from "./Step2VersionUpload";
 import { Step3ApproversReview } from "./Step3ApproversReview";
 import {
-  CONTRACT_CATEGORY_OPTIONS,
-  CONTRACT_STATUS_OPTIONS,
-  CONTRACT_TYPE_OPTIONS,
   MAX_UPLOAD_BYTES,
   calculateNoticeDeadline,
   type ApproverRowDraft,
@@ -50,6 +47,24 @@ import {
   validateSourceReference,
 } from "./types";
 import { WizardHeader } from "./WizardHeader";
+
+const INITIAL_STEP1_VALUES: ContractFormValues = {
+  title: "",
+  owner_user_id: "",
+  contract_type: "SERVICES",
+  category: "",
+  start_date: "",
+  effective_date: "",
+  expiry_date: "",
+  notice_period_days: "60",
+  value: "",
+  currency: "EUR",
+  next_action_text: "",
+  next_action_owner_id: "",
+  next_action_due: "",
+  source_reference: "",
+  confidential: false,
+};
 
 export function CreateContractWizard({
   onCancel,
@@ -68,42 +83,17 @@ export function CreateContractWizard({
   const [showSupplierModal, setShowSupplierModal] = useState(false);
 
   // Step 1 state
-  const [title, setTitle] = useState("");
+  const [step1Values, setStep1Values] = useState<ContractFormValues>(INITIAL_STEP1_VALUES);
+  const [step1FieldErrors, setStep1FieldErrors] = useState<ContractFormErrors>({});
   const [debouncedTitle, setDebouncedTitle] = useState("");
   const [duplicateAcknowledged, setDuplicateAcknowledged] = useState(false);
-  const [titleError, setTitleError] = useState<string | null>(null);
   const [supplierId, setSupplierId] = useState("");
   const [recentSupplier, setRecentSupplier] = useState<Supplier | null>(null);
   const [supplierError, setSupplierError] = useState<string | null>(null);
-  const [ownerUserId, setOwnerUserId] = useState("");
-  const [ownerError, setOwnerError] = useState<string | null>(null);
-  const [contractType, setContractType] = useState<ContractType | "">("SERVICES");
-  const [contractTypeError, setContractTypeError] = useState<string | null>(null);
-  const [category, setCategory] = useState<ContractCategory | "">("");
-  const [categoryError, setCategoryError] = useState<string | null>(null);
   // Once the user picks a category themselves, a supplier change no longer overrides it.
   const [categoryTouched, setCategoryTouched] = useState(false);
-  const [sourceReference, setSourceReference] = useState("");
-  const [sourceReferenceError, setSourceReferenceError] = useState<string | null>(null);
-  const [confidential, setConfidential] = useState(false);
   const [status, setStatus] = useState<ContractStatus | "">("DRAFT");
   const [statusError, setStatusError] = useState<string | null>(null);
-  const [startDate, setStartDate] = useState("");
-  const [startDateError, setStartDateError] = useState<string | null>(null);
-  const [expiryDate, setExpiryDate] = useState("");
-  const [expiryDateError, setExpiryDateError] = useState<string | null>(null);
-  const [noticePeriodDays, setNoticePeriodDays] = useState("60");
-  const [noticePeriodError, setNoticePeriodError] = useState<string | null>(
-    null,
-  );
-  const [valueAmount, setValueAmount] = useState("");
-  const [currency, setCurrency] = useState("EUR");
-  const [nextActionText, setNextActionText] = useState("");
-  const [nextActionOwnerId, setNextActionOwnerId] = useState("");
-  const [nextActionOwnerError, setNextActionOwnerError] = useState<string | null>(
-    null,
-  );
-  const [nextActionDue, setNextActionDue] = useState("");
   const [step1Error, setStep1Error] = useState<string | null>(null);
   const [step1Submitting, setStep1Submitting] = useState(false);
 
@@ -161,20 +151,20 @@ export function CreateContractWizard({
   });
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedTitle(title.trim()), 400);
+    const timer = setTimeout(() => setDebouncedTitle(step1Values.title.trim()), 400);
     return () => clearTimeout(timer);
-  }, [title]);
+  }, [step1Values.title]);
 
   // Warn-only duplicate check (Q14, Q34) – only while creating, never when re-saving.
   const duplicatesQuery = useQuery({
-    queryKey: ["duplicate-check", supplierId, contractType, debouncedTitle],
+    queryKey: ["duplicate-check", supplierId, step1Values.contract_type, debouncedTitle],
     queryFn: () =>
       fetchDuplicateCandidates({
         supplierId,
-        contractType: contractType || undefined,
+        contractType: step1Values.contract_type || undefined,
         title: debouncedTitle,
       }),
-    enabled: Boolean(supplierId) && Boolean(contractType) && createdContract === null,
+    enabled: Boolean(supplierId) && Boolean(step1Values.contract_type) && createdContract === null,
   });
   const duplicateCandidates = createdContract ? [] : (duplicatesQuery.data ?? []);
   const duplicateSignature = duplicateCandidates.map((d) => d.id).join(",");
@@ -228,19 +218,19 @@ export function CreateContractWizard({
   const noticeCalc = useMemo(
     () =>
       calculateNoticeDeadline(
-        startDate,
-        expiryDate,
-        Number(noticePeriodDays || 0),
+        step1Values.start_date,
+        step1Values.expiry_date,
+        Number(step1Values.notice_period_days || 0),
       ),
-    [startDate, expiryDate, noticePeriodDays],
+    [step1Values.start_date, step1Values.expiry_date, step1Values.notice_period_days],
   );
 
   function applySupplierCategory(supplier: Supplier | undefined) {
     if (categoryTouched || !supplier) return;
     const derived = categoryFromSupplier(supplier.category);
     if (derived) {
-      setCategory(derived);
-      setCategoryError(null);
+      setStep1Values((prev) => ({ ...prev, category: derived }));
+      setStep1FieldErrors((prev) => ({ ...prev, category: undefined }));
     }
   }
 
@@ -257,69 +247,136 @@ export function CreateContractWizard({
     setShowSupplierModal(false);
   }
 
-  function validateNoticePeriod(raw: string): string | null {
-    const reqErr = validateRequiredField(raw, "Notice period (days)");
-    if (reqErr) return reqErr;
-    const days = Number(raw);
-    if (!Number.isFinite(days) || days < 0 || days > 730) {
-      return "Notice period must be between 0 and 730 days.";
+  function validateStep1Field(field: ContractFormField, value: string): string | undefined {
+    switch (field) {
+      case "title":
+        return validateRequiredField(value, "Contract title", { minLength: 3 }) ?? undefined;
+      case "start_date":
+        return validateRequiredField(value, "Start date") ?? undefined;
+      case "expiry_date":
+        return validateRequiredField(value, "Expiry date") ?? undefined;
+      case "notice_period_days":
+        return validateNoticePeriodDays(value) ?? undefined;
+      case "source_reference":
+        return validateSourceReference(value) ?? undefined;
+      default:
+        return undefined;
     }
-    return null;
+  }
+
+  function handleStep1Change<K extends ContractFormField>(
+    field: K,
+    value: ContractFormValues[K],
+  ) {
+    setStep1Values((prev) => ({ ...prev, [field]: value }));
+    if (field === "category") {
+      setCategoryTouched(true);
+    }
+    if (
+      (field === "title" ||
+        field === "start_date" ||
+        field === "expiry_date" ||
+        field === "notice_period_days") &&
+      step1FieldErrors[field]
+    ) {
+      setStep1FieldErrors((prev) => ({
+        ...prev,
+        [field]: validateStep1Field(field, String(value)),
+      }));
+    } else if (field === "source_reference" && step1FieldErrors.source_reference) {
+      setStep1FieldErrors((prev) => ({ ...prev, source_reference: undefined }));
+    }
+    if ((field === "start_date" || field === "expiry_date") && step1Error) {
+      setStep1Error(null);
+    }
+  }
+
+  function handleStep1Blur(field: ContractFormField) {
+    const err = validateStep1Field(field, String(step1Values[field]));
+    setStep1FieldErrors((prev) => ({ ...prev, [field]: err }));
+  }
+
+  function handleStep1InvalidSelect(
+    field: "owner_user_id" | "contract_type" | "category" | "next_action_owner_id",
+    reason: SearchableSelectInvalidReason,
+    raw: string,
+  ) {
+    if (field === "next_action_owner_id") {
+      if (raw.trim()) {
+        setStep1FieldErrors((prev) => ({
+          ...prev,
+          next_action_owner_id: "Please choose a valid user or None.",
+        }));
+      }
+      return;
+    }
+    const messages: Record<"owner_user_id" | "contract_type" | "category", [string, string]> = {
+      owner_user_id: [
+        "Please select a contract owner.",
+        "Please choose a valid contract owner from the list.",
+      ],
+      contract_type: [
+        "Please select a contract type.",
+        "Please choose a valid contract type from the list.",
+      ],
+      category: [
+        "Please select a contract category.",
+        "Please choose a valid category from the list.",
+      ],
+    };
+    const [emptyMsg, nomatchMsg] = messages[field];
+    setStep1FieldErrors((prev) => ({
+      ...prev,
+      [field]: reason === "empty" ? emptyMsg : nomatchMsg,
+    }));
   }
 
   async function handleStep1Submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (submittingLockRef.current) return;
-    const nextTitleErr = validateRequiredField(title, "Contract title", {
-      minLength: 3,
+
+    const validated = validateContractForm(step1Values, {
+      requireCategory: true,
+      validateValueAndCurrency: false,
     });
+    const nextFieldErrors: ContractFormErrors = {
+      ...validated,
+      owner_user_id: step1Values.owner_user_id
+        ? undefined
+        : (step1FieldErrors.owner_user_id ?? validated.owner_user_id),
+      contract_type: step1Values.contract_type
+        ? undefined
+        : (step1FieldErrors.contract_type ?? validated.contract_type),
+      category: step1Values.category
+        ? undefined
+        : (step1FieldErrors.category ?? validated.category),
+      next_action_owner_id: step1FieldErrors.next_action_owner_id,
+    };
     const nextSupplierErr = supplierId
       ? null
       : (supplierError ?? "Please select an active supplier.");
-    const nextOwnerErr = ownerUserId
-      ? null
-      : (ownerError ?? "Please select a contract owner.");
-    const nextTypeErr = contractType
-      ? null
-      : (contractTypeError ?? "Please select a contract type.");
     const nextStatusErr = status
       ? null
       : (statusError ?? "Please select an initial status.");
-    const nextCategoryErr = category
-      ? null
-      : (categoryError ?? "Please select a contract category.");
-    const nextSourceErr = validateSourceReference(sourceReference);
-    const nextStartErr = validateRequiredField(startDate, "Start date");
-    const nextExpiryErr = validateRequiredField(expiryDate, "Expiry date");
-    const nextNoticeErr = validateNoticePeriod(noticePeriodDays);
 
-    setTitleError(nextTitleErr);
+    setStep1FieldErrors(nextFieldErrors);
     setSupplierError(nextSupplierErr);
-    setOwnerError(nextOwnerErr);
-    setContractTypeError(nextTypeErr);
     setStatusError(nextStatusErr);
-    setCategoryError(nextCategoryErr);
-    setSourceReferenceError(nextSourceErr);
-    setStartDateError(nextStartErr);
-    setExpiryDateError(nextExpiryErr);
-    setNoticePeriodError(nextNoticeErr);
 
     if (
-      nextTitleErr ||
+      Object.values(nextFieldErrors).some(Boolean) ||
       nextSupplierErr ||
-      nextOwnerErr ||
-      nextTypeErr ||
-      nextStatusErr ||
-      nextCategoryErr ||
-      nextSourceErr ||
-      nextActionOwnerError ||
-      nextStartErr ||
-      nextExpiryErr ||
-      nextNoticeErr
+      nextStatusErr
     ) {
       return;
     }
-    if (!supplierId || !ownerUserId || !contractType || !status || !category) {
+    if (
+      !supplierId ||
+      !step1Values.owner_user_id ||
+      !step1Values.contract_type ||
+      !status ||
+      !step1Values.category
+    ) {
       return;
     }
     if (!createdContract && duplicateCandidates.length > 0 && !duplicateAcknowledged) {
@@ -343,27 +400,27 @@ export function CreateContractWizard({
     setStep1Submitting(true);
     try {
       const parsedValue =
-        valueAmount.trim() !== "" ? Number(valueAmount) : undefined;
+        step1Values.value.trim() !== "" ? Number(step1Values.value) : undefined;
       const payload = {
-        title: title.trim(),
+        title: step1Values.title.trim(),
         supplier_id: supplierId,
-        owner_user_id: ownerUserId,
-        contract_type: contractType,
+        owner_user_id: step1Values.owner_user_id,
+        contract_type: step1Values.contract_type,
         status,
-        start_date: startDate,
-        expiry_date: expiryDate,
-        notice_period_days: Number(noticePeriodDays),
+        start_date: step1Values.start_date,
+        expiry_date: step1Values.expiry_date,
+        notice_period_days: Number(step1Values.notice_period_days),
         value: parsedValue,
         currency:
-          parsedValue !== undefined && currency.trim()
-            ? currency.trim().toUpperCase()
+          parsedValue !== undefined && step1Values.currency.trim()
+            ? step1Values.currency.trim().toUpperCase()
             : undefined,
-        next_action_text: nextActionText.trim() || undefined,
-        next_action_owner_id: nextActionOwnerId || undefined,
-        next_action_due: nextActionDue || undefined,
-        category,
-        source_reference: sourceReference.trim() || undefined,
-        ...(canSetConfidential && confidential ? { confidential: true } : {}),
+        next_action_text: step1Values.next_action_text.trim() || undefined,
+        next_action_owner_id: step1Values.next_action_owner_id || undefined,
+        next_action_due: step1Values.next_action_due || undefined,
+        category: step1Values.category,
+        source_reference: step1Values.source_reference.trim() || undefined,
+        ...(canSetConfidential && step1Values.confidential ? { confidential: true } : {}),
         ...(duplicateCandidates.length > 0 && duplicateAcknowledged
           ? { duplicate_acknowledged: true }
           : {}),
@@ -388,7 +445,9 @@ export function CreateContractWizard({
                 next_action_due: payload.next_action_due ?? null,
                 category: payload.category,
                 source_reference: payload.source_reference ?? null,
-                ...(canSetConfidential && confidential && !createdContract.confidential
+                ...(canSetConfidential &&
+                step1Values.confidential &&
+                !createdContract.confidential
                   ? { confidential: true }
                   : {}),
               }),
@@ -586,682 +645,61 @@ export function CreateContractWizard({
 
         {/* Step 1: Contract Details */}
         {step === 1 && (
-          <form onSubmit={handleStep1Submit} noValidate className="space-y-5 p-6">
-            {step1Error && (
-              <div
-                role="alert"
-                className="rounded-sm border border-(--color-danger-border) bg-(--color-danger-bg) px-4 py-2.5 text-xs font-medium text-(--color-danger-fg)"
-              >
-                {step1Error}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="c-title"
-                  className="block text-xs font-semibold text-(--color-foreground)"
-                >
-                  Contract title *
-                </label>
-                <input
-                  id="c-title"
-                  type="text"
-                  required
-                  minLength={3}
-                  maxLength={200}
-                  value={title}
-                  aria-invalid={Boolean(titleError)}
-                  aria-describedby={titleError ? "c-title-error" : undefined}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setTitle(next);
-                    if (titleError) {
-                      setTitleError(
-                        validateRequiredField(next, "Contract title", {
-                          minLength: 3,
-                        }),
-                      );
-                    }
-                  }}
-                  onBlur={() =>
-                    setTitleError(
-                      validateRequiredField(title, "Contract title", {
-                        minLength: 3,
-                      }),
-                    )
-                  }
-                  placeholder="Apex IT Services – Support Renewal"
-                  className={getFieldInputClass(Boolean(titleError))}
-                />
-                <FieldError id="c-title-error" message={titleError} />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="c-supplier"
-                    className="block text-xs font-semibold text-(--color-foreground)"
-                  >
-                    Supplier (active) *
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowSupplierModal(true)}
-                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-(--color-accent-text) hover:underline"
-                  >
-                    <Plus className="h-3 w-3" aria-hidden="true" />
-                    New supplier
-                  </button>
-                </div>
-                <SearchableSelect
-                  id="c-supplier"
-                  value={supplierId}
-                  options={supplierOptions}
-                  onChange={handleSupplierChange}
-                  placeholder="Select active supplier..."
-                  listboxLabel="Active suppliers"
-                  emptyMessage="No matching suppliers found."
-                  error={supplierError}
-                  errorId="c-supplier-error"
-                  required
-                  clearError={() => setSupplierError(null)}
-                  onInvalid={(reason) =>
-                    setSupplierError(
-                      reason === "empty"
-                        ? "Please select an active supplier."
-                        : "Please choose a valid supplier from the list.",
-                    )
-                  }
-                />
-                {supplierError && (
-                  <p
-                    id="c-supplier-error"
-                    role="alert"
-                    className="mt-1 text-xs font-medium text-(--color-destructive)"
-                  >
-                    {supplierError}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="c-owner"
-                  className="block text-xs font-semibold text-(--color-foreground)"
-                >
-                  Contract owner *
-                </label>
-                <SearchableSelect
-                  id="c-owner"
-                  value={ownerUserId}
-                  options={ownerOptions}
-                  onChange={setOwnerUserId}
-                  placeholder="Select contract owner..."
-                  listboxLabel="Contract owners"
-                  emptyMessage="No matching users found."
-                  error={ownerError}
-                  errorId="c-owner-error"
-                  required
-                  clearError={() => setOwnerError(null)}
-                  onInvalid={(reason) =>
-                    setOwnerError(
-                      reason === "empty"
-                        ? "Please select a contract owner."
-                        : "Please choose a valid contract owner from the list.",
-                    )
-                  }
-                />
-                {ownerError && (
-                  <p
-                    id="c-owner-error"
-                    role="alert"
-                    className="mt-1 text-xs font-medium text-(--color-destructive)"
-                  >
-                    {ownerError}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="c-type"
-                  className="block text-xs font-semibold text-(--color-foreground)"
-                >
-                  Contract type *
-                </label>
-                <SearchableSelect
-                  id="c-type"
-                  value={contractType}
-                  options={CONTRACT_TYPE_OPTIONS}
-                  onChange={(val) => setContractType(val as ContractType | "")}
-                  placeholder="Select contract type..."
-                  listboxLabel="Contract types"
-                  emptyMessage="No matching contract types found."
-                  error={contractTypeError}
-                  errorId="c-type-error"
-                  required
-                  clearError={() => setContractTypeError(null)}
-                  onInvalid={(reason) =>
-                    setContractTypeError(
-                      reason === "empty"
-                        ? "Please select a contract type."
-                        : "Please choose a valid contract type from the list.",
-                    )
-                  }
-                />
-                {contractTypeError && (
-                  <p
-                    id="c-type-error"
-                    role="alert"
-                    className="mt-1 text-xs font-medium text-(--color-destructive)"
-                  >
-                    {contractTypeError}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="c-category"
-                  className="block text-xs font-semibold text-(--color-foreground)"
-                >
-                  Contract category *
-                </label>
-                <SearchableSelect
-                  id="c-category"
-                  value={category}
-                  options={CONTRACT_CATEGORY_OPTIONS}
-                  onChange={(val) => {
-                    setCategory(val as ContractCategory | "");
-                    setCategoryTouched(true);
-                  }}
-                  placeholder="Select contract category..."
-                  listboxLabel="Contract categories"
-                  emptyMessage="No matching categories found."
-                  error={categoryError}
-                  errorId="c-category-error"
-                  required
-                  clearError={() => setCategoryError(null)}
-                  onInvalid={(reason) =>
-                    setCategoryError(
-                      reason === "empty"
-                        ? "Please select a contract category."
-                        : "Please choose a valid category from the list.",
-                    )
-                  }
-                />
-                {categoryError ? (
-                  <p
-                    id="c-category-error"
-                    role="alert"
-                    className="mt-1 text-xs font-medium text-(--color-destructive)"
-                  >
-                    {categoryError}
-                  </p>
-                ) : (
-                  <p className="mt-1 text-xs text-(--color-muted-foreground)">
-                    Pre-filled from the supplier when it matches; you can change it.
-                  </p>
-                )}
-              </div>
-
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="c-source-ref"
-                  className="block text-xs font-semibold text-(--color-foreground)"
-                >
-                  Legacy location (SharePoint, reference only)
-                </label>
-                <input
-                  id="c-source-ref"
-                  type="url"
-                  inputMode="url"
-                  maxLength={500}
-                  value={sourceReference}
-                  onChange={(e) => {
-                    setSourceReference(e.target.value);
-                    if (sourceReferenceError) setSourceReferenceError(null);
-                  }}
-                  onBlur={() =>
-                    setSourceReferenceError(validateSourceReference(sourceReference))
-                  }
-                  placeholder="https://northstar.sharepoint.com/sites/procurement/contracts/..."
-                  aria-invalid={Boolean(sourceReferenceError)}
-                  aria-describedby={
-                    sourceReferenceError ? "c-source-ref-error" : "c-source-ref-hint"
-                  }
-                  className={getFieldInputClass(Boolean(sourceReferenceError))}
-                />
-                {sourceReferenceError ? (
-                  <p
-                    id="c-source-ref-error"
-                    role="alert"
-                    className="mt-1 text-xs font-medium text-(--color-destructive)"
-                  >
-                    {sourceReferenceError}
-                  </p>
-                ) : (
-                  <p
-                    id="c-source-ref-hint"
-                    className="mt-1 text-xs text-(--color-muted-foreground)"
-                  >
-                    Optional link to the old SharePoint folder. The controlled copy is the
-                    document you upload in the next step.
-                  </p>
-                )}
-              </div>
-
-              {canSetConfidential && (
-                <div className="sm:col-span-2">
-                  <div className="flex items-start gap-2.5 rounded-sm border border-(--color-border) bg-(--color-surface-subtle) px-3 py-2.5">
-                    <input
-                      id="c-confidential"
-                      type="checkbox"
-                      checked={confidential}
-                      onChange={(e) => setConfidential(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 cursor-pointer rounded border-(--color-border) accent-(--color-accent)"
-                    />
-                    <label htmlFor="c-confidential" className="cursor-pointer text-xs">
-                      <span className="block font-semibold text-(--color-foreground)">
-                        Confidential
-                      </span>
-                      <span className="mt-0.5 block text-(--color-muted-foreground)">
-                        Restrict access to the owner, creator, assigned approvers, and Admin.
-                      </span>
-                    </label>
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="c-status"
-                  className="block text-xs font-semibold text-(--color-foreground)"
-                >
-                  Initial status
-                </label>
-                <SearchableSelect
-                  id="c-status"
-                  value={status}
-                  options={CONTRACT_STATUS_OPTIONS}
-                  onChange={(val) => setStatus(val as ContractStatus | "")}
-                  placeholder="Select initial status..."
-                  listboxLabel="Initial statuses"
-                  emptyMessage="No matching statuses found."
-                  error={statusError}
-                  errorId="c-status-error"
-                  required
-                  clearError={() => setStatusError(null)}
-                  onInvalid={(reason) =>
-                    setStatusError(
-                      reason === "empty"
-                        ? "Please select an initial status."
-                        : "Please choose a valid status from the list.",
-                    )
-                  }
-                />
-                {statusError && (
-                  <p
-                    id="c-status-error"
-                    role="alert"
-                    className="mt-1 text-xs font-medium text-(--color-destructive)"
-                  >
-                    {statusError}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="c-start"
-                  className="block text-xs font-semibold text-(--color-foreground)"
-                >
-                  Start date *
-                </label>
-                <input
-                  id="c-start"
-                  type="date"
-                  required
-                  value={startDate}
-                  aria-invalid={Boolean(startDateError)}
-                  aria-describedby={startDateError ? "c-start-error" : undefined}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setStartDate(next);
-                    if (startDateError) {
-                      setStartDateError(
-                        validateRequiredField(next, "Start date"),
-                      );
-                    }
-                    if (step1Error) setStep1Error(null);
-                  }}
-                  onBlur={() =>
-                    setStartDateError(
-                      validateRequiredField(startDate, "Start date"),
-                    )
-                  }
-                  className={getFieldInputClass(Boolean(startDateError))}
-                />
-                <FieldError id="c-start-error" message={startDateError} />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="c-expiry"
-                  className="block text-xs font-semibold text-(--color-foreground)"
-                >
-                  Expiry date *
-                </label>
-                <input
-                  id="c-expiry"
-                  type="date"
-                  required
-                  value={expiryDate}
-                  aria-invalid={Boolean(
-                    expiryDateError || noticeCalc.dateRangeError,
-                  )}
-                  aria-describedby={
-                    expiryDateError || noticeCalc.dateRangeError
-                      ? "c-expiry-error"
-                      : undefined
-                  }
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setExpiryDate(next);
-                    if (expiryDateError) {
-                      setExpiryDateError(
-                        validateRequiredField(next, "Expiry date"),
-                      );
-                    }
-                    if (step1Error) setStep1Error(null);
-                  }}
-                  onBlur={() =>
-                    setExpiryDateError(
-                      validateRequiredField(expiryDate, "Expiry date"),
-                    )
-                  }
-                  className={getFieldInputClass(
-                    Boolean(expiryDateError || noticeCalc.dateRangeError),
-                  )}
-                />
-                <FieldError
-                  id="c-expiry-error"
-                  message={expiryDateError || noticeCalc.dateRangeError}
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="c-notice"
-                  className="block text-xs font-semibold text-(--color-foreground)"
-                >
-                  Notice period (days) *
-                </label>
-                <input
-                  id="c-notice"
-                  type="number"
-                  required
-                  min={0}
-                  max={730}
-                  value={noticePeriodDays}
-                  aria-invalid={Boolean(noticePeriodError)}
-                  aria-describedby={
-                    noticePeriodError ? "c-notice-error" : undefined
-                  }
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setNoticePeriodDays(next);
-                    if (noticePeriodError) {
-                      setNoticePeriodError(validateNoticePeriod(next));
-                    }
-                  }}
-                  onBlur={() =>
-                    setNoticePeriodError(validateNoticePeriod(noticePeriodDays))
-                  }
-                  className={getFieldInputClass(Boolean(noticePeriodError))}
-                />
-                <FieldError id="c-notice-error" message={noticePeriodError} />
-              </div>
-
-              <div>
-                <span className="block text-xs font-semibold text-(--color-foreground)">
-                  Notice deadline (auto-calculated)
-                </span>
-                <div
-                  className={`mt-1 flex min-h-9.5 items-center rounded-sm border px-3 py-1.5 text-xs ${
-                    noticeCalc.error
-                      ? "border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger-fg)"
-                      : noticeCalc.deadline
-                        ? "border-(--color-info-border) bg-(--color-info-bg) text-(--color-foreground)"
-                        : "border-(--color-border) bg-(--color-surface-subtle) text-(--color-muted-foreground)"
-                  }`}
-                >
-                  {noticeCalc.error ? (
-                    <span className="font-medium">{noticeCalc.error}</span>
-                  ) : noticeCalc.deadline ? (
-                    <span>
-                      <strong className="text-sm font-semibold text-(--color-primary)">
-                        {formatDate(noticeCalc.deadline)}
-                      </strong>{" "}
-                      <span className="text-(--color-muted-foreground)">
-                        · Last day to give notice ({noticePeriodDays} days
-                        before expiry)
-                      </span>
-                    </span>
-                  ) : !startDate && !expiryDate ? (
-                    <span>
-                      Calculated as{" "}
-                      <strong className="font-semibold text-(--color-foreground)">
-                        Expiry date − Notice days
-                      </strong>{" "}
-                      once start &amp; expiry dates are set.
-                    </span>
-                  ) : !startDate ? (
-                    <span>
-                      Select a{" "}
-                      <strong className="font-semibold text-(--color-foreground)">
-                        Start date
-                      </strong>{" "}
-                      to validate the notice deadline (Expiry − Notice days).
-                    </span>
-                  ) : !expiryDate ? (
-                    <span>
-                      Select an{" "}
-                      <strong className="font-semibold text-(--color-foreground)">
-                        Expiry date
-                      </strong>{" "}
-                      to calculate (Expiry − Notice days).
-                    </span>
-                  ) : (
-                    <span>
-                      Enter{" "}
-                      <strong className="font-semibold text-(--color-foreground)">
-                        Notice period (days)
-                      </strong>{" "}
-                      to calculate (Expiry − Notice days).
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="c-value"
-                  className="block text-xs font-semibold text-(--color-foreground)"
-                >
-                  Contract value (optional)
-                </label>
-                <input
-                  id="c-value"
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={valueAmount}
-                  onChange={(e) => setValueAmount(e.target.value)}
-                  placeholder="185000"
-                  className={getFieldInputClass(false)}
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="c-currency"
-                  className="block text-xs font-semibold text-(--color-foreground)"
-                >
-                  Currency (ISO 4217)
-                </label>
-                <input
-                  id="c-currency"
-                  type="text"
-                  maxLength={3}
-                  pattern="[A-Za-z]{3}"
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                  placeholder="EUR"
-                  className={getFieldInputClass(
-                    false,
-                    "mt-1 h-9.5 w-full rounded-sm border bg-(--color-card) px-3 text-sm uppercase text-(--color-foreground) placeholder:text-(--color-muted-foreground) focus:outline-2 focus:outline-offset-0",
-                  )}
-                />
-              </div>
-            </div>
-
-            <div className="border-t border-(--color-border) pt-4">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-(--color-muted-foreground)">
-                Next Action (optional)
-              </h2>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="sm:col-span-3">
-                  <label
-                    htmlFor="c-next-text"
-                    className="block text-xs font-semibold text-(--color-foreground)"
-                  >
-                    Next action description
-                  </label>
-                  <input
-                    id="c-next-text"
-                    type="text"
-                    maxLength={300}
-                    value={nextActionText}
-                    onChange={(e) => setNextActionText(e.target.value)}
-                    placeholder="Finance pricing confirmation"
-                    className={getFieldInputClass(false)}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="c-next-owner"
-                    className="block text-xs font-semibold text-(--color-foreground)"
-                  >
-                    Next action owner
-                  </label>
-                  <SearchableSelect
-                    id="c-next-owner"
-                    value={nextActionOwnerId}
-                    options={nextActionOwnerOptions}
-                    onChange={setNextActionOwnerId}
-                    placeholder="None"
-                    listboxLabel="Next action owners"
-                    emptyMessage="No matching users found."
-                    error={nextActionOwnerError}
-                    errorId="c-next-owner-error"
-                    allowEmpty
-                    clearError={() => setNextActionOwnerError(null)}
-                    onInvalid={(_, raw) => {
-                      if (raw.trim()) {
-                        setNextActionOwnerError(
-                          "Please choose a valid user or None.",
-                        );
-                      }
-                    }}
-                  />
-                  {nextActionOwnerError && (
-                    <p
-                      id="c-next-owner-error"
-                      role="alert"
-                      className="mt-1 text-xs font-medium text-(--color-destructive)"
-                    >
-                      {nextActionOwnerError}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  <label
-                    htmlFor="c-next-due"
-                    className="block text-xs font-semibold text-(--color-foreground)"
-                  >
-                    Next action due
-                  </label>
-                  <input
-                    id="c-next-due"
-                    type="date"
-                    value={nextActionDue}
-                    onChange={(e) => setNextActionDue(e.target.value)}
-                    className="mt-1 h-9.5 w-full rounded-sm border border-(--color-border) bg-(--color-card) px-3 text-sm text-(--color-foreground)"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {duplicateCandidates.length > 0 && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="rounded-sm border border-(--color-warning-border) bg-(--color-warning-bg) px-4 py-3 text-xs text-(--color-warning-fg)"
-              >
-                <p className="font-semibold">
-                  Possible duplicate: this supplier already has{" "}
-                  {duplicateCandidates.length === 1
-                    ? "an open contract"
-                    : `${duplicateCandidates.length} open contracts`}{" "}
-                  of the same type or with a similar title.
-                </p>
-                <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
-                  {duplicateCandidates.map((d) => (
-                    <li key={d.id}>
-                      {d.contract_ref} · {d.title} · expires {formatDate(d.expiry_date)}
-                    </li>
-                  ))}
-                </ul>
-                <label className="mt-2 flex cursor-pointer items-start gap-2 font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={duplicateAcknowledged}
-                    onChange={(e) => {
-                      setDuplicateAcknowledged(e.target.checked);
-                      if (step1Error) setStep1Error(null);
-                    }}
-                    className="mt-0.5 h-4 w-4 cursor-pointer accent-(--color-accent)"
-                  />
-                  This is not a duplicate – continue (your confirmation is recorded in the audit)
-                </label>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-3 border-t border-(--color-border) pt-4">
-              <button
-                type="button"
-                onClick={onCancel}
-                className="h-9.5 cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-xs font-semibold text-(--color-muted-foreground) hover:bg-(--color-surface-subtle) hover:text-(--color-foreground)"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={step1Submitting}
-                className="h-9.5 cursor-pointer rounded-sm bg-(--color-primary) px-5 text-xs font-semibold text-(--color-on-primary) transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {step1Submitting
-                  ? createdContract
-                    ? "Saving changes..."
-                    : "Creating contract..."
-                  : createdContract
-                    ? "Save changes & Continue to Document"
-                    : "Save & Continue to Document"}
-              </button>
-            </div>
-          </form>
+          <Step1ContractDetails
+            values={step1Values}
+            errors={{
+              ...step1FieldErrors,
+              expiry_date:
+                step1FieldErrors.expiry_date ||
+                noticeCalc.dateRangeError ||
+                undefined,
+            }}
+            onChange={handleStep1Change}
+            onBlurField={handleStep1Blur}
+            onClearError={(field) =>
+              setStep1FieldErrors((prev) => ({ ...prev, [field]: undefined }))
+            }
+            onInvalidSelect={handleStep1InvalidSelect}
+            supplierId={supplierId}
+            supplierError={supplierError}
+            supplierOptions={supplierOptions}
+            onSupplierChange={handleSupplierChange}
+            onClearSupplierError={() => setSupplierError(null)}
+            onInvalidSupplier={(reason) =>
+              setSupplierError(
+                reason === "empty"
+                  ? "Please select an active supplier."
+                  : "Please choose a valid supplier from the list.",
+              )
+            }
+            onOpenNewSupplier={() => setShowSupplierModal(true)}
+            status={status}
+            statusError={statusError}
+            onStatusChange={setStatus}
+            onClearStatusError={() => setStatusError(null)}
+            onInvalidStatus={(reason) =>
+              setStatusError(
+                reason === "empty"
+                  ? "Please select an initial status."
+                  : "Please choose a valid status from the list.",
+              )
+            }
+            ownerOptions={ownerOptions}
+            nextActionOwnerOptions={nextActionOwnerOptions}
+            canSetConfidential={canSetConfidential}
+            noticeCalc={noticeCalc}
+            duplicateCandidates={duplicateCandidates}
+            duplicateAcknowledged={duplicateAcknowledged}
+            onDuplicateAcknowledgedChange={(checked) => {
+              setDuplicateAcknowledged(checked);
+              if (step1Error) setStep1Error(null);
+            }}
+            step1Error={step1Error}
+            step1Submitting={step1Submitting}
+            isUpdatingExisting={createdContract !== null}
+            onSubmit={handleStep1Submit}
+            onCancel={onCancel}
+          />
         )}
 
         {/* Step 2: Initial Document Upload */}

@@ -5,21 +5,23 @@ import {
   fetchUsers,
   updateContract,
   withRequestConcurrency,
-  type ContractCategory,
   type ContractDetail,
-  type ContractType,
   type ContractUpdateRequest,
 } from "../../api";
 import { isStaleVersionError, useStableIdempotencyKey } from "../../utils/concurrency";
 import { formatApiError, formatUserRole } from "../../utils/format";
 import { ModalShell } from "../common/ModalShell";
-import { SearchableSelect, type SearchableSelectOption } from "../common/SearchableSelect";
+import { type SearchableSelectOption } from "../common/SearchableSelect";
 import {
-  CONTRACT_CATEGORY_OPTIONS,
-  CONTRACT_TYPE_OPTIONS,
+  ContractDetailsForm,
+  validateContractForm,
+  type ContractFormErrors,
+  type ContractFormField,
+  type ContractFormValues,
+} from "./ContractDetailsForm";
+import {
   LOCKED_AFTER_APPROVAL_STATUSES,
   REVIEW_RESET_FIELDS,
-  validateSourceReference,
 } from "./CreateContractWizard/types";
 
 interface EditContractModalProps {
@@ -30,28 +32,8 @@ interface EditContractModalProps {
   onReload: () => void;
 }
 
-interface FormValues {
-  title: string;
-  owner_user_id: string;
-  contract_type: string;
-  category: string;
-  start_date: string;
-  effective_date: string;
-  expiry_date: string;
-  notice_period_days: string;
-  value: string;
-  currency: string;
-  next_action_text: string;
-  next_action_owner_id: string;
-  next_action_due: string;
-  source_reference: string;
-  confidential: boolean;
-}
-
-type FieldName = keyof FormValues;
-
 /** Fields that cannot change once the contract is approved (decision A). */
-const AMENDMENT_ONLY_FIELDS: readonly FieldName[] = [
+const AMENDMENT_ONLY_FIELDS: readonly ContractFormField[] = [
   "start_date",
   "expiry_date",
   "notice_period_days",
@@ -59,11 +41,7 @@ const AMENDMENT_ONLY_FIELDS: readonly FieldName[] = [
   "currency",
 ];
 
-const INPUT_CLASS =
-  "mt-1 h-9.5 w-full rounded-sm border border-(--color-border) bg-(--color-card) px-3 text-sm text-(--color-foreground) focus:border-(--color-accent) focus:outline-2 focus:outline-(--color-ring) disabled:cursor-not-allowed disabled:bg-(--color-muted) disabled:text-(--color-muted-foreground)";
-const LABEL_CLASS = "block text-xs font-semibold text-(--color-foreground)";
-
-function initialValues(c: ContractDetail): FormValues {
+function initialValues(c: ContractDetail): ContractFormValues {
   return {
     title: c.title,
     owner_user_id: c.owner.id,
@@ -84,7 +62,7 @@ function initialValues(c: ContractDetail): FormValues {
 }
 
 /** Convert one form field to the value the API expects (empty optional text → null). */
-function toApiValue(field: FieldName, values: FormValues): unknown {
+function toApiValue(field: ContractFormField, values: ContractFormValues): unknown {
   const raw = values[field];
   switch (field) {
     case "confidential":
@@ -109,11 +87,11 @@ function toApiValue(field: FieldName, values: FormValues): unknown {
 }
 
 export function buildContractChanges(
-  initial: FormValues,
-  current: FormValues,
+  initial: ContractFormValues,
+  current: ContractFormValues,
 ): ContractUpdateRequest {
   const changes: Record<string, unknown> = {};
-  (Object.keys(current) as FieldName[]).forEach((field) => {
+  (Object.keys(current) as ContractFormField[]).forEach((field) => {
     const before = toApiValue(field, initial);
     const after = toApiValue(field, current);
     if (before !== after) changes[field] = after;
@@ -121,31 +99,6 @@ export function buildContractChanges(
   // Category can be changed but never cleared.
   if (changes.category === "" || changes.category === null) delete changes.category;
   return changes as ContractUpdateRequest;
-}
-
-function validate(values: FormValues): Partial<Record<FieldName, string>> {
-  const errors: Partial<Record<FieldName, string>> = {};
-  if (values.title.trim().length < 3) errors.title = "Contract title must be at least 3 characters.";
-  if (!values.owner_user_id) errors.owner_user_id = "Please select a contract owner.";
-  if (!values.contract_type) errors.contract_type = "Please select a contract type.";
-  if (!values.start_date) errors.start_date = "Start date is required.";
-  if (!values.expiry_date) errors.expiry_date = "Expiry date is required.";
-  if (values.start_date && values.expiry_date && values.expiry_date <= values.start_date) {
-    errors.expiry_date = "Expiry date must be after start date.";
-  }
-  const notice = Number(values.notice_period_days);
-  if (values.notice_period_days.trim() === "" || !Number.isInteger(notice) || notice < 0 || notice > 730) {
-    errors.notice_period_days = "Notice period must be between 0 and 730 days.";
-  }
-  if (values.value.trim() !== "" && (!Number.isFinite(Number(values.value)) || Number(values.value) < 0)) {
-    errors.value = "Value must be a positive number.";
-  }
-  if (values.currency.trim() !== "" && !/^[A-Za-z]{3}$/.test(values.currency.trim())) {
-    errors.currency = "Currency must be a 3-letter code such as EUR.";
-  }
-  const sourceErr = validateSourceReference(values.source_reference);
-  if (sourceErr) errors.source_reference = sourceErr;
-  return errors;
 }
 
 export function EditContractModal({
@@ -156,8 +109,8 @@ export function EditContractModal({
   onReload,
 }: EditContractModalProps) {
   const initial = useMemo(() => initialValues(contract), [contract]);
-  const [values, setValues] = useState<FormValues>(initial);
-  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
+  const [values, setValues] = useState<ContractFormValues>(initial);
+  const [errors, setErrors] = useState<ContractFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isStale, setIsStale] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -186,7 +139,7 @@ export function EditContractModal({
     [userOptions],
   );
 
-  function setField<K extends FieldName>(field: K, value: FormValues[K]) {
+  function setField<K extends ContractFormField>(field: K, value: ContractFormValues[K]) {
     setValues((prev) => ({ ...prev, [field]: value }));
     setErrors((prev) => ({ ...prev, [field]: undefined }));
     setConfirmReset(false);
@@ -229,7 +182,10 @@ export function EditContractModal({
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const nextErrors = validate(values);
+    const nextErrors = validateContractForm(values, {
+      requireCategory: false,
+      validateValueAndCurrency: true,
+    });
     setErrors(nextErrors);
     if (Object.values(nextErrors).some(Boolean)) return;
     if (changedFields.length === 0) {
@@ -241,48 +197,6 @@ export function EditContractModal({
       return;
     }
     void save();
-  }
-
-  function fieldError(field: FieldName) {
-    const msg = errors[field];
-    return msg ? (
-      <p id={`edit-${field}-error`} role="alert" className="mt-1 text-xs font-medium text-(--color-destructive)">
-        {msg}
-      </p>
-    ) : null;
-  }
-
-  function lockedHint(field: FieldName) {
-    return isLocked && AMENDMENT_ONLY_FIELDS.includes(field) ? (
-      <p className="mt-1 inline-flex items-center gap-1 text-xs text-(--color-muted-foreground)">
-        <Lock className="h-3 w-3" aria-hidden="true" />
-        Approved – change through an amendment
-      </p>
-    ) : null;
-  }
-
-  function textInput(field: FieldName, label: string, type = "text", extra: { maxLength?: number; placeholder?: string } = {}) {
-    const disabled = isLocked && AMENDMENT_ONLY_FIELDS.includes(field);
-    return (
-      <div>
-        <label htmlFor={`edit-${field}`} className={LABEL_CLASS}>
-          {label}
-        </label>
-        <input
-          id={`edit-${field}`}
-          type={type}
-          value={String(values[field])}
-          disabled={disabled}
-          onChange={(e) => setField(field, e.target.value as never)}
-          aria-invalid={Boolean(errors[field])}
-          aria-describedby={errors[field] ? `edit-${field}-error` : undefined}
-          className={INPUT_CLASS}
-          {...extra}
-        />
-        {fieldError(field)}
-        {lockedHint(field)}
-      </div>
-    );
   }
 
   return (
@@ -314,111 +228,19 @@ export function EditContractModal({
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">{textInput("title", "Contract title *", "text", { maxLength: 200 })}</div>
-
-          <div>
-            <label htmlFor="edit-owner" className={LABEL_CLASS}>
-              Contract owner *
-            </label>
-            <SearchableSelect
-              id="edit-owner"
-              value={values.owner_user_id}
-              options={userOptions}
-              onChange={(v) => setField("owner_user_id", v)}
-              listboxLabel="Contract owners"
-              placeholder="Select contract owner..."
-              emptyMessage="No matching users found."
-              error={errors.owner_user_id}
-              errorId="edit-owner_user_id-error"
-              required
-            />
-            {fieldError("owner_user_id")}
-          </div>
-
-          <div>
-            <label htmlFor="edit-type" className={LABEL_CLASS}>
-              Contract type *
-            </label>
-            <SearchableSelect
-              id="edit-type"
-              value={values.contract_type}
-              options={CONTRACT_TYPE_OPTIONS}
-              onChange={(v) => setField("contract_type", v as ContractType)}
-              listboxLabel="Contract types"
-              placeholder="Select contract type..."
-              required
-            />
-            {fieldError("contract_type")}
-          </div>
-
-          <div>
-            <label htmlFor="edit-category" className={LABEL_CLASS}>
-              Contract category
-            </label>
-            <SearchableSelect
-              id="edit-category"
-              value={values.category}
-              options={CONTRACT_CATEGORY_OPTIONS}
-              onChange={(v) => setField("category", v as ContractCategory)}
-              listboxLabel="Contract categories"
-              placeholder="Select contract category..."
-            />
-          </div>
-
-          {textInput("start_date", "Start date *", "date")}
-          {textInput("effective_date", "Effective date", "date")}
-          {textInput("expiry_date", "Expiry date *", "date")}
-          {textInput("notice_period_days", "Notice period (days) *", "number")}
-          {textInput("value", "Contract value", "number")}
-          {textInput("currency", "Currency", "text", { maxLength: 3, placeholder: "EUR" })}
-
-          <div className="sm:col-span-2">{textInput("next_action_text", "Next action description", "text", { maxLength: 300 })}</div>
-
-          <div>
-            <label htmlFor="edit-next-owner" className={LABEL_CLASS}>
-              Next action owner
-            </label>
-            <SearchableSelect
-              id="edit-next-owner"
-              value={values.next_action_owner_id}
-              options={nextOwnerOptions}
-              onChange={(v) => setField("next_action_owner_id", v)}
-              listboxLabel="Next action owners"
-              placeholder="None"
-              allowEmpty
-            />
-          </div>
-          {textInput("next_action_due", "Next action due", "date")}
-
-          <div className="sm:col-span-2">
-            {textInput("source_reference", "Legacy location (SharePoint, reference only)", "url", {
-              maxLength: 500,
-              placeholder: "https://northstar.sharepoint.com/sites/procurement/contracts/...",
-            })}
-          </div>
-
-          <div className="sm:col-span-2">
-            <div className="flex items-start gap-2">
-              <input
-                id="edit-confidential"
-                type="checkbox"
-                checked={values.confidential}
-                disabled={confidentialLocked}
-                onChange={(e) => setField("confidential", e.target.checked)}
-                className="mt-0.5 h-4 w-4 cursor-pointer accent-(--color-primary) disabled:cursor-not-allowed"
-              />
-              <label htmlFor="edit-confidential" className={LABEL_CLASS}>
-                Confidential
-                <span className="block font-normal text-(--color-muted-foreground)">
-                  {confidentialLocked
-                    ? "Only an Admin can remove the confidential flag."
-                    : "Only the owner, creator, assigned approvers and Admin can see confidential contracts."}
-                </span>
-              </label>
-            </div>
-          </div>
-        </div>
+        <ContractDetailsForm
+          idPrefix="edit"
+          values={values}
+          errors={errors}
+          onChange={setField}
+          ownerOptions={userOptions}
+          nextOwnerOptions={nextOwnerOptions}
+          disabledFields={isLocked ? AMENDMENT_ONLY_FIELDS : []}
+          lockedHintFields={isLocked ? AMENDMENT_ONLY_FIELDS : []}
+          showEffectiveDate
+          confidentialLocked={confidentialLocked}
+          confidentialVariant="inline"
+        />
 
         {confirmReset && (
           <div
