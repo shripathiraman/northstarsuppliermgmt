@@ -2,6 +2,7 @@ import {
   Building2,
   FilePlus2,
   LayoutDashboard,
+  Mail,
   PanelLeftClose,
   PanelLeftOpen,
   Users,
@@ -11,6 +12,7 @@ export type WorkspaceView =
   | "workspace"
   | "create-contract"
   | "suppliers"
+  | "email-log"
   | "users";
 
 interface SidebarProps {
@@ -39,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
     requiresWrite: true,
   },
   { id: "suppliers", label: "Suppliers", icon: Building2 },
+  { id: "email-log", label: "Email log", icon: Mail },
   {
     id: "users",
     label: "Users",

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
 import { NotificationBell } from "../components/layout/NotificationBell";
+import { EmailLogPage } from "../pages/EmailLogPage";
 import { WorkspacePage } from "../pages/WorkspacePage";
 
 function getHeader(init: RequestInit | undefined, name: string): string | null {
@@ -229,5 +230,124 @@ describe("Notification bell (US-12)", () => {
 
     await user.click(screen.getByRole("button", { name: "View email log" }));
     expect(onOpenEmailLog).toHaveBeenCalled();
+  });
+});
+
+const EMAIL_ROW: api.EmailLogEntry = {
+  id: "e1a2b3c4-0000-0000-0000-000000000001",
+  to_user_id: "u6",
+  to_email: "tom.becker@northstar.test",
+  subject: "[Northstar] Notice deadline in 19 days: NS-2026-0002",
+  body_preview: "NS-2026-0002 reaches its notice deadline on 2026-12-17 (30-day reminder).",
+  contract_id: "c2",
+  contract_ref: "NS-2026-0002",
+  event_type: "NOTICE_REMINDER_30",
+  status: "SIMULATED",
+  dedupe_key: "NOTICE_REMINDER_30:c2:2026-12-17",
+  created_at: "2026-11-28T09:00:00Z",
+};
+
+function renderEmailLog(props: React.ComponentProps<typeof EmailLogPage>) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <EmailLogPage {...props} />
+    </QueryClientProvider>,
+  );
+}
+
+describe("Simulated Email Log page (US-12)", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("AC-12.8 renders the caller's own simulated emails for a non-admin", async () => {
+    const spy = vi
+      .spyOn(api, "fetchEmailLog")
+      .mockResolvedValue({ items: [EMAIL_ROW], page: 1, size: 25, total: 1 });
+    renderEmailLog({ isAdmin: false, canRunReminders: false });
+
+    expect(
+      await screen.findByRole("heading", { name: "Simulated Email Log" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Simulated emails addressed to you. No real email is sent.")).toBeInTheDocument();
+    const row = (await screen.findByText(EMAIL_ROW.subject)).closest("tr");
+    expect(row).not.toBeNull();
+    const cells = within(row as HTMLElement);
+    expect(cells.getByText("tom.becker@northstar.test")).toBeInTheDocument();
+    expect(cells.getByText("NS-2026-0002")).toBeInTheDocument();
+    expect(cells.getByText("30-day reminder")).toBeInTheDocument();
+    expect(cells.getByText("SIMULATED")).toBeInTheDocument();
+    expect(cells.getByText(EMAIL_ROW.dedupe_key)).toBeInTheDocument();
+    expect(spy).toHaveBeenCalledWith({ page: 1, size: 25 });
+    expect(screen.queryByRole("button", { name: "Run reminders" })).not.toBeInTheDocument();
+  });
+
+  it("AC-12.8 admin sees all emails and can run reminders", async () => {
+    const user = userEvent.setup();
+    const listSpy = vi
+      .spyOn(api, "fetchEmailLog")
+      .mockResolvedValue({ items: [EMAIL_ROW], page: 1, size: 25, total: 1 });
+    const runSpy = vi.spyOn(api, "runReminders").mockResolvedValue({
+      run_date: "2026-11-30",
+      is_monday: true,
+      milestone_notifications: 3,
+      escalation_notifications: 2,
+      emails_logged: 5,
+      duplicates_skipped: 1,
+    });
+    renderEmailLog({ isAdmin: true, canRunReminders: true });
+
+    expect(
+      await screen.findByText("All simulated emails visible to you. No real email is sent."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Run reminders" }));
+
+    await waitFor(() => expect(runSpy).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Reminders run for 2026-11-30: 3 reminders, 2 escalations, 5 emails logged, 1 already sent.",
+    );
+    await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(2));
+  });
+
+  it("AC-12.8 shows an empty state", async () => {
+    vi.spyOn(api, "fetchEmailLog").mockResolvedValue({ items: [], page: 1, size: 25, total: 0 });
+    renderEmailLog({ isAdmin: false, canRunReminders: false });
+    expect(await screen.findByText("No simulated emails yet.")).toBeInTheDocument();
+  });
+
+  it("AC-12.8 the sidebar Email log entry opens the page for every role", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchNotifications").mockResolvedValue(listOf([]));
+    vi.spyOn(api, "fetchWorkspaceSummary").mockResolvedValue({
+      as_of: "2026-11-28",
+      due_soon: 0,
+      awaiting_me: 0,
+      at_risk: 0,
+    });
+    vi.spyOn(api, "fetchContracts").mockResolvedValue({ items: [], page: 1, size: 25, total: 0 });
+    vi.spyOn(api, "fetchEmailLog").mockResolvedValue({ items: [], page: 1, size: 25, total: 0 });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <WorkspacePage
+          user={{
+            id: "u4",
+            full_name: "Lucas Klein",
+            email: "lucas.klein@northstar.test",
+            role: "SECURITY",
+            department: null,
+          }}
+          onSignOut={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Email log" }));
+    expect(
+      await screen.findByRole("heading", { name: "Simulated Email Log" }),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/email-log");
   });
 });

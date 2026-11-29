@@ -4,6 +4,7 @@ export const VIEW_PATHS: Record<WorkspaceView, string> = {
   workspace: "/workspace",
   "create-contract": "/contracts/new",
   suppliers: "/suppliers",
+  "email-log": "/email-log",
   users: "/users",
 };
 
@@ -11,6 +12,7 @@ const PATH_TO_VIEW: Record<string, WorkspaceView> = {
   "/workspace": "workspace",
   "/contracts/new": "create-contract",
   "/suppliers": "suppliers",
+  "/email-log": "email-log",
   "/users": "users",
 };
 

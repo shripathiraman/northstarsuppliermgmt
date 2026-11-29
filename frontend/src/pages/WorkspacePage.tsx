@@ -27,6 +27,7 @@ import { Sidebar, type WorkspaceView } from "../components/layout/Sidebar";
 import { StatusTiles } from "../components/common/StatusTiles";
 import { SuppliersView } from "../components/suppliers/SuppliersView";
 import { UsersView } from "../components/users/UsersView";
+import { EmailLogPage } from "./EmailLogPage";
 import {
   normalizePathname,
   resolveViewFromPath,
@@ -272,7 +273,11 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
         </div>
 
         <div className="flex items-center gap-2 justify-self-end">
-          <NotificationBell userId={user.id} onOpenContract={handleOpenContractFromNotification} />
+          <NotificationBell
+            userId={user.id}
+            onOpenContract={handleOpenContractFromNotification}
+            onOpenEmailLog={() => handleSelectView("email-log")}
+          />
           <ProfileMenu user={user} onSignOut={onSignOut} />
         </div>
       </header>
@@ -305,6 +310,8 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           />
         ) : activeView === "suppliers" ? (
           <SuppliersView canWrite={canWrite} />
+        ) : activeView === "email-log" ? (
+          <EmailLogPage isAdmin={isAdmin} canRunReminders={canWrite} />
         ) : activeView === "users" && isAdmin ? (
           <UsersView currentUserId={user.id} />
         ) : (
