@@ -1,28 +1,32 @@
+from collections.abc import AsyncIterator
 from functools import lru_cache
-from typing import Generator
 
-from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from backend.app.config import require_database_url, settings
 
 
 @lru_cache(maxsize=1)
-def get_engine() -> Engine:
-    return create_engine(
+def get_engine() -> AsyncEngine:
+    return create_async_engine(
         require_database_url(),
         connect_args=settings.database_connect_args,
         pool_pre_ping=True,
     )
 
 
-def get_db_session() -> Generator[Session, None, None]:
-    session = Session(get_engine())
+async def get_db_session() -> AsyncIterator[AsyncSession]:
+    session_maker = async_sessionmaker(get_engine(), expire_on_commit=False)
+    session = session_maker()
     try:
         yield session
     except Exception:
-        session.rollback()
+        await session.rollback()
         raise
     finally:
-        session.close()
+        await session.close()

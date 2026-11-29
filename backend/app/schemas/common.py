@@ -1,15 +1,15 @@
-from typing import Generic, TypeVar
-
 from pydantic import BaseModel, ConfigDict, Field
 
-T = TypeVar("T")
+
+class AppModel(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
 
 
-class RequestModel(BaseModel):
+class RequestModel(AppModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class PageResponse(BaseModel, Generic[T]):
+class PageResponse[T](AppModel):
     items: list[T]
     page: int = Field(ge=1)
     size: int = Field(ge=1, le=100)

@@ -21,7 +21,9 @@ def visible_contracts(user: User, contracts: FromClause) -> ColumnElement[bool]:
         return true()
 
     approval_exists = exists(
-        select(1).select_from(_approvals).where(
+        select(1)
+        .select_from(_approvals)
+        .where(
             _approvals.c.contract_id == contracts.c.id,
             _approvals.c.approver_user_id == user.id,
         )

@@ -1,12 +1,13 @@
 import asyncio
-import json
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
 import jwt
+from httpx import ASGITransport, AsyncClient
 from pydantic import ValidationError
+from sqlalchemy import Column, Uuid, table
 
 from backend.app.auth.dependencies import get_db_session, require_role
 from backend.app.auth.passwords import hash_password, verify_password
@@ -18,7 +19,14 @@ from backend.app.main import app
 from backend.app.models.user import User
 from backend.app.schemas.auth import UserRole
 from backend.app.schemas.common import RequestModel
-from sqlalchemy import Column, Uuid, table
+
+
+class FakeSession:
+    def __init__(self, value: object) -> None:
+        self.value = value
+
+    async def scalar(self, _statement: object) -> object:
+        return self.value
 
 
 async def asgi_request(
@@ -27,45 +35,18 @@ async def asgi_request(
     body: dict[str, object] | None = None,
     headers: list[tuple[bytes, bytes]] | None = None,
 ) -> tuple[int, dict[str, object]]:
-    messages: list[dict[str, object]] = []
-    request_body = json.dumps(body).encode("utf-8") if body is not None else b""
-
-    async def receive() -> dict[str, object]:
-        return {
-            "type": "http.request",
-            "body": request_body,
-            "more_body": False,
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        request_headers = {
+            name.decode("latin-1"): value.decode("latin-1") for name, value in (headers or [])
         }
-
-    async def send(message: dict[str, object]) -> None:
-        messages.append(message)
-
-    await app(
-        {
-            "type": "http",
-            "asgi": {"version": "3.0", "spec_version": "2.3"},
-            "http_version": "1.1",
-            "method": method,
-            "scheme": "http",
-            "path": path,
-            "raw_path": path.encode("ascii"),
-            "query_string": b"",
-            "root_path": "",
-            "headers": headers or [],
-            "client": ("test-client", 1234),
-            "server": ("test-server", 80),
-        },
-        receive,
-        send,
-    )
-
-    response_start = next(message for message in messages if message["type"] == "http.response.start")
-    response_body = b"".join(
-        message.get("body", b"")
-        for message in messages
-        if message["type"] == "http.response.body"
-    )
-    return response_start["status"], json.loads(response_body)
+        response = await client.request(
+            method,
+            path,
+            json=body,
+            headers=request_headers,
+        )
+    return response.status_code, response.json()
 
 
 async def asgi_get(path: str) -> tuple[int, dict[str, object]]:
@@ -100,9 +81,7 @@ class AppFoundationTests(unittest.TestCase):
 
     def test_login_returns_one_hour_token(self) -> None:
         user = self.make_user()
-        session = SimpleNamespace(
-            scalar=lambda _statement: user,
-        )
+        session = FakeSession(user)
         app.dependency_overrides[get_db_session] = lambda: session
         try:
             status, body = asyncio.run(
@@ -128,7 +107,7 @@ class AppFoundationTests(unittest.TestCase):
 
     def test_login_errors_do_not_reveal_if_email_exists(self) -> None:
         user = self.make_user()
-        existing_session = SimpleNamespace(scalar=lambda _statement: user)
+        existing_session = FakeSession(user)
         app.dependency_overrides[get_db_session] = lambda: existing_session
         try:
             wrong_password = asyncio.run(
@@ -142,7 +121,7 @@ class AppFoundationTests(unittest.TestCase):
         finally:
             app.dependency_overrides.clear()
 
-        missing_session = SimpleNamespace(scalar=lambda _statement: None)
+        missing_session = FakeSession(None)
         app.dependency_overrides[get_db_session] = lambda: missing_session
         try:
             unknown_email = asyncio.run(
@@ -160,7 +139,7 @@ class AppFoundationTests(unittest.TestCase):
         self.assertEqual(wrong_password[0], 401)
 
     def test_protected_routes_reject_missing_bearer_token(self) -> None:
-        session = SimpleNamespace(scalar=lambda _statement: None)
+        session = FakeSession(None)
         app.dependency_overrides[get_db_session] = lambda: session
         try:
             status, body = asyncio.run(asgi_get("/api/v1/auth/me"))
@@ -174,12 +153,12 @@ class AppFoundationTests(unittest.TestCase):
         expired_token = jwt.encode(
             {
                 "sub": str(uuid4()),
-                "exp": datetime.now(timezone.utc) - timedelta(seconds=1),
+                "exp": datetime.now(UTC) - timedelta(seconds=1),
             },
             require_jwt_secret_key(),
             algorithm="HS256",
         )
-        session = SimpleNamespace(scalar=lambda _statement: None)
+        session = FakeSession(None)
         app.dependency_overrides[get_db_session] = lambda: session
         try:
             status, body = asyncio.run(
@@ -237,6 +216,7 @@ class AppFoundationTests(unittest.TestCase):
             password_hash=hash_password("secret-password"),
             active=True,
         )
+
 
 if __name__ == "__main__":
     unittest.main()

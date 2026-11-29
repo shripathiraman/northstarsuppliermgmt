@@ -87,9 +87,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
         is_default_detail = exc.detail == default_details.get(exc.status_code)
         message = (
-            default_message
-            if is_default_detail or not isinstance(exc.detail, str)
-            else exc.detail
+            default_message if is_default_detail or not isinstance(exc.detail, str) else exc.detail
         )
         return _error_response(exc.status_code, code, message)
 

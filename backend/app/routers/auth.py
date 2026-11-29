@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.auth.dependencies import get_current_user
 from backend.app.auth.passwords import verify_dummy_password, verify_password
@@ -24,14 +24,12 @@ users_router = APIRouter(tags=["Auth"])
 
 
 @public_router.post("/login", response_model=LoginResponse)
-def login(
+async def login(
     request: LoginRequest,
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> LoginResponse:
     email = str(request.email).strip().lower()
-    user = session.scalar(
-        select(User).where(func.lower(User.email) == email)
-    )
+    user = await session.scalar(select(User).where(func.lower(User.email) == email))
     if user is None or not user.active:
         verify_dummy_password(request.password)
         raise ApiError(401, "UNAUTHORIZED", "Email or password is incorrect.")
@@ -46,21 +44,19 @@ def login(
 
 
 @protected_router.get("/me", response_model=UserSummaryResponse)
-def current_user(
+async def current_user(
     user: Annotated[User, Depends(get_current_user)],
 ) -> UserSummaryResponse:
     return UserSummaryResponse.model_validate(user)
 
 
 @users_router.get("/users", response_model=list[UserSummaryResponse])
-def list_users(
-    session: Annotated[Session, Depends(get_db_session)],
+async def list_users(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
     role: UserRole | None = None,
 ) -> list[UserSummaryResponse]:
     statement = select(User).where(User.active.is_(True)).order_by(User.full_name)
     if role is not None:
         statement = statement.where(User.role == role.value)
-    return [
-        UserSummaryResponse.model_validate(user)
-        for user in session.scalars(statement)
-    ]
+    users = await session.scalars(statement)
+    return [UserSummaryResponse.model_validate(user) for user in users]

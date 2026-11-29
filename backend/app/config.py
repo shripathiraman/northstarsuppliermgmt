@@ -1,22 +1,32 @@
-import os
 import re
-from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-load_dotenv(PROJECT_ROOT / ".env")
+load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 
-@dataclass(frozen=True)
-class Settings:
-    database_url: str
-    database_schema: str
-    jwt_secret_key: str
-    jwt_access_token_expire_minutes: int
-    visibility_mode: str
-    business_timezone: str
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=PROJECT_ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    database_url: str = ""
+    database_schema: str = "NorthStar"
+    jwt_secret_key: str = ""
+    jwt_access_token_expire_minutes: int = 60
+    visibility_mode: Literal["ALL", "SCOPED"] = "ALL"
+    business_timezone: str = "Europe/Luxembourg"
+    environment: Literal["local", "staging", "production"] = "production"
+
+    def model_post_init(self, __context: object) -> None:
+        if self.jwt_access_token_expire_minutes <= 0:
+            raise ValueError("JWT_ACCESS_TOKEN_EXPIRE_MINUTES must be positive")
 
     @property
     def database_connect_args(self) -> dict[str, str]:
@@ -26,22 +36,7 @@ class Settings:
 
 
 def load_settings() -> Settings:
-    visibility_mode = os.getenv("VISIBILITY_MODE", "ALL").upper()
-    if visibility_mode not in {"ALL", "SCOPED"}:
-        raise ValueError("VISIBILITY_MODE must be ALL or SCOPED")
-
-    token_expiry = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
-    if token_expiry <= 0:
-        raise ValueError("JWT_ACCESS_TOKEN_EXPIRE_MINUTES must be positive")
-
-    return Settings(
-        database_url=os.getenv("DATABASE_URL", ""),
-        database_schema=os.getenv("DATABASE_SCHEMA", "NorthStar"),
-        jwt_secret_key=os.getenv("JWT_SECRET_KEY", ""),
-        jwt_access_token_expire_minutes=token_expiry,
-        visibility_mode=visibility_mode,
-        business_timezone=os.getenv("BUSINESS_TIMEZONE", "Europe/Luxembourg"),
-    )
+    return Settings()
 
 
 def require_database_url() -> str:

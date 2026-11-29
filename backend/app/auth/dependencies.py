@@ -6,7 +6,7 @@ import jwt
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.auth.tokens import decode_access_token
 from backend.app.database import get_db_session
@@ -26,7 +26,7 @@ async def get_current_user(
         HTTPAuthorizationCredentials | None,
         Depends(bearer_scheme),
     ],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> User:
     if credentials is None:
         raise _unauthorized()
@@ -36,7 +36,7 @@ async def get_current_user(
     except (jwt.InvalidTokenError, ValueError):
         raise _unauthorized() from None
 
-    user = session.scalar(select(User).where(User.id == user_id))
+    user = await session.scalar(select(User).where(User.id == user_id))
     if user is None or not user.active:
         raise _unauthorized()
     return user

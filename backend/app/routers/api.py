@@ -1,11 +1,12 @@
-from fastapi import APIRouter
-from fastapi import Depends
+from fastapi import APIRouter, Depends
 
 from backend.app.auth.dependencies import get_current_user
 from backend.app.routers.auth import (
     protected_router,
-    public_router as public_auth_router,
     users_router,
+)
+from backend.app.routers.auth import (
+    public_router as public_auth_router,
 )
 
 public_router = APIRouter(prefix="/api/v1")

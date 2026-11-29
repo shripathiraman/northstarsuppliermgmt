@@ -1,8 +1,11 @@
 fastapi
 uvicorn[standard]
-SQLAlchemy
+SQLAlchemy[asyncio]
 alembic
 psycopg[binary]
 python-dotenv
 PyJWT
 pwdlib[bcrypt]
+pydantic-settings
+httpx
+ruff
