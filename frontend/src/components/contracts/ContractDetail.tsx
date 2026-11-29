@@ -10,6 +10,7 @@ import {
   SquarePen,
   Upload,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import type { ContractDetail as ContractDetailModel } from "../../api";
 import { getCountryName } from "../../utils/countries";
 import {
@@ -40,6 +41,8 @@ interface ContractDetailProps {
   onReview?: () => void;
   /** Reason shown when the Review button is disabled. */
   reviewDisabledReason?: string;
+  /** Optional renewal section rendered below the action bar. */
+  renewalSection?: ReactNode;
 }
 
 const UPLOAD_BLOCKED_STATUSES = ["SIGNED", "ACTIVE", "TERMINATED"];
@@ -59,6 +62,7 @@ export function ContractDetail({
   showReviewButton = false,
   onReview,
   reviewDisabledReason,
+  renewalSection,
 }: ContractDetailProps) {
   if (isLoading) {
     return (
@@ -348,6 +352,8 @@ export function ContractDetail({
           – reference only. The controlled copy is the document under View source.
         </p>
       )}
+
+      {renewalSection}
     </section>
   );
 }

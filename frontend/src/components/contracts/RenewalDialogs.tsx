@@ -1,0 +1,497 @@
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle } from "lucide-react";
+import { useState } from "react";
+import {
+  assignRenewalReviewers,
+  fetchUsers,
+  recordRenewalNotice,
+  startRenewal,
+  submitRenewalDecision,
+  submitRenewalRecommendation,
+  type ApproverRole,
+  type ContractDetail,
+  type NoticeMethod,
+  type RenewalCase,
+  type RenewalDecision,
+} from "../../api";
+import { FieldError } from "../common/FieldError";
+import { ModalShell } from "../common/ModalShell";
+
+const INPUT_CLASS =
+  "mt-1 w-full rounded-sm border border-(--color-border) bg-(--color-card) px-3 py-2 text-sm text-(--color-foreground) focus-visible:outline-2 focus-visible:outline-(--color-ring)";
+const PRIMARY_BTN =
+  "inline-flex h-9.5 cursor-pointer items-center rounded-sm bg-(--color-primary) px-4 text-sm font-semibold text-(--color-on-primary) hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+const SECONDARY_BTN =
+  "inline-flex h-9.5 cursor-pointer items-center rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-sm font-semibold text-(--color-foreground) hover:bg-(--color-surface-subtle)";
+
+interface BaseDialogProps {
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+export function StartRenewalModal({
+  contract,
+  onClose,
+  onSuccess,
+}: BaseDialogProps & { contract: ContractDetail }) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reason.trim()) {
+      setError("Please enter a reason to start the renewal.");
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await startRenewal(contract.id, reason, contract.version ?? 1);
+      onSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to start renewal.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <ModalShell title="Start renewal" onClose={onClose} widthClass="max-w-md">
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4 p-5 text-sm">
+        <div>
+          <label htmlFor="start-renewal-reason" className="block text-xs font-semibold">
+            Reason for renewal review
+          </label>
+          <textarea
+            id="start-renewal-reason"
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g., 60-day notice window approaching; review managed support terms"
+            className={INPUT_CLASS}
+          />
+          <FieldError id="start-renewal-error" message={error} />
+        </div>
+        <div className="flex justify-end gap-2 border-t border-(--color-border) pt-3">
+          <button type="button" onClick={onClose} className={SECONDARY_BTN}>
+            Cancel
+          </button>
+          <button type="submit" disabled={submitting} className={PRIMARY_BTN}>
+            {submitting ? "Starting..." : "Start renewal"}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+export function AssignRenewalReviewersModal({
+  contract,
+  renewalCase,
+  onClose,
+  onSuccess,
+}: BaseDialogProps & { contract: ContractDetail; renewalCase: RenewalCase }) {
+  const usersQuery = useQuery({
+    queryKey: ["users", "renewal-reviewers"],
+    queryFn: () => fetchUsers(),
+  });
+
+  const eligibleUsers = (usersQuery.data ?? []).filter(
+    (u) =>
+      u.id !== contract.owner.id &&
+      u.id !== renewalCase.started_by &&
+      ["PROCUREMENT", "LEGAL", "FINANCE", "SECURITY"].includes(u.role),
+  );
+
+  const [selected, setSelected] = useState<Array<{ user_id: string; role: ApproverRole }>>(() =>
+    renewalCase.reviews.map((r) => ({
+      user_id: r.reviewer_user_id,
+      role: r.reviewer_role,
+    })),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  function toggleUser(userId: string, role: ApproverRole) {
+    setSelected((prev) =>
+      prev.some((p) => p.user_id === userId)
+        ? prev.filter((p) => p.user_id !== userId)
+        : [...prev, { user_id: userId, role }],
+    );
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (selected.length === 0) {
+      setError("Select at least one reviewer.");
+      return;
+    }
+    if (!selected.some((r) => r.role === "FINANCE" || r.role === "LEGAL")) {
+      setError("At least one FINANCE or LEGAL reviewer is required.");
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await assignRenewalReviewers(
+        renewalCase.id,
+        selected.map((s, idx) => ({ ...s, sequence: idx + 1 })),
+        renewalCase.version,
+      );
+      onSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to assign reviewers.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <ModalShell title="Assign renewal reviewers" onClose={onClose} widthClass="max-w-md">
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4 p-5 text-sm">
+        <p className="text-xs text-(--color-muted-foreground)">
+          Select reviewers for this renewal (at least one Finance or Legal; owner and starter
+          are excluded).
+        </p>
+        <div className="flex max-h-56 flex-col gap-2 overflow-y-auto">
+          {eligibleUsers.map((u) => {
+            const checked = selected.some((s) => s.user_id === u.id);
+            return (
+              <label
+                key={u.id}
+                className="flex cursor-pointer items-center justify-between rounded-sm border border-(--color-border) px-3 py-2 hover:bg-(--color-surface-subtle)"
+              >
+                <span className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleUser(u.id, u.role as ApproverRole)}
+                  />
+                  <span className="font-medium">{u.full_name}</span>
+                </span>
+                <span className="text-xs text-(--color-muted-foreground)">{u.role}</span>
+              </label>
+            );
+          })}
+        </div>
+        <FieldError id="assign-reviewers-error" message={error} />
+        <div className="flex justify-end gap-2 border-t border-(--color-border) pt-3">
+          <button type="button" onClick={onClose} className={SECONDARY_BTN}>
+            Cancel
+          </button>
+          <button type="submit" disabled={submitting} className={PRIMARY_BTN}>
+            {submitting ? "Saving..." : "Assign reviewers"}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+export function RecommendationModal({
+  renewalCase,
+  onClose,
+  onSuccess,
+}: BaseDialogProps & { renewalCase: RenewalCase }) {
+  const [recommendation, setRecommendation] = useState<RenewalDecision>("RENEW");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reason.trim()) {
+      setError("Please enter a recommendation reason.");
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await submitRenewalRecommendation(
+        renewalCase.id,
+        { recommendation, reason },
+        renewalCase.version,
+      );
+      onSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to submit recommendation.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <ModalShell title="Submit owner recommendation" onClose={onClose} widthClass="max-w-md">
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4 p-5 text-sm">
+        <div>
+          <label htmlFor="rec-choice" className="block text-xs font-semibold">
+            Recommendation
+          </label>
+          <select
+            id="rec-choice"
+            value={recommendation}
+            onChange={(e) => setRecommendation(e.target.value as RenewalDecision)}
+            className={INPUT_CLASS}
+          >
+            <option value="RENEW">Renew</option>
+            <option value="RENEGOTIATE">Renegotiate</option>
+            <option value="TERMINATE">Terminate</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="rec-reason" className="block text-xs font-semibold">
+            Reason
+          </label>
+          <textarea
+            id="rec-reason"
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className={INPUT_CLASS}
+          />
+        </div>
+        <FieldError id="rec-error" message={error} />
+        <div className="flex justify-end gap-2 border-t border-(--color-border) pt-3">
+          <button type="button" onClick={onClose} className={SECONDARY_BTN}>
+            Cancel
+          </button>
+          <button type="submit" disabled={submitting} className={PRIMARY_BTN}>
+            {submitting ? "Submitting..." : "Submit recommendation"}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+export function FinalDecisionModal({
+  contract,
+  renewalCase,
+  onClose,
+  onSuccess,
+}: BaseDialogProps & { contract: ContractDetail; renewalCase: RenewalCase }) {
+  const [decision, setDecision] = useState<RenewalDecision>(
+    renewalCase.recommendation ?? "RENEW",
+  );
+  const [reason, setReason] = useState("");
+  const [newExpiry, setNewExpiry] = useState("");
+  const [newNoticeDays, setNewNoticeDays] = useState(
+    String(contract.notice_period_days),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reason.trim()) {
+      setError("Please enter a decision reason.");
+      return;
+    }
+    if (decision === "RENEW" && (!newExpiry || newExpiry <= contract.expiry_date)) {
+      setError(`New expiry date must be after ${contract.expiry_date}.`);
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await submitRenewalDecision(
+        renewalCase.id,
+        {
+          decision,
+          reason,
+          new_expiry_date: decision === "RENEW" ? newExpiry : undefined,
+          new_notice_period_days:
+            decision === "RENEW" && newNoticeDays ? Number(newNoticeDays) : undefined,
+        },
+        renewalCase.version,
+      );
+      onSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to record decision.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <ModalShell title="Record final renewal decision" onClose={onClose} widthClass="max-w-md">
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4 p-5 text-sm">
+        <div>
+          <label htmlFor="final-decision" className="block text-xs font-semibold">
+            Final decision
+          </label>
+          <select
+            id="final-decision"
+            value={decision}
+            onChange={(e) => setDecision(e.target.value as RenewalDecision)}
+            className={INPUT_CLASS}
+          >
+            <option value="RENEW">Renew</option>
+            <option value="RENEGOTIATE">Renegotiate</option>
+            <option value="TERMINATE">Terminate</option>
+          </select>
+        </div>
+
+        {decision === "RENEW" && (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="new-expiry-date" className="block text-xs font-semibold">
+                New expiry date
+              </label>
+              <input
+                id="new-expiry-date"
+                type="date"
+                value={newExpiry}
+                onChange={(e) => setNewExpiry(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="new-notice-days" className="block text-xs font-semibold">
+                Notice period (days)
+              </label>
+              <input
+                id="new-notice-days"
+                type="number"
+                min={0}
+                value={newNoticeDays}
+                onChange={(e) => setNewNoticeDays(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+        )}
+
+        {decision === "TERMINATE" && (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-sm border border-(--color-warning-border) bg-(--color-warning-bg) p-3 text-xs text-(--color-warning-fg)"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              The contract will remain ACTIVE until termination notice proof is recorded in the
+              notice step.
+            </span>
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="final-decision-reason" className="block text-xs font-semibold">
+            Decision rationale
+          </label>
+          <textarea
+            id="final-decision-reason"
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className={INPUT_CLASS}
+          />
+        </div>
+        <FieldError id="final-decision-error" message={error} />
+        <div className="flex justify-end gap-2 border-t border-(--color-border) pt-3">
+          <button type="button" onClick={onClose} className={SECONDARY_BTN}>
+            Cancel
+          </button>
+          <button type="submit" disabled={submitting} className={PRIMARY_BTN}>
+            {submitting ? "Recording..." : "Record decision"}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+export function NoticeProofModal({
+  renewalCase,
+  onClose,
+  onSuccess,
+}: BaseDialogProps & { renewalCase: RenewalCase }) {
+  const [sentAt, setSentAt] = useState("2026-11-30");
+  const [method, setMethod] = useState<NoticeMethod>("EMAIL");
+  const [reference, setReference] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!sentAt || !reference.trim()) {
+      setError("Sent date and reference are required.");
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await recordRenewalNotice(
+        renewalCase.id,
+        {
+          sent_at: `${sentAt}T10:00:00Z`,
+          method,
+          reference,
+        },
+        renewalCase.version,
+      );
+      onSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to record notice proof.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <ModalShell title="Record notice-sent proof" onClose={onClose} widthClass="max-w-md">
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4 p-5 text-sm">
+        <div>
+          <label htmlFor="notice-sent-date" className="block text-xs font-semibold">
+            Date sent
+          </label>
+          <input
+            id="notice-sent-date"
+            type="date"
+            value={sentAt}
+            onChange={(e) => setSentAt(e.target.value)}
+            className={INPUT_CLASS}
+          />
+        </div>
+        <div>
+          <label htmlFor="notice-method" className="block text-xs font-semibold">
+            Method
+          </label>
+          <select
+            id="notice-method"
+            value={method}
+            onChange={(e) => setMethod(e.target.value as NoticeMethod)}
+            className={INPUT_CLASS}
+          >
+            <option value="EMAIL">Email</option>
+            <option value="LETTER">Letter</option>
+            <option value="PORTAL">Portal</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="notice-reference" className="block text-xs font-semibold">
+            Reference / confirmation ID
+          </label>
+          <input
+            id="notice-reference"
+            type="text"
+            value={reference}
+            onChange={(e) => setReference(e.target.value)}
+            placeholder="e.g., TERM-C8-2026-001"
+            className={INPUT_CLASS}
+          />
+        </div>
+        <FieldError id="notice-error" message={error} />
+        <div className="flex justify-end gap-2 border-t border-(--color-border) pt-3">
+          <button type="button" onClick={onClose} className={SECONDARY_BTN}>
+            Cancel
+          </button>
+          <button type="submit" disabled={submitting} className={PRIMARY_BTN}>
+            {submitting ? "Saving..." : "Record notice proof"}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
