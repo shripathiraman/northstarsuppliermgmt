@@ -29,7 +29,6 @@ nothstarsuppliermgmt/
 │   ├── pyproject.toml      # Ruff & Pytest configuration
 │   ├── requirements.txt
 │   └── seed.py             # Idempotent seed script (8 users, 7 suppliers, 7 contracts, synthetic docs)
-├── design-system/          # ui-ux-pro-max design system (northstar/MASTER.md & pages/*.md)
 ├── frontend/               # React + TypeScript + Vite + Tailwind CSS + TanStack React Query
 │   ├── public/             # Northstar SVG favicon
 │   ├── src/
@@ -51,7 +50,7 @@ nothstarsuppliermgmt/
 │   ├── vite.config.ts      # Proxies /api -> http://127.0.0.1:8000
 │   └── vitest.config.ts
 ├── postman/                # Northstar-MVP1.postman_collection.json (6 API test folders)
-└── docs/                   # PRD, User Stories, Acceptance Criteria, API Spec, Data Model, Flows, Solution Design, OpenAPI
+└── docs/                   # PRD, User Stories, Acceptance Criteria, API Spec, Data Model, Flows, Solution Design, OpenAPI, specs & design system
 ```
 
 ---
@@ -217,4 +216,4 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 - [06-Flows.md](docs/06-Flows.md) — System and user flows
 - [07-Screen-Designs.md](docs/07-Screen-Designs.md) — Screen designs (`S1`–`S5`)
 - [08-Solution-Design.md](docs/08-Solution-Design.md) — Architecture and solution design
-- [MASTER.md](design-system/northstar/MASTER.md) — UI/UX design system tokens, typography, and component specs (`pages/` for [workspace.md](design-system/northstar/pages/workspace.md) & [login.md](design-system/northstar/pages/login.md))
+- [MASTER.md](docs/specs/design-system/northstar/MASTER.md) — UI/UX design system tokens, typography, and component specs (`pages/` for [workspace.md](docs/specs/design-system/northstar/pages/workspace.md) & [login.md](docs/specs/design-system/northstar/pages/login.md))

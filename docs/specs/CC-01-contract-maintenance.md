@@ -87,7 +87,7 @@ Frontend (`frontend/src/`):
 - `components/contracts/ContractDetail.tsx`, `ApprovalsPanel.tsx`, `DocumentViewer.tsx`.
 - `utils/concurrency.ts`: `isStaleVersionError`, `useStableIdempotencyKey`.
 - `pages/WorkspacePage.tsx`: `canWrite` (PROCUREMENT or ADMIN), `isAdmin`.
-- Design system: `design-system/northstar/MASTER.md` and `design-system/northstar/pages/workspace.md`
+- Design system: `docs/specs/design-system/northstar/MASTER.md` and `docs/specs/design-system/northstar/pages/workspace.md`
   (page rules override MASTER).
 
 ## 5. Tasks
@@ -163,7 +163,7 @@ Frontend (`frontend/src/`):
 
 ## 6. UI rules (ui-ux-pro-max)
 
-- Read `design-system/northstar/MASTER.md` and `pages/workspace.md` first; reuse existing tokens/classes
+- Read `docs/specs/design-system/northstar/MASTER.md` and `pages/workspace.md` first; reuse existing tokens/classes
   (`var(--color-*)`), `SearchableSelect`, `FieldError`, button styles. No new colours or fonts.
 - Lucide icons only (`Pencil`, `Upload`, `Users`, `Lock`); no emojis.
 - `cursor-pointer` on clickable elements; visible focus rings; 4.5:1 contrast; respect
