@@ -208,11 +208,11 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     detailQuery.error.status === 404;
 
   return (
-    <div className="flex h-screen flex-col bg-[var(--color-background)] text-[var(--color-foreground)]">
+    <div className="flex h-screen flex-col bg-(--color-background) text-(--color-foreground)">
       {/* Header */}
-      <header className="grid h-15 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,36rem)_minmax(max-content,1fr)] items-center gap-4 border-b border-[var(--color-border)] bg-[var(--color-card)] px-4 text-[var(--color-foreground)] sm:px-6">
+      <header className="grid h-15 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,36rem)_minmax(max-content,1fr)] items-center gap-4 border-b border-(--color-border) bg-(--color-card) px-4 text-(--color-foreground) sm:px-6">
         <div className="flex items-center gap-2.5 justify-self-start text-sm font-bold tracking-tight sm:text-base">
-          <span className="grid h-6.5 w-6.5 place-items-center rounded-[var(--radius-sm)] bg-[var(--color-primary)] text-xs text-[var(--color-on-primary)]">
+          <span className="grid h-6.5 w-6.5 place-items-center rounded-sm bg-(--color-primary) text-xs text-(--color-on-primary)">
             ✦
           </span>
           <span>Northstar Contracts</span>

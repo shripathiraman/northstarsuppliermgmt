@@ -59,14 +59,14 @@ export function PaginationBar({
   return (
     <nav
       aria-label="Table pagination"
-      className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] px-5 py-3 text-xs text-[var(--color-muted-foreground)]"
+      className="flex flex-wrap items-center justify-between gap-3 border-t border-(--color-border) px-5 py-3 text-xs text-(--color-muted-foreground)"
     >
       <div className="flex flex-wrap items-center gap-3">
         <span>
           Showing {startItem}–{endItem} of {total} {itemLabel}
         </span>
         {isFetching && (
-          <span className="text-[11px] font-medium text-[var(--color-accent-text)]">
+          <span className="text-[11px] font-medium text-(--color-accent-text)">
             Loading page...
           </span>
         )}
@@ -79,7 +79,7 @@ export function PaginationBar({
             aria-label="Rows per page"
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            className="h-7.5 cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-foreground)] focus:border-[var(--color-ring)] focus:outline-2 focus:outline-[var(--color-ring)]"
+            className="h-7.5 cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-2 text-xs text-(--color-foreground) focus:border-(--color-ring) focus:outline-2 focus:outline-(--color-ring)"
           >
             {pageSizeOptions.map((opt) => (
               <option key={opt} value={opt}>
@@ -94,7 +94,7 @@ export function PaginationBar({
             type="button"
             disabled={safePage <= 1 || isFetching}
             onClick={() => onPageChange(Math.max(1, safePage - 1))}
-            className="cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1 font-semibold text-[var(--color-foreground)] hover:bg-[var(--color-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-2.5 py-1 font-semibold text-(--color-foreground) hover:bg-(--color-surface-subtle) disabled:cursor-not-allowed disabled:opacity-50"
           >
             Previous
           </button>
@@ -108,10 +108,10 @@ export function PaginationBar({
                 aria-current={token === safePage ? "page" : undefined}
                 disabled={isFetching && token !== safePage}
                 onClick={() => onPageChange(token)}
-                className={`min-w-7 cursor-pointer rounded-[var(--radius-sm)] border px-2 py-1 font-semibold transition ${
+                className={`min-w-7 cursor-pointer rounded-sm border px-2 py-1 font-semibold transition ${
                   token === safePage
-                    ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                    : "border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-foreground)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-50"
+                    ? "border-(--color-primary) bg-(--color-primary) text-(--color-on-primary)"
+                    : "border-(--color-border) bg-(--color-card) text-(--color-foreground) hover:bg-(--color-surface-subtle) disabled:opacity-50"
                 }`}
               >
                 {token}
@@ -119,7 +119,7 @@ export function PaginationBar({
             ) : (
               <span
                 key={token}
-                className="px-1 text-[var(--color-muted-foreground)]"
+                className="px-1 text-(--color-muted-foreground)"
                 aria-hidden="true"
               >
                 …
@@ -131,7 +131,7 @@ export function PaginationBar({
             type="button"
             disabled={safePage >= totalPages || isFetching}
             onClick={() => onPageChange(Math.min(totalPages, safePage + 1))}
-            className="cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1 font-semibold text-[var(--color-foreground)] hover:bg-[var(--color-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-2.5 py-1 font-semibold text-(--color-foreground) hover:bg-(--color-surface-subtle) disabled:cursor-not-allowed disabled:opacity-50"
           >
             Next
           </button>

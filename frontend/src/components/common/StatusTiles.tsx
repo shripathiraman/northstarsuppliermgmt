@@ -24,27 +24,27 @@ const TILES: TileConfig[] = [
     key: "DUE_SOON",
     title: "Due soon",
     description: "Notice deadline in 31–90 days",
-    countColor: "text-[var(--color-warning-fg)]",
+    countColor: "text-(--color-warning-fg)",
     activeRing:
-      "border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] ring-1 ring-[var(--color-warning-fg)]",
+      "border-(--color-warning-border) bg-(--color-warning-bg) ring-1 ring-(--color-warning-fg)",
     icon: Clock,
   },
   {
     key: "AWAITING_ME",
     title: "Awaiting me",
     description: "Approvals pending with you",
-    countColor: "text-[var(--color-accent-text)]",
+    countColor: "text-(--color-accent-text)",
     activeRing:
-      "border-[var(--color-accent)] bg-[var(--color-accent-subtle)] ring-1 ring-[var(--color-accent)]",
+      "border-(--color-accent) bg-(--color-accent-subtle) ring-1 ring-(--color-accent)",
     icon: UserCheck,
   },
   {
     key: "AT_RISK",
     title: "At risk",
     description: "Notice deadline ≤ 30 days or passed",
-    countColor: "text-[var(--color-danger-fg)]",
+    countColor: "text-(--color-danger-fg)",
     activeRing:
-      "border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] ring-1 ring-[var(--color-danger-fg)]",
+      "border-(--color-danger-border) bg-(--color-danger-bg) ring-1 ring-(--color-danger-fg)",
     icon: AlertTriangle,
   },
 ];
@@ -72,13 +72,13 @@ export function StatusTiles({
       {isError && (
         <div
           role="alert"
-          className="mb-3 flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-4 py-2 text-sm text-[var(--color-danger-fg)]"
+          className="mb-3 flex items-center justify-between rounded-sm border border-(--color-danger-border) bg-(--color-danger-bg) px-4 py-2 text-sm text-(--color-danger-fg)"
         >
           <span>Counts unavailable – Retry</span>
           <button
             type="button"
             onClick={onRetry}
-            className="cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-danger-border)] bg-[var(--color-card)] px-3 py-1 text-xs font-semibold text-[var(--color-danger-fg)] hover:bg-[var(--color-surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
+            className="cursor-pointer rounded-sm border border-(--color-danger-border) bg-(--color-card) px-3 py-1 text-xs font-semibold text-(--color-danger-fg) hover:bg-(--color-surface-subtle) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
           >
             Retry
           </button>
@@ -95,10 +95,10 @@ export function StatusTiles({
               type="button"
               aria-pressed={isActive}
               onClick={() => onToggleBucket(tile.key)}
-              className={`flex cursor-pointer items-center gap-3.5 rounded-[var(--radius-md)] border px-4 py-3.5 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)] ${
+              className={`flex cursor-pointer items-center gap-3.5 rounded-md border px-4 py-3.5 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring) ${
                 isActive
                   ? tile.activeRing
-                  : "border-[var(--color-border)] bg-[var(--color-card)] hover:border-[var(--color-foreground)]/40 hover:bg-[var(--color-surface-subtle)]"
+                  : "border-(--color-border) bg-(--color-card) hover:border-(--color-foreground)/40 hover:bg-(--color-surface-subtle)"
               }`}
             >
               <span
@@ -107,15 +107,15 @@ export function StatusTiles({
                 {countFor(tile.key)}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-foreground)]">
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-(--color-foreground)">
                   <Icon className="h-4 w-4 shrink-0 opacity-75" aria-hidden="true" />
                   <span>{tile.title}</span>
                 </div>
-                <p className="mt-0.5 truncate text-xs text-[var(--color-muted-foreground)]">
+                <p className="mt-0.5 truncate text-xs text-(--color-muted-foreground)">
                   {tile.description}
                 </p>
               </div>
-              <span className="ml-auto inline-flex items-center gap-0.5 text-xs font-medium text-[var(--color-muted-foreground)]">
+              <span className="ml-auto inline-flex items-center gap-0.5 text-xs font-medium text-(--color-muted-foreground)">
                 {isActive ? "Active" : "Filter"}
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </span>

@@ -44,7 +44,7 @@ export function Step3ApproversReview({
 }: Step3ApproversReviewProps) {
   return (
     <form onSubmit={onSubmit} className="space-y-5 p-6">
-      <div className="flex items-start gap-2.5 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-4 py-3 text-xs text-[var(--color-warning-fg)]">
+      <div className="flex items-start gap-2.5 rounded-sm border border-(--color-warning-border) bg-(--color-warning-bg) px-4 py-3 text-xs text-(--color-warning-fg)">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <div>
           Contract owner is <strong>{createdContract.owner.full_name}</strong>.
@@ -56,7 +56,7 @@ export function Step3ApproversReview({
       {step3Error && (
         <div
           role="alert"
-          className="rounded-[var(--radius-sm)] border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-4 py-2.5 text-xs font-medium text-[var(--color-danger-fg)]"
+          className="rounded-sm border border-(--color-danger-border) bg-(--color-danger-bg) px-4 py-2.5 text-xs font-medium text-(--color-danger-fg)"
         >
           {step3Error}
         </div>
@@ -85,16 +85,16 @@ export function Step3ApproversReview({
           return (
             <div
               key={row.key}
-              className="grid grid-cols-1 items-end gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3.5 sm:grid-cols-[90px_140px_1fr_130px_140px_36px]"
+              className="grid grid-cols-1 items-end gap-3 rounded-sm border border-(--color-border) bg-(--color-surface-subtle) p-3.5 sm:grid-cols-[90px_140px_1fr_130px_140px_36px]"
             >
-              <div className="text-xs font-bold text-[var(--color-muted-foreground)]">
+              <div className="text-xs font-bold text-(--color-muted-foreground)">
                 Step #{idx + 1}
               </div>
 
               <div>
                 <label
                   htmlFor={`approver-role-${row.key}`}
-                  className="block text-[11px] font-semibold text-[var(--color-muted-foreground)]"
+                  className="block text-[11px] font-semibold text-(--color-muted-foreground)"
                 >
                   Role
                 </label>
@@ -119,7 +119,7 @@ export function Step3ApproversReview({
               <div>
                 <label
                   htmlFor={`approver-user-${row.key}`}
-                  className="block text-[11px] font-semibold text-[var(--color-muted-foreground)]"
+                  className="block text-[11px] font-semibold text-(--color-muted-foreground)"
                 >
                   Approver
                 </label>
@@ -143,7 +143,7 @@ export function Step3ApproversReview({
               <div>
                 <label
                   htmlFor={`approver-status-${row.key}`}
-                  className="block text-[11px] font-semibold text-[var(--color-muted-foreground)]"
+                  className="block text-[11px] font-semibold text-(--color-muted-foreground)"
                 >
                   Status
                 </label>
@@ -168,7 +168,7 @@ export function Step3ApproversReview({
               <div>
                 <label
                   htmlFor={`approver-due-${row.key}`}
-                  className="block text-[11px] font-semibold text-[var(--color-muted-foreground)]"
+                  className="block text-[11px] font-semibold text-(--color-muted-foreground)"
                 >
                   Due date
                 </label>
@@ -181,7 +181,7 @@ export function Step3ApproversReview({
                       due_date: e.target.value,
                     })
                   }
-                  className="mt-1 h-9 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-foreground)]"
+                  className="mt-1 h-9 w-full rounded-sm border border-(--color-border) bg-(--color-card) px-2 text-xs text-(--color-foreground)"
                 />
               </div>
 
@@ -189,7 +189,7 @@ export function Step3ApproversReview({
                 type="button"
                 onClick={() => removeApproverRow(row.key)}
                 aria-label={`Remove approver row ${idx + 1}`}
-                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-muted-foreground)] hover:bg-[var(--color-danger-bg)] hover:text-[var(--color-danger-fg)]"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-(--color-border) bg-(--color-card) text-(--color-muted-foreground) hover:bg-(--color-danger-bg) hover:text-(--color-danger-fg)"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -200,25 +200,25 @@ export function Step3ApproversReview({
         <button
           type="button"
           onClick={addApproverRow}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-3.5 py-2 text-xs font-semibold text-[var(--color-foreground)] hover:bg-[var(--color-surface-subtle)]"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm border border-(--color-border) bg-(--color-card) px-3.5 py-2 text-xs font-semibold text-(--color-foreground) hover:bg-(--color-surface-subtle)"
         >
           <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
           Add approver
         </button>
       </div>
 
-      <div className="flex justify-between gap-3 border-t border-[var(--color-border)] pt-4">
+      <div className="flex justify-between gap-3 border-t border-(--color-border) pt-4">
         <button
           type="button"
           onClick={onFinishWithoutApprovers}
-          className="h-9.5 cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-xs font-semibold text-[var(--color-muted-foreground)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-foreground)]"
+          className="h-9.5 cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-xs font-semibold text-(--color-muted-foreground) hover:bg-(--color-surface-subtle) hover:text-(--color-foreground)"
         >
           Finish without approvers
         </button>
         <button
           type="submit"
           disabled={step3Submitting}
-          className="h-9.5 cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-5 text-xs font-semibold text-[var(--color-on-primary)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-9.5 cursor-pointer rounded-sm bg-(--color-primary) px-5 text-xs font-semibold text-(--color-on-primary) transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {step3Submitting
             ? "Saving approvers..."

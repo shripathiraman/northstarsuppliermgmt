@@ -210,11 +210,11 @@ export function QuickSupplierModal({
           ? `Edit supplier ${supplier.supplier_code}`
           : "Register new supplier"
       }
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-overlay)] p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-(--color-overlay) p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-lg rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-xl)]">
-        <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-3.5">
-          <h3 className="text-base font-bold text-[var(--color-foreground)]">
+      <div className="w-full max-w-lg rounded-md border border-(--color-border) bg-(--color-card) shadow-xl">
+        <div className="flex items-center justify-between border-b border-(--color-border) px-5 py-3.5">
+          <h3 className="text-base font-bold text-(--color-foreground)">
             {isEditing
               ? `Edit Supplier · ${supplier.supplier_code}`
               : "Register New Supplier"}
@@ -223,7 +223,7 @@ export function QuickSupplierModal({
             type="button"
             onClick={onClose}
             aria-label="Close supplier modal"
-            className="cursor-pointer rounded-[var(--radius-sm)] p-1 text-[var(--color-muted-foreground)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-[var(--color-ring)]"
+            className="cursor-pointer rounded-sm p-1 text-(--color-muted-foreground) hover:bg-(--color-surface-subtle) hover:text-(--color-foreground) focus-visible:outline-2 focus-visible:outline-(--color-ring)"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -233,7 +233,7 @@ export function QuickSupplierModal({
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-[var(--radius-sm)] border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3.5 py-2 text-xs font-medium text-[var(--color-danger-fg)]"
+              className="rounded-sm border border-(--color-danger-border) bg-(--color-danger-bg) px-3.5 py-2 text-xs font-medium text-(--color-danger-fg)"
             >
               {errorMsg}
             </div>
@@ -242,7 +242,7 @@ export function QuickSupplierModal({
           <div>
             <label
               htmlFor="sup-name"
-              className="block text-xs font-semibold text-[var(--color-foreground)]"
+              className="block text-xs font-semibold text-(--color-foreground)"
             >
               Supplier name *
             </label>
@@ -283,7 +283,7 @@ export function QuickSupplierModal({
             <div>
               <label
                 htmlFor="sup-country"
-                className="block text-xs font-semibold text-[var(--color-foreground)]"
+                className="block text-xs font-semibold text-(--color-foreground)"
               >
                 Country (ISO alpha-2) *
               </label>
@@ -321,7 +321,7 @@ export function QuickSupplierModal({
                 <p
                   id="sup-country-error"
                   role="alert"
-                  className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
+                  className="mt-1 text-xs font-medium text-(--color-destructive)"
                 >
                   {countryError}
                 </p>
@@ -331,7 +331,7 @@ export function QuickSupplierModal({
             <div>
               <label
                 htmlFor="sup-category"
-                className="block text-xs font-semibold text-[var(--color-foreground)]"
+                className="block text-xs font-semibold text-(--color-foreground)"
               >
                 Category *
               </label>
@@ -366,7 +366,7 @@ export function QuickSupplierModal({
             <div>
               <label
                 htmlFor="sup-erp"
-                className="block text-xs font-semibold text-[var(--color-foreground)]"
+                className="block text-xs font-semibold text-(--color-foreground)"
               >
                 ERP reference
               </label>
@@ -384,7 +384,7 @@ export function QuickSupplierModal({
             <div>
               <label
                 htmlFor="sup-contact-name"
-                className="block text-xs font-semibold text-[var(--color-foreground)]"
+                className="block text-xs font-semibold text-(--color-foreground)"
               >
                 Contact name
               </label>
@@ -403,7 +403,7 @@ export function QuickSupplierModal({
           <div>
             <label
               htmlFor="sup-contact-email"
-              className="block text-xs font-semibold text-[var(--color-foreground)]"
+              className="block text-xs font-semibold text-(--color-foreground)"
             >
               Contact email
             </label>
@@ -436,7 +436,7 @@ export function QuickSupplierModal({
               <p
                 id="sup-contact-email-error"
                 role="alert"
-                className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
+                className="mt-1 text-xs font-medium text-(--color-destructive)"
               >
                 {contactEmailError}
               </p>
@@ -447,14 +447,14 @@ export function QuickSupplierModal({
             <button
               type="button"
               onClick={onClose}
-              className="h-9 cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-xs font-semibold text-[var(--color-muted-foreground)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-foreground)]"
+              className="h-9 cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-xs font-semibold text-(--color-muted-foreground) hover:bg-(--color-surface-subtle) hover:text-(--color-foreground)"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="h-9 cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-4 text-xs font-semibold text-[var(--color-on-primary)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              className="h-9 cursor-pointer rounded-sm bg-(--color-primary) px-4 text-xs font-semibold text-(--color-on-primary) transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting
                 ? "Saving..."

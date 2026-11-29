@@ -501,7 +501,7 @@ export function CreateContractWizard({
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-      <div className="mx-auto max-w-4xl rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)]">
+      <div className="mx-auto max-w-4xl rounded-md border border-(--color-border) bg-(--color-card)">
         <WizardHeader step={step} createdContract={createdContract} />
 
         {/* Step 1: Contract Details */}
@@ -510,7 +510,7 @@ export function CreateContractWizard({
             {step1Error && (
               <div
                 role="alert"
-                className="rounded-[var(--radius-sm)] border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-4 py-2.5 text-xs font-medium text-[var(--color-danger-fg)]"
+                className="rounded-sm border border-(--color-danger-border) bg-(--color-danger-bg) px-4 py-2.5 text-xs font-medium text-(--color-danger-fg)"
               >
                 {step1Error}
               </div>
@@ -520,7 +520,7 @@ export function CreateContractWizard({
               <div className="sm:col-span-2">
                 <label
                   htmlFor="c-title"
-                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                  className="block text-xs font-semibold text-(--color-foreground)"
                 >
                   Contract title *
                 </label>
@@ -561,14 +561,14 @@ export function CreateContractWizard({
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="c-supplier"
-                    className="block text-xs font-semibold text-[var(--color-foreground)]"
+                    className="block text-xs font-semibold text-(--color-foreground)"
                   >
                     Supplier (active) *
                   </label>
                   <button
                     type="button"
                     onClick={() => setShowSupplierModal(true)}
-                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[var(--color-accent-text)] hover:underline"
+                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-(--color-accent-text) hover:underline"
                   >
                     <Plus className="h-3 w-3" aria-hidden="true" />
                     New supplier
@@ -598,7 +598,7 @@ export function CreateContractWizard({
                   <p
                     id="c-supplier-error"
                     role="alert"
-                    className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
+                    className="mt-1 text-xs font-medium text-(--color-destructive)"
                   >
                     {supplierError}
                   </p>
@@ -608,7 +608,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-owner"
-                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                  className="block text-xs font-semibold text-(--color-foreground)"
                 >
                   Contract owner *
                 </label>
@@ -636,7 +636,7 @@ export function CreateContractWizard({
                   <p
                     id="c-owner-error"
                     role="alert"
-                    className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
+                    className="mt-1 text-xs font-medium text-(--color-destructive)"
                   >
                     {ownerError}
                   </p>
@@ -646,7 +646,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-type"
-                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                  className="block text-xs font-semibold text-(--color-foreground)"
                 >
                   Contract type *
                 </label>
@@ -674,7 +674,7 @@ export function CreateContractWizard({
                   <p
                     id="c-type-error"
                     role="alert"
-                    className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
+                    className="mt-1 text-xs font-medium text-(--color-destructive)"
                   >
                     {contractTypeError}
                   </p>
@@ -684,7 +684,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-category"
-                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                  className="block text-xs font-semibold text-(--color-foreground)"
                 >
                   Contract category *
                 </label>
@@ -715,12 +715,12 @@ export function CreateContractWizard({
                   <p
                     id="c-category-error"
                     role="alert"
-                    className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
+                    className="mt-1 text-xs font-medium text-(--color-destructive)"
                   >
                     {categoryError}
                   </p>
                 ) : (
-                  <p className="mt-1 text-xs text-[var(--color-muted-foreground)]">
+                  <p className="mt-1 text-xs text-(--color-muted-foreground)">
                     Pre-filled from the supplier when it matches; you can change it.
                   </p>
                 )}
@@ -729,7 +729,7 @@ export function CreateContractWizard({
               <div className="sm:col-span-2">
                 <label
                   htmlFor="c-source-ref"
-                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                  className="block text-xs font-semibold text-(--color-foreground)"
                 >
                   Legacy location (SharePoint, reference only)
                 </label>
@@ -757,14 +757,14 @@ export function CreateContractWizard({
                   <p
                     id="c-source-ref-error"
                     role="alert"
-                    className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
+                    className="mt-1 text-xs font-medium text-(--color-destructive)"
                   >
                     {sourceReferenceError}
                   </p>
                 ) : (
                   <p
                     id="c-source-ref-hint"
-                    className="mt-1 text-xs text-[var(--color-muted-foreground)]"
+                    className="mt-1 text-xs text-(--color-muted-foreground)"
                   >
                     Optional link to the old SharePoint folder. The controlled copy is the
                     document you upload in the next step.
@@ -774,19 +774,19 @@ export function CreateContractWizard({
 
               {canSetConfidential && (
                 <div className="sm:col-span-2">
-                  <div className="flex items-start gap-2.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3 py-2.5">
+                  <div className="flex items-start gap-2.5 rounded-sm border border-(--color-border) bg-(--color-surface-subtle) px-3 py-2.5">
                     <input
                       id="c-confidential"
                       type="checkbox"
                       checked={confidential}
                       onChange={(e) => setConfidential(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 cursor-pointer rounded border-[var(--color-border)] accent-[var(--color-accent)]"
+                      className="mt-0.5 h-4 w-4 cursor-pointer rounded border-(--color-border) accent-(--color-accent)"
                     />
                     <label htmlFor="c-confidential" className="cursor-pointer text-xs">
-                      <span className="block font-semibold text-[var(--color-foreground)]">
+                      <span className="block font-semibold text-(--color-foreground)">
                         Confidential
                       </span>
-                      <span className="mt-0.5 block text-[var(--color-muted-foreground)]">
+                      <span className="mt-0.5 block text-(--color-muted-foreground)">
                         Restrict access to the owner, creator, assigned approvers, and Admin.
                       </span>
                     </label>
@@ -797,7 +797,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-status"
-                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                  className="block text-xs font-semibold text-(--color-foreground)"
                 >
                   Initial status
                 </label>
@@ -825,7 +825,7 @@ export function CreateContractWizard({
                   <p
                     id="c-status-error"
                     role="alert"
-                    className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
+                    className="mt-1 text-xs font-medium text-(--color-destructive)"
                   >
                     {statusError}
                   </p>
@@ -835,7 +835,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-start"
-                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                  className="block text-xs font-semibold text-(--color-foreground)"
                 >
                   Start date *
                 </label>
@@ -869,7 +869,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-expiry"
-                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                  className="block text-xs font-semibold text-(--color-foreground)"
                 >
                   Expiry date *
                 </label>
@@ -914,7 +914,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-notice"
-                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                  className="block text-xs font-semibold text-(--color-foreground)"
                 >
                   Notice period (days) *
                 </label>
@@ -945,26 +945,26 @@ export function CreateContractWizard({
               </div>
 
               <div>
-                <span className="block text-xs font-semibold text-[var(--color-foreground)]">
+                <span className="block text-xs font-semibold text-(--color-foreground)">
                   Notice deadline (auto-calculated)
                 </span>
                 <div
-                  className={`mt-1 flex min-h-9.5 items-center rounded-[var(--radius-sm)] border px-3 py-1.5 text-xs ${
+                  className={`mt-1 flex min-h-9.5 items-center rounded-sm border px-3 py-1.5 text-xs ${
                     noticeCalc.error
-                      ? "border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] text-[var(--color-danger-fg)]"
+                      ? "border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger-fg)"
                       : noticeCalc.deadline
-                        ? "border-[var(--color-info-border)] bg-[var(--color-info-bg)] text-[var(--color-foreground)]"
-                        : "border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-muted-foreground)]"
+                        ? "border-(--color-info-border) bg-(--color-info-bg) text-(--color-foreground)"
+                        : "border-(--color-border) bg-(--color-surface-subtle) text-(--color-muted-foreground)"
                   }`}
                 >
                   {noticeCalc.error ? (
                     <span className="font-medium">{noticeCalc.error}</span>
                   ) : noticeCalc.deadline ? (
                     <span>
-                      <strong className="text-sm font-semibold text-[var(--color-primary)]">
+                      <strong className="text-sm font-semibold text-(--color-primary)">
                         {formatDate(noticeCalc.deadline)}
                       </strong>{" "}
-                      <span className="text-[var(--color-muted-foreground)]">
+                      <span className="text-(--color-muted-foreground)">
                         · Last day to give notice ({noticePeriodDays} days
                         before expiry)
                       </span>
@@ -972,7 +972,7 @@ export function CreateContractWizard({
                   ) : !startDate && !expiryDate ? (
                     <span>
                       Calculated as{" "}
-                      <strong className="font-semibold text-[var(--color-foreground)]">
+                      <strong className="font-semibold text-(--color-foreground)">
                         Expiry date − Notice days
                       </strong>{" "}
                       once start &amp; expiry dates are set.
@@ -980,7 +980,7 @@ export function CreateContractWizard({
                   ) : !startDate ? (
                     <span>
                       Select a{" "}
-                      <strong className="font-semibold text-[var(--color-foreground)]">
+                      <strong className="font-semibold text-(--color-foreground)">
                         Start date
                       </strong>{" "}
                       to validate the notice deadline (Expiry − Notice days).
@@ -988,7 +988,7 @@ export function CreateContractWizard({
                   ) : !expiryDate ? (
                     <span>
                       Select an{" "}
-                      <strong className="font-semibold text-[var(--color-foreground)]">
+                      <strong className="font-semibold text-(--color-foreground)">
                         Expiry date
                       </strong>{" "}
                       to calculate (Expiry − Notice days).
@@ -996,7 +996,7 @@ export function CreateContractWizard({
                   ) : (
                     <span>
                       Enter{" "}
-                      <strong className="font-semibold text-[var(--color-foreground)]">
+                      <strong className="font-semibold text-(--color-foreground)">
                         Notice period (days)
                       </strong>{" "}
                       to calculate (Expiry − Notice days).
@@ -1008,7 +1008,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-value"
-                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                  className="block text-xs font-semibold text-(--color-foreground)"
                 >
                   Contract value (optional)
                 </label>
@@ -1027,7 +1027,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-currency"
-                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                  className="block text-xs font-semibold text-(--color-foreground)"
                 >
                   Currency (ISO 4217)
                 </label>
@@ -1041,21 +1041,21 @@ export function CreateContractWizard({
                   placeholder="EUR"
                   className={getFieldInputClass(
                     false,
-                    "mt-1 h-9.5 w-full rounded-[var(--radius-sm)] border bg-[var(--color-card)] px-3 text-sm uppercase text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus:outline-2 focus:outline-offset-0",
+                    "mt-1 h-9.5 w-full rounded-sm border bg-(--color-card) px-3 text-sm uppercase text-(--color-foreground) placeholder:text-(--color-muted-foreground) focus:outline-2 focus:outline-offset-0",
                   )}
                 />
               </div>
             </div>
 
-            <div className="border-t border-[var(--color-border)] pt-4">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--color-muted-foreground)]">
+            <div className="border-t border-(--color-border) pt-4">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-(--color-muted-foreground)">
                 Next Action (optional)
               </h2>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-3">
                   <label
                     htmlFor="c-next-text"
-                    className="block text-xs font-semibold text-[var(--color-foreground)]"
+                    className="block text-xs font-semibold text-(--color-foreground)"
                   >
                     Next action description
                   </label>
@@ -1072,7 +1072,7 @@ export function CreateContractWizard({
                 <div>
                   <label
                     htmlFor="c-next-owner"
-                    className="block text-xs font-semibold text-[var(--color-foreground)]"
+                    className="block text-xs font-semibold text-(--color-foreground)"
                   >
                     Next action owner
                   </label>
@@ -1100,7 +1100,7 @@ export function CreateContractWizard({
                     <p
                       id="c-next-owner-error"
                       role="alert"
-                      className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
+                      className="mt-1 text-xs font-medium text-(--color-destructive)"
                     >
                       {nextActionOwnerError}
                     </p>
@@ -1109,7 +1109,7 @@ export function CreateContractWizard({
                 <div>
                   <label
                     htmlFor="c-next-due"
-                    className="block text-xs font-semibold text-[var(--color-foreground)]"
+                    className="block text-xs font-semibold text-(--color-foreground)"
                   >
                     Next action due
                   </label>
@@ -1118,24 +1118,24 @@ export function CreateContractWizard({
                     type="date"
                     value={nextActionDue}
                     onChange={(e) => setNextActionDue(e.target.value)}
-                    className="mt-1 h-9.5 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-sm text-[var(--color-foreground)]"
+                    className="mt-1 h-9.5 w-full rounded-sm border border-(--color-border) bg-(--color-card) px-3 text-sm text-(--color-foreground)"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 border-t border-[var(--color-border)] pt-4">
+            <div className="flex justify-end gap-3 border-t border-(--color-border) pt-4">
               <button
                 type="button"
                 onClick={onCancel}
-                className="h-9.5 cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-xs font-semibold text-[var(--color-muted-foreground)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-foreground)]"
+                className="h-9.5 cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-xs font-semibold text-(--color-muted-foreground) hover:bg-(--color-surface-subtle) hover:text-(--color-foreground)"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={step1Submitting}
-                className="h-9.5 cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-5 text-xs font-semibold text-[var(--color-on-primary)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                className="h-9.5 cursor-pointer rounded-sm bg-(--color-primary) px-5 text-xs font-semibold text-(--color-on-primary) transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {step1Submitting
                   ? "Creating contract..."

@@ -61,7 +61,7 @@ export function ProfileMenu({ user, onSignOut }: ProfileMenuProps) {
         aria-label="Profile"
         aria-expanded={isOpen}
         aria-haspopup="true"
-        className="grid h-9 w-9 cursor-pointer place-items-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-foreground)] transition hover:bg-[var(--color-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
+        className="grid h-9 w-9 cursor-pointer place-items-center rounded-sm border border-(--color-border) bg-(--color-surface-subtle) text-(--color-foreground) transition hover:bg-(--color-muted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
       >
         <User className="h-4.5 w-4.5" aria-hidden="true" />
       </button>
@@ -69,7 +69,7 @@ export function ProfileMenu({ user, onSignOut }: ProfileMenuProps) {
       {showTooltip && !isOpen && (
         <div
           role="tooltip"
-          className="pointer-events-none absolute right-0 top-full z-30 mt-2 whitespace-nowrap rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-2.5 py-1 text-xs font-medium text-[var(--color-on-primary)] shadow-[var(--shadow-lg)]"
+          className="pointer-events-none absolute right-0 top-full z-30 mt-2 whitespace-nowrap rounded-sm bg-(--color-primary) px-2.5 py-1 text-xs font-medium text-(--color-on-primary) shadow-lg"
         >
           {user.full_name}
         </div>
@@ -79,14 +79,14 @@ export function ProfileMenu({ user, onSignOut }: ProfileMenuProps) {
         <div
           role="region"
           aria-label="Profile details"
-          className="absolute right-0 top-full z-30 mt-2 w-56 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] py-2 text-[var(--color-foreground)] shadow-[var(--shadow-lg)]"
+          className="absolute right-0 top-full z-30 mt-2 w-56 rounded-md border border-(--color-border) bg-(--color-card) py-2 text-(--color-foreground) shadow-lg"
         >
-          <div className="border-b border-[var(--color-border)] px-4 py-2.5">
-            <div className="truncate text-sm font-semibold text-[var(--color-foreground)]">
+          <div className="border-b border-(--color-border) px-4 py-2.5">
+            <div className="truncate text-sm font-semibold text-(--color-foreground)">
               {user.full_name}
             </div>
             <div className="mt-1">
-              <span className="inline-block rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--color-foreground)]">
+              <span className="inline-block rounded-sm border border-(--color-border) bg-(--color-surface-subtle) px-2 py-0.5 text-xs font-medium text-(--color-foreground)">
                 {formatUserRole(user.role)}
               </span>
             </div>
@@ -99,7 +99,7 @@ export function ProfileMenu({ user, onSignOut }: ProfileMenuProps) {
                 setIsOpen(false);
                 onSignOut();
               }}
-              className="flex w-full cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-sm font-medium text-[var(--color-muted-foreground)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
+              className="flex w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-2 text-left text-sm font-medium text-(--color-muted-foreground) hover:bg-(--color-surface-subtle) hover:text-(--color-foreground) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               <span>Sign out</span>

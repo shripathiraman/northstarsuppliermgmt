@@ -392,14 +392,14 @@ describe("WorkspacePage (S2–S5)", () => {
     const approvalsCard = within(aside).getByRole("region", { name: "Approvals" });
     const activityCard = within(aside).getByRole("region", { name: "Recent activity" });
     expect(approvalsCard).toHaveClass(
-      "rounded-[var(--radius-md)]",
+      "rounded-md",
       "border",
-      "bg-[var(--color-card)]",
+      "bg-(--color-card)",
     );
     expect(activityCard).toHaveClass(
-      "rounded-[var(--radius-md)]",
+      "rounded-md",
       "border",
-      "bg-[var(--color-card)]",
+      "bg-(--color-card)",
     );
   });
 
