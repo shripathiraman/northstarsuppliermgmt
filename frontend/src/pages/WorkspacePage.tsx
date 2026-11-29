@@ -493,6 +493,10 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 <ApprovalsPanel
                   approvals={detailQuery.data?.approvals}
                   isLoading={selectedContractId !== null && detailQuery.isLoading}
+                  isPostApproval={Boolean(
+                    detailQuery.data &&
+                      ["SIGNED", "ACTIVE", "TERMINATED"].includes(detailQuery.data.status),
+                  )}
                   onManage={
                     canWrite &&
                     detailQuery.data &&

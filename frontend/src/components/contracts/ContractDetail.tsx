@@ -210,7 +210,9 @@ export function ContractDetail({
           <div className="mt-0.5 text-xs text-(--color-muted-foreground)">
             {contract.approvals.length > 0
               ? `${contract.approvals.length} approver(s) assigned`
-              : "No approvers assigned"}
+              : contract.status === "SIGNED" || contract.status === "ACTIVE" || contract.status === "TERMINATED"
+                ? "Pre-signing approvals complete"
+                : "No approvers assigned"}
           </div>
         </div>
 

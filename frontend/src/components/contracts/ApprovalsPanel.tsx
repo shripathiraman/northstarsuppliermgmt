@@ -7,6 +7,8 @@ interface ApprovalsPanelProps {
   isLoading: boolean;
   /** Shown only when provided (Procurement / Admin, contract not SIGNED / ACTIVE / TERMINATED). */
   onManage?: () => void;
+  /** True when contract is SIGNED / ACTIVE / TERMINATED so empty state clarifies pre-signing scope. */
+  isPostApproval?: boolean;
 }
 
 function statusPillClass(status: ApprovalStatus): string {
@@ -23,15 +25,20 @@ function statusPillClass(status: ApprovalStatus): string {
   }
 }
 
-export function ApprovalsPanel({ approvals, isLoading, onManage }: ApprovalsPanelProps) {
+export function ApprovalsPanel({
+  approvals,
+  isLoading,
+  onManage,
+  isPostApproval = false,
+}: ApprovalsPanelProps) {
   return (
     <section
-      aria-label="Approvals"
+      aria-label="Contract approvals"
       className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-(--color-border) bg-(--color-card)"
     >
       <div className="flex shrink-0 items-center justify-between border-b border-(--color-border) px-4 py-3">
         <span className="text-[11px] font-bold tracking-widest text-(--color-muted-foreground) uppercase">
-          Approvals
+          Contract approvals
         </span>
         {onManage && (
           <button
@@ -51,36 +58,57 @@ export function ApprovalsPanel({ approvals, isLoading, onManage }: ApprovalsPane
             <div className="h-8 animate-pulse rounded-sm bg-(--color-muted)" />
           </div>
         ) : !approvals || approvals.length === 0 ? (
-          <p className="px-4 py-4 text-xs text-(--color-muted-foreground)">No approvers assigned</p>
+          <p className="px-4 py-4 text-xs text-(--color-muted-foreground)">
+            {isPostApproval ? "No pre-signing approvers recorded" : "No approvers assigned"}
+          </p>
         ) : (
           <ul className="divide-y divide-(--color-border)">
-            {approvals.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center gap-2.5 px-4 py-2.5 text-xs"
-              >
-                <div className="w-24 shrink-0 font-semibold text-(--color-foreground)">
-                  {formatApproverRole(item.approver_role)}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-(--color-muted-foreground)">
-                    {item.approver.full_name}
-                  </div>
-                  {item.due_date && (
-                    <div className="text-[11px] text-(--color-muted-foreground)">
-                      Due {formatDate(item.due_date)}
-                    </div>
-                  )}
-                </div>
-                <span
-                  className={`shrink-0 rounded-sm px-2 py-0.5 text-[11px] font-semibold ${statusPillClass(
-                    item.status,
-                  )}`}
+            {approvals.map((item) => {
+              const todayIso = new Date().toISOString().slice(0, 10);
+              const isOverdue =
+                item.is_overdue ??
+                ((item.status === "PENDING" || item.status === "IN_REVIEW") &&
+                  Boolean(item.due_date) &&
+                  item.due_date! < todayIso);
+              return (
+                <li
+                  key={item.id}
+                  className="flex items-center gap-2.5 px-4 py-2.5 text-xs"
                 >
-                  {formatApprovalStatus(item.status)}
-                </span>
-              </li>
-            ))}
+                  <div className="w-24 shrink-0 font-semibold text-(--color-foreground)">
+                    {formatApproverRole(item.approver_role)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-(--color-muted-foreground)">
+                      {item.approver.full_name}
+                    </div>
+                    {item.due_date && (
+                      <div
+                        className={`flex items-center gap-1.5 text-[11px] ${
+                          isOverdue
+                            ? "font-semibold text-(--color-danger-fg)"
+                            : "text-(--color-muted-foreground)"
+                        }`}
+                      >
+                        <span>Due {formatDate(item.due_date)}</span>
+                        {isOverdue && (
+                          <span className="rounded-sm border border-(--color-danger-border) bg-(--color-danger-bg) px-1.5 py-0.2 text-[10px] font-bold uppercase text-(--color-danger-fg)">
+                            Overdue
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-sm px-2 py-0.5 text-[11px] font-semibold ${statusPillClass(
+                      item.status,
+                    )}`}
+                  >
+                    {formatApprovalStatus(item.status)}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

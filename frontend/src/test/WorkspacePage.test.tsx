@@ -389,7 +389,7 @@ describe("WorkspacePage (S2–S5)", () => {
     const aside = screen.getByLabelText("Approvals and activity");
     expect(aside).toHaveClass("grid", "grid-rows-2", "gap-4");
 
-    const approvalsCard = within(aside).getByRole("region", { name: "Approvals" });
+    const approvalsCard = within(aside).getByRole("region", { name: "Contract approvals" });
     const activityCard = within(aside).getByRole("region", { name: "Recent activity" });
     expect(approvalsCard).toHaveClass(
       "rounded-md",

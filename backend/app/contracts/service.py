@@ -45,7 +45,16 @@ from app.users.models import User
 
 
 async def _next_contract_ref(db: AsyncSession, year: int) -> str:
-    seq_val = (await db.execute(text("SELECT nextval('northstar.contract_ref_seq')"))).scalar_one()
+    stmt = text(
+        """
+        INSERT INTO northstar.contract_ref_counters (year, last_seq)
+        VALUES (:year, 1)
+        ON CONFLICT (year) DO UPDATE
+        SET last_seq = northstar.contract_ref_counters.last_seq + 1
+        RETURNING last_seq
+        """
+    )
+    seq_val = (await db.execute(stmt, {"year": year})).scalar_one()
     return f"NS-{year}-{int(seq_val):04d}"
 
 

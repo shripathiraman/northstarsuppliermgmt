@@ -1,6 +1,7 @@
 """Pytest fixtures providing savepoint-isolated async DB sessions and AsyncClient."""
 
 import asyncio
+import os
 import sys
 from collections.abc import AsyncGenerator
 
@@ -32,8 +33,9 @@ def frozen_clock():
 async def db_session() -> AsyncGenerator[AsyncSession]:
     """Run each test inside a rolled-back outer DB transaction with savepoints."""
     settings = get_core_settings()
+    test_db_url = os.environ.get("TEST_DATABASE_URL") or settings.database_url
     engine = create_async_engine(
-        settings.database_url,
+        test_db_url,
         connect_args={"options": f"-csearch_path={settings.db_schema},public"},
     )
     connection = await engine.connect()

@@ -178,6 +178,47 @@ def _format_with_key(template: str, key: str, fallback: str, details: dict[str, 
     return template.format(val=val) if val is not None else fallback
 
 
+def _truncate(text: str, limit: int = 80) -> str:
+    cleaned = " ".join(text.split())
+    return cleaned if len(cleaned) <= limit else f"{cleaned[: limit - 1]}…"
+
+
+def _format_renewal_resubmitted(details: dict[str, Any]) -> str:
+    note = details.get("resubmit_note")
+    if isinstance(note, str) and note.strip():
+        return f"Renewal resubmitted: {_truncate(note)}"
+    return "Renewal resubmitted for review"
+
+
+def _format_renewal_review_decided(details: dict[str, Any]) -> str:
+    decision = details.get("decision")
+    reason = details.get("reason")
+    if decision == "RETURNED":
+        if isinstance(reason, str) and reason.strip():
+            return f"Renewal review returned: {_truncate(reason)}"
+        return "Renewal review returned"
+    if decision == "DONE":
+        return "Renewal review approved"
+    return "Renewal review decided"
+
+
+def _format_renewal_started(details: dict[str, Any]) -> str:
+    reason = details.get("reason")
+    if isinstance(reason, str) and reason.strip():
+        return f"Renewal started: {_truncate(reason)}"
+    return "Renewal started"
+
+
+def _format_renewal_decided(details: dict[str, Any]) -> str:
+    decision = details.get("decision")
+    return f"Renewal decision recorded ({decision})" if decision else "Renewal decision recorded"
+
+
+def _format_renewal_recommended(details: dict[str, Any]) -> str:
+    rec = details.get("recommendation")
+    return f"Renewal recommendation submitted ({rec})" if rec else "Renewal recommendation submitted"
+
+
 _ACTIVITY_FORMATTERS: dict[AuditAction, Any] = {
     AuditAction.CONTRACT_CREATED: lambda d: _format_with_key(
         "Contract created ({val})", "contract_ref", "Contract created", d
@@ -200,6 +241,25 @@ _ACTIVITY_FORMATTERS: dict[AuditAction, Any] = {
     ),
     AuditAction.USER_UPDATED: lambda d: _format_fields_label("User updated", d),
     AuditAction.PERMISSION_DENIED: _format_permission_denied,
+    AuditAction.RENEWAL_STARTED: _format_renewal_started,
+    AuditAction.RENEWAL_REVIEWERS_ASSIGNED: lambda d: (
+        f"Renewal reviewers assigned ({len(d['reviewers'])})"
+        if isinstance(d.get("reviewers"), list)
+        else "Renewal reviewers assigned"
+    ),
+    AuditAction.RENEWAL_REVIEW_DECIDED: _format_renewal_review_decided,
+    AuditAction.RENEWAL_RESUBMITTED: _format_renewal_resubmitted,
+    AuditAction.RENEWAL_RECOMMENDED: _format_renewal_recommended,
+    AuditAction.RENEWAL_DECIDED: _format_renewal_decided,
+    AuditAction.RENEWAL_NOTICE_RECORDED: lambda d: _format_with_key(
+        "Renewal notice proof recorded ({val})", "method", "Renewal notice proof recorded", d
+    ),
+    AuditAction.RENEWAL_ESCALATED: lambda d: (
+        f"Renewal escalated ({d['days_to_notice']}d to notice, round {d.get('resubmit_count', '?')})"
+        if d.get("days_to_notice") is not None
+        else "Renewal escalated"
+    ),
+    AuditAction.RENEWAL_CANCELLED: lambda _: "Renewal cancelled",
 }
 
 

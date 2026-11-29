@@ -20,7 +20,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -122,6 +122,12 @@ class RenewalCase(Base):
     proposed_expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     proposed_notice_period_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     returned_at_version_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    resubmit_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    last_return_reasons: Mapped[list[dict[str, str | None]] | None] = mapped_column(
+        JSONB, nullable=True
+    )
 
     version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")
@@ -188,5 +194,6 @@ class RenewalReview(Base):
     decided_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     renewal_case: Mapped[RenewalCase] = relationship(back_populates="reviews")

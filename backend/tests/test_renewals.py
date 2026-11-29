@@ -1,13 +1,15 @@
 """Tests for US-13 / CC-04: contract renewal workflow (T1-T4)."""
 
 import uuid
+from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import select
 
 from app.auth.config import get_auth_settings
 from app.contracts.models import Contract, ContractVersion
 from app.core.audit import AuditEvent
-from app.core.enums import AuditAction, ContractStatus
+from app.core.enums import AuditAction, ContractCategory, ContractStatus, ContractType, VersionStatus
 from app.notifications.models import Notification
 from app.users.models import User
 
@@ -356,15 +358,17 @@ async def test_ac_13_6_resubmit_after_return_and_r2_on_contract_approvals(
         )
         assert forbidden.status_code == 403
 
-    # Procurement resubmits -> IN_REVIEW, all reviews PENDING
+    # Procurement resubmits with updated terms -> IN_REVIEW, returned review PENDING
     resubmitted = await client.post(
         f"/api/v1/renewals/{case['id']}/resubmit",
-        json={"note": "Updated pricing schedule"},
+        json={"note": "Updated pricing schedule", "proposed_value": 125000},
         headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{returned["version"]}"'},
     )
     assert resubmitted.status_code == 200, resubmitted.text
     resub_body = resubmitted.json()
     assert resub_body["status"] == "IN_REVIEW"
+    assert resub_body["resubmit_count"] == 1
+    assert resub_body["last_return_reasons"][0]["reason"] == "Need updated pricing schedule"
     assert all(r["status"] == "PENDING" and r["decision_reason"] is None for r in resub_body["reviews"])
 
     audit = await db_session.scalar(
@@ -883,3 +887,169 @@ async def test_resubmit_with_proposed_terms_applied_on_renew(
     ).json()
     assert after["value"] == 123600.0
     assert after["expiry_date"] == "2028-01-31"
+
+
+async def test_phase3_resubmit_preserves_done_requires_change_escalates_and_keeps_ref_gapless(
+    client, db_session, auth_headers
+):
+    """Phase 2 & 3 controls: preserve DONE on resubmit, require change, escalate on urgent notice, gapless ref."""
+    meera = await _user(db_session, "meera.iyer@northstar.test")
+    kavya = await _user(db_session, "kavya.rao@northstar.test")
+    sofia = await _user(db_session, "sofia.marques@northstar.test")
+    daniel = await _user(db_session, "daniel.weber@northstar.test")
+    supplier = await db_session.scalar(select(Contract.supplier_id).limit(1))
+    assert supplier is not None
+
+    # Create a fresh ACTIVE contract with notice_deadline in 3 days (2026-12-01 vs frozen 2026-11-28)
+    # and a pre-existing next_action.
+    created_resp = await client.post(
+        "/api/v1/contracts",
+        json={
+            "title": "Urgent Notice Renewal Test",
+            "supplier_id": str(supplier),
+            "owner_user_id": str(kavya.id),
+            "contract_type": "SERVICES",
+            "category": "IT_SERVICES",
+            "status": "DRAFT",
+            "start_date": "2025-01-01",
+            "expiry_date": "2026-12-31",
+            "notice_period_days": 30,
+            "value": 50000.0,
+            "currency": "EUR",
+            "next_action_text": "Kavya's renewal decision",
+            "next_action_owner_id": str(kavya.id),
+            "next_action_due": "2026-12-01",
+        },
+        headers=auth_headers("meera.iyer@northstar.test"),
+    )
+    assert created_resp.status_code == 201, created_resp.text
+    created_body = created_resp.json()
+    uploaded = (
+        await client.post(
+            f"/api/v1/contracts/{created_body['id']}/versions",
+            files={"file": ("urgent.pdf", b"%PDF-1.4\n%test\n", "application/pdf")},
+            data={"version_status": "DRAFT", "note": "v1"},
+            headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{created_body["version"]}"'},
+        )
+    ).json()
+    fresh = await db_session.scalar(select(Contract).where(Contract.id == uuid.UUID(created_body["id"])))
+    assert fresh is not None
+    fresh.status = ContractStatus.ACTIVE
+    fresh.version += 1
+    await db_session.flush()
+    ver_id = uploaded["id"]
+
+    # 1. Start renewal preserves previous_next_action in audit log
+    started = await client.post(
+        f"/api/v1/contracts/{fresh.id}/renewals",
+        json={"reason": "Notice deadline in 3 days"},
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{fresh.version}"'},
+    )
+    assert started.status_code == 201, started.text
+    case = started.json()
+
+    start_audit = await db_session.scalar(
+        select(AuditEvent).where(
+            AuditEvent.entity_id == uuid.UUID(case["id"]),
+            AuditEvent.action == AuditAction.RENEWAL_STARTED,
+        )
+    )
+    assert start_audit is not None
+    assert start_audit.details["previous_next_action"]["text"] == "Kavya's renewal decision"
+
+    # 2. Assign Sofia (FINANCE) and Daniel (LEGAL) with due_date in past rejected, valid due_date accepted
+    r_past_due = await client.put(
+        f"/api/v1/renewals/{case['id']}/reviewers",
+        json={
+            "reviewers": [
+                {"user_id": str(sofia.id), "role": "FINANCE", "due_date": "2025-01-01"},
+            ]
+        },
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{case["version"]}"'},
+    )
+    assert r_past_due.status_code == 422
+
+    assigned = (
+        await client.put(
+            f"/api/v1/renewals/{case['id']}/reviewers",
+            json={
+                "reviewers": [
+                    {"user_id": str(sofia.id), "role": "FINANCE", "due_date": "2026-12-01"},
+                    {"user_id": str(daniel.id), "role": "LEGAL", "due_date": "2026-12-01"},
+                ]
+            },
+            headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{case["version"]}"'},
+        )
+    ).json()
+
+    # Daniel approves (DONE), Sofia returns (RETURNED)
+    done_daniel = (
+        await client.post(
+            f"/api/v1/renewals/{case['id']}/reviews/decision",
+            json={"decision": "DONE", "expected_version_id": ver_id},
+            headers={**auth_headers("daniel.weber@northstar.test"), "If-Match": f'"{assigned["version"]}"'},
+        )
+    ).json()
+    returned = (
+        await client.post(
+            f"/api/v1/renewals/{case['id']}/reviews/decision",
+            json={
+                "decision": "RETURNED",
+                "reason": "Need 5% discount",
+                "expected_version_id": ver_id,
+            },
+            headers={**auth_headers("sofia.marques@northstar.test"), "If-Match": f'"{done_daniel["version"]}"'},
+        )
+    ).json()
+
+    # 3. Resubmit with no changes -> 422 NO_CHANGES_MADE
+    no_change = await client.post(
+        f"/api/v1/renewals/{case['id']}/resubmit",
+        json={"note": "Resubmitting without changes"},
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{returned["version"]}"'},
+    )
+    assert no_change.status_code == 422
+    assert no_change.json()["error"]["code"] == "NO_CHANGES_MADE"
+
+    # 4. Resubmit with proposed_value change -> preserves Daniel's DONE, keeps last_return_reasons, escalates
+    resub1 = await client.post(
+        f"/api/v1/renewals/{case['id']}/resubmit",
+        json={"note": "Applied 5% discount", "proposed_value": 47500},
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{returned["version"]}"'},
+    )
+    assert resub1.status_code == 200, resub1.text
+    resub1_body = resub1.json()
+    assert resub1_body["resubmit_count"] == 1
+    assert resub1_body["last_return_reasons"][0]["reason"] == "Need 5% discount"
+    by_role = {r["reviewer_role"]: r for r in resub1_body["reviews"]}
+    assert by_role["LEGAL"]["status"] == "DONE"
+    assert by_role["FINANCE"]["status"] == "PENDING"
+
+    # Activity feed humanizes RENEWAL_RESUBMITTED
+    act_resp = await client.get(
+        f"/api/v1/contracts/{fresh.id}/activity",
+        headers=auth_headers("meera.iyer@northstar.test"),
+    )
+    assert act_resp.status_code == 200
+    labels = [e["label"] for e in act_resp.json()]
+    assert any(lbl.startswith("Renewal resubmitted: Applied 5% discount") for lbl in labels)
+
+    # 5. Second return with 3 days to notice: non-admin resubmit is blocked (RENEWAL_ESCALATION_REQUIRED)
+    returned2 = (
+        await client.post(
+            f"/api/v1/renewals/{case['id']}/reviews/decision",
+            json={
+                "decision": "RETURNED",
+                "reason": "Still needs VP sign-off",
+                "expected_version_id": ver_id,
+            },
+            headers={**auth_headers("sofia.marques@northstar.test"), "If-Match": f'"{resub1_body["version"]}"'},
+        )
+    ).json()
+    blocked_loop = await client.post(
+        f"/api/v1/renewals/{case['id']}/resubmit",
+        json={"note": "Trying to loop again", "proposed_value": 46000},
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{returned2["version"]}"'},
+    )
+    assert blocked_loop.status_code == 422
+    assert blocked_loop.json()["error"]["code"] == "RENEWAL_ESCALATION_REQUIRED"

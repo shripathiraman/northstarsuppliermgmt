@@ -15,6 +15,8 @@ export interface RenewalReview {
   decision_reason: string | null;
   contract_version_id: string | null;
   decided_at: string | null;
+  due_date?: string | null;
+  is_overdue?: boolean;
 }
 
 export interface RenewalCase {
@@ -44,6 +46,12 @@ export interface RenewalCase {
   proposed_expiry_date?: string | null;
   proposed_notice_period_days?: number | null;
   returned_at_version_no?: number | null;
+  resubmit_count?: number;
+  last_return_reasons?: Array<{
+    reviewer_user_id?: string | null;
+    reviewer_role?: string | null;
+    reason?: string | null;
+  }> | null;
   version: number;
   created_at: string;
   updated_at: string;
@@ -86,7 +94,7 @@ export function startRenewal(
 
 export function assignRenewalReviewers(
   renewalId: string,
-  reviewers: Array<{ user_id: string; role: ApproverRole; sequence?: number }>,
+  reviewers: Array<{ user_id: string; role: ApproverRole; sequence?: number; due_date?: string }>,
   ifMatch: number,
 ): Promise<RenewalCase> {
   return withRequestConcurrency({ ifMatch, idempotencyKey: createIdempotencyKey() }, () =>

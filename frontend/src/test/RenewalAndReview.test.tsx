@@ -454,6 +454,14 @@ describe("CC-04 Review UI, Renewal UI, and Workspace wiring", () => {
     // Fill note and submit
     await user.type(screen.getByLabelText(/Response note/i), "Reduced uplift to 3%");
     await user.click(screen.getByRole("button", { name: /Resubmit for review/i }));
+    expect(
+      await screen.findByText(/Upload a new document version or update at least one proposed renewal term/i),
+    ).toBeInTheDocument();
+
+    const valueInput = screen.getByLabelText(/Proposed value/i);
+    await user.clear(valueInput);
+    await user.type(valueInput, "123600");
+    await user.click(screen.getByRole("button", { name: /Resubmit for review/i }));
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
   });
 });

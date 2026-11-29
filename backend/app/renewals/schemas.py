@@ -4,7 +4,10 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, computed_field, field_validator
+
+from app.contracts.buckets import business_today
+from app.core.currencies import validate_iso4217_currency
 
 from app.core.enums import (
     ApprovalStatus,
@@ -24,6 +27,7 @@ class RenewalReviewerIn(StrictSchema):
     user_id: uuid.UUID
     role: ApproverRole
     sequence: int | None = Field(default=None, ge=1)
+    due_date: date | None = None
 
 
 class RenewalReviewersPutRequest(StrictSchema):
@@ -61,6 +65,11 @@ class ResubmitRenewalRequest(StrictSchema):
     proposed_expiry_date: date | None = None
     proposed_notice_period_days: int | None = Field(default=None, ge=0)
 
+    @field_validator("proposed_currency")
+    @classmethod
+    def check_proposed_currency(cls, v: str | None) -> str | None:
+        return validate_iso4217_currency(v)
+
 
 class DueRenewalItemOut(StrictSchema):
     contract_id: uuid.UUID
@@ -87,6 +96,16 @@ class RenewalReviewOut(StrictSchema):
     decision_reason: str | None = None
     contract_version_id: uuid.UUID | None = None
     decided_at: datetime | None = None
+    due_date: date | None = None
+
+    @computed_field
+    @property
+    def is_overdue(self) -> bool:
+        return (
+            self.status in (ApprovalStatus.PENDING, ApprovalStatus.IN_REVIEW)
+            and self.due_date is not None
+            and self.due_date < business_today()
+        )
 
 
 class RenewalCaseOut(StrictSchema):
@@ -118,6 +137,8 @@ class RenewalCaseOut(StrictSchema):
     proposed_expiry_date: date | None = None
     proposed_notice_period_days: int | None = None
     returned_at_version_no: int | None = None
+    resubmit_count: int = 0
+    last_return_reasons: list[dict[str, str | None]] | None = None
     version: int
     created_at: datetime
     updated_at: datetime

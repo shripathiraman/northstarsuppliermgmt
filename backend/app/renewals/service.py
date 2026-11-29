@@ -1,8 +1,9 @@
 """Business logic for the contract renewal workflow (CC-04)."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.buckets import business_today
@@ -119,8 +120,23 @@ async def start_renewal(
     db.add(case)
     await db.flush()
 
+    previous_next_action = (
+        {
+            "text": contract.next_action_text,
+            "owner_id": str(contract.next_action_owner_id)
+            if contract.next_action_owner_id
+            else None,
+            "due_date": contract.next_action_due.isoformat()
+            if contract.next_action_due
+            else None,
+        }
+        if contract.next_action_text
+        else None
+    )
+
     contract.next_action_text = "Renewal review"
     contract.next_action_owner_id = actor.id
+    contract.next_action_due = contract.notice_deadline
     contract.version += 1
 
     record_audit_event(
@@ -130,7 +146,11 @@ async def start_renewal(
         contract_id=contract.id,
         action=AuditAction.RENEWAL_STARTED,
         actor_user_id=actor.id,
-        details={"reason": cleaned_reason, "contract_ref": contract.contract_ref},
+        details={
+            "reason": cleaned_reason,
+            "contract_ref": contract.contract_ref,
+            "previous_next_action": previous_next_action,
+        },
     )
 
     if commit:
@@ -216,6 +236,30 @@ async def assign_reviewers(
     if len(active_users) != len(user_ids):
         raise AppError(422, "VALIDATION_ERROR", "One or more reviewers were not found or inactive")
 
+    today = business_today()
+    default_due = (
+        min(today + timedelta(days=5), contract.notice_deadline)
+        if contract.notice_deadline >= today
+        else contract.notice_deadline
+    )
+    for r in reviewers:
+        u = active_users[r.user_id]
+        if u.role in (UserRole.ADMIN, UserRole.BUSINESS_OWNER) or u.role.value != r.role.value:
+            raise AppError(
+                422,
+                "REVIEWER_ROLE_MISMATCH",
+                f"{u.full_name} ({u.role.value}) cannot be assigned as a {r.role.value} reviewer",
+            )
+        if r.due_date is not None:
+            if r.due_date < today:
+                raise AppError(422, "INVALID_DUE_DATE", "Reviewer due date cannot be in the past")
+            if contract.notice_deadline >= today and r.due_date > contract.notice_deadline:
+                raise AppError(
+                    422,
+                    "INVALID_DUE_DATE",
+                    "Reviewer due date cannot be after the contract notice deadline",
+                )
+
     current_ver = await repository.get_current_contract_version(db, contract.id)
     new_reviews = [
         RenewalReview(
@@ -225,6 +269,7 @@ async def assign_reviewers(
             sequence=r.sequence if r.sequence is not None else idx,
             status=ApprovalStatus.PENDING,
             contract_version_id=current_ver.id if current_ver else None,
+            due_date=r.due_date if r.due_date is not None else default_due,
         )
         for idx, r in enumerate(reviewers, start=1)
     ]
@@ -426,7 +471,11 @@ async def resubmit_renewal(
     cleaned_currency = proposed_currency.strip().upper() if proposed_currency else None
 
     previous_reasons = [
-        {"reviewer_user_id": str(r.reviewer_user_id), "reason": r.decision_reason}
+        {
+            "reviewer_user_id": str(r.reviewer_user_id),
+            "reviewer_role": r.reviewer_role.value,
+            "reason": r.decision_reason,
+        }
         for r in case.reviews
         if r.status == ApprovalStatus.RETURNED
     ]
@@ -437,7 +486,35 @@ async def resubmit_renewal(
         and current_ver.version_no > case.returned_at_version_no
     )
 
+    terms_changed = any(
+        [
+            proposed_value is not None and proposed_value != (case.proposed_value if case.proposed_value is not None else contract.value),
+            cleaned_currency is not None and cleaned_currency != (case.proposed_currency or contract.currency),
+            proposed_expiry_date is not None and proposed_expiry_date != case.proposed_expiry_date,
+            proposed_notice_period_days is not None and proposed_notice_period_days != (case.proposed_notice_period_days if case.proposed_notice_period_days is not None else contract.notice_period_days),
+        ]
+    )
+    if not new_version_uploaded and not terms_changed:
+        raise AppError(
+            422,
+            "NO_CHANGES_MADE",
+            "Upload a new document version or update at least one proposed renewal term before resubmitting.",
+        )
+
+    today = business_today()
+    days_to_notice = (contract.notice_deadline - today).days
+    next_resubmit_count = case.resubmit_count + 1
+    if days_to_notice <= 3 and next_resubmit_count >= 2 and actor.role != UserRole.ADMIN:
+        raise AppError(
+            422,
+            "RENEWAL_ESCALATION_REQUIRED",
+            f"Notice deadline is in {days_to_notice} day(s) after multiple returns; an Admin must escalate or override.",
+        )
+
     for review in case.reviews:
+        if not new_version_uploaded and review.status == ApprovalStatus.DONE:
+            # Preserve existing DONE approvals when the underlying document did not change.
+            continue
         review.status = ApprovalStatus.PENDING
         review.decision_reason = None
         review.decided_at = None
@@ -445,6 +522,8 @@ async def resubmit_renewal(
 
     case.status = RenewalCaseStatus.IN_REVIEW.value
     case.resubmit_note = cleaned_note
+    case.resubmit_count = next_resubmit_count
+    case.last_return_reasons = previous_reasons
     case.proposed_value = proposed_value
     case.proposed_currency = cleaned_currency
     case.proposed_expiry_date = proposed_expiry_date
@@ -479,6 +558,42 @@ async def resubmit_renewal(
         body=f"The renewal for {contract.title} has been resubmitted: {cleaned_note}",
         dedupe_prefix=f"RENEWAL_RESUBMITTED:{case.id}:v{case.version}",
     )
+
+    if days_to_notice <= 7 or next_resubmit_count >= 2:
+        escalation_ids = list(
+            (
+                await db.scalars(
+                    select(User.id).where(
+                        User.active.is_(True),
+                        User.role.in_([UserRole.ADMIN, UserRole.PROCUREMENT]),
+                    )
+                )
+            ).all()
+        )
+        record_audit_event(
+            db,
+            entity_type="RENEWAL_CASE",
+            entity_id=case.id,
+            contract_id=contract.id,
+            action=AuditAction.RENEWAL_ESCALATED,
+            actor_user_id=actor.id,
+            details={
+                "days_to_notice": days_to_notice,
+                "resubmit_count": next_resubmit_count,
+            },
+        )
+        await _notify_user_ids(
+            db,
+            escalation_ids,
+            contract=contract,
+            event_type="RENEWAL_ESCALATED",
+            title=f"Urgent renewal escalation: {contract.contract_ref}",
+            body=(
+                f"Renewal for {contract.title} was resubmitted (round {next_resubmit_count}) "
+                f"with {days_to_notice} day(s) to notice deadline."
+            ),
+            dedupe_prefix=f"RENEWAL_ESCALATED:{case.id}:v{case.version}",
+        )
 
     if commit:
         await db.commit()

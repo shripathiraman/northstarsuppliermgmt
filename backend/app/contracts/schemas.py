@@ -4,9 +4,11 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, computed_field, field_validator, model_validator
 
 from app.auth.schemas import UserSummary
+from app.contracts.buckets import business_today
+from app.core.currencies import validate_iso4217_currency
 from app.core.enums import (
     ApprovalStatus,
     ApproverRole,
@@ -103,6 +105,15 @@ class ApprovalOut(OrmSchema):
     due_date: date | None = None
     approver: UserSummary
 
+    @computed_field
+    @property
+    def is_overdue(self) -> bool:
+        return (
+            self.status in (ApprovalStatus.PENDING, ApprovalStatus.IN_REVIEW)
+            and self.due_date is not None
+            and self.due_date < business_today()
+        )
+
 
 class ContractDetailOut(ContractListItemOut):
     supplier: SupplierOut
@@ -150,6 +161,11 @@ class ContractCreate(StrictSchema):
     # Set when the user saw possible duplicates and confirmed this is not one (audited).
     duplicate_acknowledged: bool = False
 
+    @field_validator("currency")
+    @classmethod
+    def check_currency(cls, v: str | None) -> str | None:
+        return validate_iso4217_currency(v)
+
 
 class ContractUpdate(StrictSchema):
     title: str | None = Field(default=None, min_length=3, max_length=200)
@@ -170,6 +186,11 @@ class ContractUpdate(StrictSchema):
         default=None, max_length=500, pattern=SOURCE_REFERENCE_PATTERN
     )
     confidential: bool | None = None
+
+    @field_validator("currency")
+    @classmethod
+    def check_currency(cls, v: str | None) -> str | None:
+        return validate_iso4217_currency(v)
 
     @model_validator(mode="after")
     def reject_null_category(self) -> "ContractUpdate":

@@ -93,6 +93,19 @@ export function ManageApproversModal({ contract, onClose, onSaved }: ManageAppro
       setError("Choose a user for every approver row, or remove the empty row.");
       return;
     }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const existingDueById = new Map(sorted.map((a) => [a.id, a.due_date ?? ""]));
+    const pastDueRow = filled.find(
+      (r) =>
+        !lockedRows.has(r.key) &&
+        r.due_date &&
+        r.due_date < todayIso &&
+        existingDueById.get(r.key) !== r.due_date,
+    );
+    if (pastDueRow) {
+      setError("Approver due date cannot be in the past.");
+      return;
+    }
     const payload: ApprovalInput[] = filled.map((r, idx) => ({
       approver_user_id: r.approver_user_id,
       approver_role: r.approver_role,

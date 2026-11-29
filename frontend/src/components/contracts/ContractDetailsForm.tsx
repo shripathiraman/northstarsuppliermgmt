@@ -1,6 +1,7 @@
 import { Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ContractCategory, ContractType } from "../../api";
+import { CURRENCY_SELECT_OPTIONS, isValidIso4217Currency } from "../../utils/currencies";
 import { getFieldInputClass, validateRequiredField } from "../../utils/validation";
 import { FieldError } from "../common/FieldError";
 import {
@@ -87,8 +88,8 @@ export function validateContractForm(
     ) {
       errors.value = "Value must be a positive number.";
     }
-    if (values.currency.trim() !== "" && !/^[A-Za-z]{3}$/.test(values.currency.trim())) {
-      errors.currency = "Currency must be a 3-letter code such as EUR.";
+    if (values.currency.trim() !== "" && !isValidIso4217Currency(values.currency)) {
+      errors.currency = "Currency must be a valid ISO 4217 code (e.g. EUR, USD, GBP).";
     }
   }
 
@@ -396,22 +397,30 @@ export function ContractDetailsForm({
           <label htmlFor={fieldId("currency")} className={LABEL_CLASS}>
             {currencyLabel}
           </label>
-          <input
-            id={fieldId("currency")}
-            type="text"
-            maxLength={3}
-            pattern="[A-Za-z]{3}"
-            value={values.currency}
-            disabled={isDisabled("currency")}
-            aria-invalid={Boolean(errors.currency)}
-            aria-describedby={errors.currency ? errorId("currency") : undefined}
-            onChange={(e) => onChange("currency", e.target.value.toUpperCase())}
-            placeholder="EUR"
-            className={getFieldInputClass(
-              Boolean(errors.currency),
-              "mt-1 h-9.5 w-full rounded-sm border bg-(--color-card) px-3 text-sm uppercase text-(--color-foreground) placeholder:text-(--color-muted-foreground) focus:outline-2 focus:outline-offset-0 disabled:cursor-not-allowed disabled:bg-(--color-muted) disabled:text-(--color-muted-foreground)",
-            )}
-          />
+          {isDisabled("currency") ? (
+            <input
+              id={fieldId("currency")}
+              type="text"
+              value={values.currency}
+              disabled
+              className={getFieldInputClass(
+                false,
+                "mt-1 h-9.5 w-full rounded-sm border bg-(--color-card) px-3 text-sm uppercase text-(--color-foreground) disabled:cursor-not-allowed disabled:bg-(--color-muted) disabled:text-(--color-muted-foreground)",
+              )}
+            />
+          ) : (
+            <SearchableSelect
+              id={fieldId("currency")}
+              value={values.currency}
+              options={CURRENCY_SELECT_OPTIONS}
+              error={errors.currency}
+              onChange={(val) => onChange("currency", val)}
+              placeholder="Select currency (e.g. EUR)..."
+              listboxLabel="ISO 4217 currencies"
+              emptyMessage="No matching currency code."
+              allowEmpty
+            />
+          )}
           <FieldError id={errorId("currency")} message={errors.currency ?? null} />
           {renderLockedHint("currency")}
         </div>

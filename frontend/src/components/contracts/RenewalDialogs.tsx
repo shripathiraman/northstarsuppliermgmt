@@ -15,6 +15,7 @@ import {
   type RenewalCase,
   type RenewalDecision,
 } from "../../api";
+import { CURRENCY_SELECT_OPTIONS, isValidIso4217Currency } from "../../utils/currencies";
 import { formatCurrency } from "../../utils/format";
 import { FieldError } from "../common/FieldError";
 import { ModalShell } from "../common/ModalShell";
@@ -61,6 +62,22 @@ export function StartRenewalModal({
   return (
     <ModalShell title="Start renewal" onClose={onClose} widthClass="max-w-md">
       <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4 p-5 text-sm">
+        {contract.next_action && (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-sm border border-(--color-warning-border) bg-(--color-warning-bg) p-3 text-xs text-(--color-warning-fg)"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div>
+              Starting a renewal will replace the current next action (
+              <strong>{contract.next_action.text}</strong>
+              {contract.next_action.owner
+                ? ` · ${contract.next_action.owner.full_name}`
+                : ""}
+              ). The previous next action will be preserved in the audit log.
+            </div>
+          </div>
+        )}
         <div>
           <label htmlFor="start-renewal-reason" className="block text-xs font-semibold">
             Reason for renewal review
@@ -106,11 +123,19 @@ export function AssignRenewalReviewersModal({
       ["PROCUREMENT", "LEGAL", "FINANCE", "SECURITY"].includes(u.role),
   );
 
-  const [selected, setSelected] = useState<Array<{ user_id: string; role: ApproverRole }>>(() =>
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const [selected, setSelected] = useState<
+    Array<{ user_id: string; role: ApproverRole; due_date?: string }>
+  >(() =>
     renewalCase.reviews.map((r) => ({
       user_id: r.reviewer_user_id,
       role: r.reviewer_role,
+      due_date: r.due_date ?? undefined,
     })),
+  );
+  const [dueDate, setDueDate] = useState(
+    renewalCase.reviews.find((r) => r.due_date)?.due_date ??
+      (contract.notice_deadline >= todayIso ? contract.notice_deadline : todayIso),
   );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -133,12 +158,24 @@ export function AssignRenewalReviewersModal({
       setError("At least one FINANCE or LEGAL reviewer is required.");
       return;
     }
+    if (dueDate && dueDate < todayIso) {
+      setError("Reviewer due date cannot be in the past.");
+      return;
+    }
+    if (dueDate && contract.notice_deadline >= todayIso && dueDate > contract.notice_deadline) {
+      setError("Reviewer due date cannot be after the contract notice deadline.");
+      return;
+    }
     setError(null);
     setSubmitting(true);
     try {
       await assignRenewalReviewers(
         renewalCase.id,
-        selected.map((s, idx) => ({ ...s, sequence: idx + 1 })),
+        selected.map((s, idx) => ({
+          ...s,
+          sequence: idx + 1,
+          due_date: dueDate || undefined,
+        })),
         renewalCase.version,
       );
       onSuccess();
@@ -178,6 +215,20 @@ export function AssignRenewalReviewersModal({
           })}
         </div>
         <FieldError id="assign-reviewers-error" message={error} />
+        <div>
+          <label htmlFor="assign-reviewers-due" className="block text-xs font-semibold">
+            Review due date
+          </label>
+          <input
+            id="assign-reviewers-due"
+            type="date"
+            min={todayIso}
+            max={contract.notice_deadline >= todayIso ? contract.notice_deadline : undefined}
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            className={INPUT_CLASS}
+          />
+        </div>
         <div className="flex justify-end gap-2 border-t border-(--color-border) pt-3">
           <button type="button" onClick={onClose} className={SECONDARY_BTN}>
             Cancel
@@ -561,13 +612,35 @@ export function ResubmitRenewalModal({
       setError(`Proposed expiry date must be after ${contract.expiry_date}.`);
       return;
     }
+    if (
+      proposedValue.trim() !== "" &&
+      (!proposedCurrency.trim() || !isValidIso4217Currency(proposedCurrency))
+    ) {
+      setError("Currency must be a valid ISO 4217 code (e.g. EUR, USD, GBP).");
+      return;
+    }
+    const parsedValue =
+      proposedValue.trim() !== "" ? Number(proposedValue) : undefined;
+    const parsedNotice =
+      proposedNoticeDays.trim() !== "" ? Number(proposedNoticeDays) : undefined;
+    const baseValue = renewalCase.proposed_value ?? contract.value ?? undefined;
+    const baseCurrency = renewalCase.proposed_currency ?? contract.currency ?? "EUR";
+    const baseNotice =
+      renewalCase.proposed_notice_period_days ?? contract.notice_period_days;
+    const termsChanged =
+      (parsedValue !== undefined && !Number.isNaN(parsedValue) && parsedValue !== baseValue) ||
+      (parsedValue !== undefined && proposedCurrency !== baseCurrency) ||
+      (proposedExpiry !== "" && proposedExpiry !== (renewalCase.proposed_expiry_date ?? "")) ||
+      (parsedNotice !== undefined && !Number.isNaN(parsedNotice) && parsedNotice !== baseNotice);
+    if (!newVersionUploaded && !termsChanged) {
+      setError(
+        "Upload a new document version or update at least one proposed renewal term before resubmitting.",
+      );
+      return;
+    }
     setError(null);
     setSubmitting(true);
     try {
-      const parsedValue =
-        proposedValue.trim() !== "" ? Number(proposedValue) : undefined;
-      const parsedNotice =
-        proposedNoticeDays.trim() !== "" ? Number(proposedNoticeDays) : undefined;
       await resubmitRenewal(
         renewalCase.id,
         {
@@ -662,14 +735,18 @@ export function ResubmitRenewalModal({
               <label htmlFor="resubmit-currency" className="block text-xs font-semibold">
                 Currency
               </label>
-              <input
+              <select
                 id="resubmit-currency"
-                type="text"
-                maxLength={3}
                 value={proposedCurrency}
-                onChange={(e) => setProposedCurrency(e.target.value.toUpperCase())}
+                onChange={(e) => setProposedCurrency(e.target.value)}
                 className={INPUT_CLASS}
-              />
+              >
+                {CURRENCY_SELECT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label htmlFor="resubmit-expiry" className="block text-xs font-semibold">

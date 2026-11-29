@@ -176,6 +176,23 @@ export function RenewalSection({
 
       {renewalCase && (
         <div className="mt-3 flex flex-col gap-2 text-xs">
+          {(contract.days_to_notice <= 7 || (renewalCase.resubmit_count ?? 0) >= 2) &&
+            renewalCase.status !== "DECIDED" && (
+              <div
+                role="status"
+                className="flex items-start gap-2 rounded-sm border border-(--color-danger-border) bg-(--color-danger-bg) px-2.5 py-2 text-(--color-danger-fg)"
+              >
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Urgent escalation: {contract.days_to_notice} day(s) to notice deadline
+                  {(renewalCase.resubmit_count ?? 0) >= 2
+                    ? ` · resubmitted ${renewalCase.resubmit_count} times`
+                    : ""}
+                  .
+                </span>
+              </div>
+            )}
+
           <p className="text-(--color-muted-foreground)">
             <span className="font-semibold text-(--color-foreground)">Reason:</span>{" "}
             {renewalCase.reason}
@@ -183,58 +200,96 @@ export function RenewalSection({
 
           {renewalCase.reviews.length > 0 && (
             <ul className="flex flex-col gap-1.5">
-              {renewalCase.reviews.map((rev) => (
-                <li
-                  key={rev.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-(--color-border) bg-(--color-card) px-2.5 py-1.5"
-                >
-                  <span className="font-medium text-(--color-foreground)">
-                    {rev.reviewer_role} reviewer
-                  </span>
-                  <span className="flex items-center gap-1.5 font-semibold">
-                    {rev.status === "DONE" ? (
-                      <CheckCircle2
-                        className="h-3.5 w-3.5 text-(--color-success-fg)"
-                        aria-hidden="true"
-                      />
-                    ) : rev.status === "RETURNED" ? (
-                      <AlertTriangle
-                        className="h-3.5 w-3.5 text-(--color-destructive)"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Clock
-                        className="h-3.5 w-3.5 text-(--color-muted-foreground)"
-                        aria-hidden="true"
-                      />
-                    )}
-                    {rev.status}
-                  </span>
-                  {rev.decision_reason && (
-                    <span className="w-full text-(--color-destructive)">
-                      Return reason: {rev.decision_reason}
+              {renewalCase.reviews.map((rev) => {
+                const todayIso = new Date().toISOString().slice(0, 10);
+                const isOverdue =
+                  rev.is_overdue ??
+                  ((rev.status === "PENDING" || rev.status === "IN_REVIEW") &&
+                    Boolean(rev.due_date) &&
+                    rev.due_date! < todayIso);
+                return (
+                  <li
+                    key={rev.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-(--color-border) bg-(--color-card) px-2.5 py-1.5"
+                  >
+                    <div className="flex flex-col">
+                      <span className="font-medium text-(--color-foreground)">
+                        {rev.reviewer_role} reviewer
+                      </span>
+                      {rev.due_date && (
+                        <span
+                          className={`text-[11px] ${
+                            isOverdue
+                              ? "font-semibold text-(--color-danger-fg)"
+                              : "text-(--color-muted-foreground)"
+                          }`}
+                        >
+                          Due {formatDate(rev.due_date)}
+                          {isOverdue ? " · Overdue" : ""}
+                        </span>
+                      )}
+                    </div>
+                    <span className="flex items-center gap-1.5 font-semibold">
+                      {rev.status === "DONE" ? (
+                        <CheckCircle2
+                          className="h-3.5 w-3.5 text-(--color-success-fg)"
+                          aria-hidden="true"
+                        />
+                      ) : rev.status === "RETURNED" ? (
+                        <AlertTriangle
+                          className="h-3.5 w-3.5 text-(--color-destructive)"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Clock
+                          className="h-3.5 w-3.5 text-(--color-muted-foreground)"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {rev.status}
                     </span>
-                  )}
-                </li>
-              ))}
+                    {rev.decision_reason && (
+                      <span className="w-full text-(--color-destructive)">
+                        Return reason: {rev.decision_reason}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
 
           {renewalCase.resubmit_note && (
-            <p className="rounded-sm border border-(--color-border) bg-(--color-card) px-2.5 py-1.5 text-(--color-foreground)">
-              <span className="font-semibold">Resubmission note:</span>{" "}
-              {renewalCase.resubmit_note}
-              {renewalCase.proposed_value !== null &&
-              renewalCase.proposed_value !== undefined
-                ? ` · Proposed value: ${formatCurrency(
-                    renewalCase.proposed_value,
-                    renewalCase.proposed_currency ?? contract.currency,
-                  )}`
-                : ""}
-              {renewalCase.proposed_expiry_date
-                ? ` · Proposed expiry: ${formatDate(renewalCase.proposed_expiry_date)}`
-                : ""}
-            </p>
+            <div className="rounded-sm border border-(--color-border) bg-(--color-card) px-2.5 py-1.5 text-(--color-foreground)">
+              <p>
+                <span className="font-semibold">Resubmission note:</span>{" "}
+                {renewalCase.resubmit_note}
+                {renewalCase.proposed_value !== null &&
+                renewalCase.proposed_value !== undefined
+                  ? ` · Proposed value: ${formatCurrency(
+                      renewalCase.proposed_value,
+                      renewalCase.proposed_currency ?? contract.currency,
+                    )}`
+                  : ""}
+                {renewalCase.proposed_expiry_date
+                  ? ` · Proposed expiry: ${formatDate(renewalCase.proposed_expiry_date)}`
+                  : ""}
+              </p>
+              {renewalCase.last_return_reasons &&
+                renewalCase.last_return_reasons.length > 0 && (
+                  <p className="mt-1 text-(--color-destructive)">
+                    <span className="font-semibold">Previous return reason(s):</span>{" "}
+                    {renewalCase.last_return_reasons
+                      .map((r) =>
+                        r.reviewer_role
+                          ? `${r.reviewer_role}: ${r.reason ?? ""}`
+                          : (r.reason ?? ""),
+                      )
+                      .filter(Boolean)
+                      .join("; ")}
+                  </p>
+                )}
+            </div>
           )}
 
           {renewalCase.recommendation && (

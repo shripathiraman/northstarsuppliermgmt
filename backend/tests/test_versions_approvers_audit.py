@@ -824,3 +824,68 @@ async def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
         )
         assert r_locked.status_code == 422
         assert r_locked.json()["error"]["code"] == "APPROVALS_LOCKED"
+
+
+async def test_phase1_approver_role_due_date_and_currency_controls(client, db_session, auth_headers):
+    """Phase 1 audit controls: role matching, no ADMIN/BUSINESS_OWNER approvers, no past due_date, ISO 4217 currency."""
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    c4 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
+    sofia = await db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
+    admin = await db_session.scalar(select(User).where(User.email == "admin@northstar.test"))
+    daniel = await db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
+    assert c4 and sofia and admin and daniel
+
+    etag = (await client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr)).headers["ETag"]
+
+    # Sofia (FINANCE) cannot be saved in the LEGAL slot
+    r_mismatch = await client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={
+            "approvers": [
+                {"approver_user_id": str(sofia.id), "approver_role": "LEGAL", "sequence": 1, "status": "PENDING"}
+            ]
+        },
+        headers={**meera_hdr, "If-Match": etag},
+    )
+    assert r_mismatch.status_code == 422
+    assert r_mismatch.json()["error"]["code"] == "APPROVER_ROLE_MISMATCH"
+
+    # Admin cannot be picked as an approver
+    r_admin = await client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={
+            "approvers": [
+                {"approver_user_id": str(admin.id), "approver_role": "LEGAL", "sequence": 1, "status": "PENDING"}
+            ]
+        },
+        headers={**meera_hdr, "If-Match": etag},
+    )
+    assert r_admin.status_code == 422
+    assert r_admin.json()["error"]["code"] == "INVALID_APPROVER_ROLE"
+
+    # Past due_date (2025-01-01) is rejected
+    r_past = await client.put(
+        f"/api/v1/contracts/{c4.id}/approvers",
+        json={
+            "approvers": [
+                {
+                    "approver_user_id": str(daniel.id),
+                    "approver_role": "LEGAL",
+                    "sequence": 1,
+                    "status": "PENDING",
+                    "due_date": "2025-01-01",
+                }
+            ]
+        },
+        headers={**meera_hdr, "If-Match": etag},
+    )
+    assert r_past.status_code == 422
+    assert r_past.json()["error"]["code"] == "INVALID_DUE_DATE"
+
+    # Non-ISO 4217 currency "XYZ" is rejected on PATCH
+    r_bad_curr = await client.patch(
+        f"/api/v1/contracts/{c4.id}",
+        json={"currency": "XYZ"},
+        headers={**meera_hdr, "If-Match": etag},
+    )
+    assert r_bad_curr.status_code == 422

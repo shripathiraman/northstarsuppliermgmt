@@ -83,8 +83,11 @@ export function Step3ApproversReview({
           );
           const eligibleUsers = allUsers.filter(
             (u) =>
-              u.id !== createdContract.owner.id && !takenByOtherRows.has(u.id),
+              u.id !== createdContract.owner.id &&
+              !takenByOtherRows.has(u.id) &&
+              u.role === row.approver_role,
           );
+          const todayIso = new Date().toISOString().slice(0, 10);
 
           const eligibleUserOptions: SearchableSelectOption[] =
             eligibleUsers.map((u) => ({
@@ -140,8 +143,15 @@ export function Step3ApproversReview({
                   options={APPROVER_ROLE_OPTIONS}
                   onChange={(val) => {
                     if (val) {
+                      const currentUser = allUsers.find(
+                        (u) => u.id === row.approver_user_id,
+                      );
                       updateApproverRow(row.key, {
                         approver_role: val as ApproverRole,
+                        approver_user_id:
+                          currentUser && currentUser.role === val
+                            ? row.approver_user_id
+                            : "",
                       });
                     }
                   }}
@@ -211,6 +221,7 @@ export function Step3ApproversReview({
                 <input
                   id={`approver-due-${row.key}`}
                   type="date"
+                  min={todayIso}
                   value={row.due_date}
                   onChange={(e) =>
                     updateApproverRow(row.key, {

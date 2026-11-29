@@ -105,6 +105,7 @@ export interface Approval {
   sequence: number;
   status: ApprovalStatus;
   due_date: string | null;
+  is_overdue?: boolean;
   approver: UserSummary;
 }
 

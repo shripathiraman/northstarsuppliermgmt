@@ -31,6 +31,7 @@ EVENT_TYPES = (
     "RENEWAL_REVIEW_RETURNED",
     "RENEWAL_REVIEWS_DONE",
     "RENEWAL_DECIDED",
+    "RENEWAL_ESCALATED",
 )
 _EVENT_TYPE_CHECK = "event_type IN (" + ", ".join(f"'{e}'" for e in EVENT_TYPES) + ")"
 
