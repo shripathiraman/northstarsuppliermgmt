@@ -20,6 +20,7 @@ from app.core.enums import (
     VersionStatus,
 )
 from app.core.exceptions import AppError
+from app.notifications import service as notification_service
 from app.users.models import User
 
 
@@ -254,6 +255,11 @@ async def replace_approvers(
     if diff_details["added"] or diff_details["removed"] or diff_details["updated"] or status_changed:
         contract.version += 1
 
+    added_ids = {uuid.UUID(a["approver_user_id"]) for a in diff_details["added"]}
+    await notification_service.notify_approvers_assigned(
+        db, contract, [r for r in final_rows if r.approver_user_id in added_ids]
+    )
+
     record_audit_event(
         db,
         entity_type="CONTRACT",
@@ -407,6 +413,28 @@ async def _check_expected_document_version(
     return versions
 
 
+async def _apply_returned_decision(
+    db: AsyncSession,
+    contract: Contract,
+    my_approval: ContractApproval,
+    actor: User,
+    note: str | None,
+) -> None:
+    """Move an APPROVED contract back to IN_REVIEW and notify the owner (AC-12.2)."""
+    if contract.status == ContractStatus.APPROVED:
+        contract.status = ContractStatus.IN_REVIEW
+        record_audit_event(
+            db,
+            entity_type="CONTRACT",
+            entity_id=contract.id,
+            contract_id=contract.id,
+            action=AuditAction.CONTRACT_UPDATED,
+            actor_user_id=actor.id,
+            details={"changed_fields": ["status"]},
+        )
+    await notification_service.notify_contract_returned(db, contract, my_approval, actor, note)
+
+
 async def submit_decision(
     db: AsyncSession,
     *,
@@ -505,17 +533,8 @@ async def submit_decision(
 
         if decision == ApprovalStatus.DONE and all(a.status == ApprovalStatus.DONE for a in approvals):
             await _promote_latest_draft_on_full_approval(db, contract, actor)
-        elif decision == ApprovalStatus.RETURNED and contract.status == ContractStatus.APPROVED:
-            contract.status = ContractStatus.IN_REVIEW
-            record_audit_event(
-                db,
-                entity_type="CONTRACT",
-                entity_id=contract_id,
-                contract_id=contract_id,
-                action=AuditAction.CONTRACT_UPDATED,
-                actor_user_id=actor.id,
-                details={"changed_fields": ["status"]},
-            )
+        elif decision == ApprovalStatus.RETURNED:
+            await _apply_returned_decision(db, contract, my_approval, actor, note)
 
         await db.flush()
         if commit:
