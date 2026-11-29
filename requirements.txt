@@ -6,3 +6,4 @@ psycopg[binary]
 python-dotenv
 PyJWT
 pwdlib[bcrypt]
+python-multipart

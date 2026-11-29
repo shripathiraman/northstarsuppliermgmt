@@ -4,7 +4,12 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 from backend.app.config import require_database_url, settings
+from backend.app.models.contract import Contract
+from backend.app.models.approval import ContractApproval
+from backend.app.models.audit_event import AuditEvent
+from backend.app.models.supplier import Supplier
 from backend.app.models.user import User
+from backend.app.models.version import ContractVersion
 
 config = context.config
 

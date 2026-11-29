@@ -36,7 +36,7 @@ class UserSummaryResponse(RequestModel):
         pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
     )
     role: UserRole
-    department: str | None
+    department: str | None = None
 
 
 class LoginResponse(RequestModel):

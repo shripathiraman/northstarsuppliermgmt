@@ -17,6 +17,7 @@ class Settings:
     jwt_access_token_expire_minutes: int
     visibility_mode: str
     business_timezone: str
+    document_storage_path: Path
 
     @property
     def database_connect_args(self) -> dict[str, str]:
@@ -34,6 +35,10 @@ def load_settings() -> Settings:
     if token_expiry <= 0:
         raise ValueError("JWT_ACCESS_TOKEN_EXPIRE_MINUTES must be positive")
 
+    document_storage_path = Path(os.getenv("DOCUMENT_STORAGE_PATH", "storage"))
+    if not document_storage_path.is_absolute():
+        document_storage_path = PROJECT_ROOT / document_storage_path
+
     return Settings(
         database_url=os.getenv("DATABASE_URL", ""),
         database_schema=os.getenv("DATABASE_SCHEMA", "NorthStar"),
@@ -41,6 +46,7 @@ def load_settings() -> Settings:
         jwt_access_token_expire_minutes=token_expiry,
         visibility_mode=visibility_mode,
         business_timezone=os.getenv("BUSINESS_TIMEZONE", "Europe/Luxembourg"),
+        document_storage_path=document_storage_path.resolve(),
     )
 
 

@@ -3,12 +3,17 @@ import json
 import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import patch
 from uuid import uuid4
 
 import jwt
 from pydantic import ValidationError
 
-from backend.app.auth.dependencies import get_db_session, require_role
+from backend.app.auth.dependencies import (
+    get_current_user,
+    get_db_session,
+    require_role,
+)
 from backend.app.auth.passwords import hash_password, verify_password
 from backend.app.auth.tokens import decode_access_token
 from backend.app.auth.visibility import visible_contracts
@@ -18,6 +23,7 @@ from backend.app.main import app
 from backend.app.models.user import User
 from backend.app.schemas.auth import UserRole
 from backend.app.schemas.common import RequestModel
+from backend.app.schemas.errors import ErrorDetail
 from sqlalchemy import Column, Uuid, table
 
 
@@ -207,6 +213,85 @@ class AppFoundationTests(unittest.TestCase):
             asyncio.run(guard(SimpleNamespace(role=UserRole.FINANCE.value)))
 
         self.assertEqual(raised.exception.status_code, 403)
+
+    def test_supplier_write_endpoint_returns_403_for_finance(self) -> None:
+        user = self.make_user()
+        user.role = UserRole.FINANCE.value
+        app.dependency_overrides[get_current_user] = lambda: user
+        app.dependency_overrides[get_db_session] = lambda: SimpleNamespace()
+        try:
+            status, body = asyncio.run(
+                asgi_request(
+                    "POST",
+                    "/api/v1/suppliers",
+                    {"name": "Blocked Supplier", "country": "LU", "category": "Test"},
+                    [(b"content-type", b"application/json")],
+                )
+            )
+        finally:
+            app.dependency_overrides.clear()
+
+        self.assertEqual(status, 403)
+        self.assertEqual(body["error"]["code"], "FORBIDDEN")
+        self.assertEqual(body["error"]["details"], [])
+
+    def test_supplier_validation_returns_shared_422_shape(self) -> None:
+        user = self.make_user()
+        app.dependency_overrides[get_current_user] = lambda: user
+        app.dependency_overrides[get_db_session] = lambda: SimpleNamespace()
+        try:
+            status, body = asyncio.run(
+                asgi_request(
+                    "POST",
+                    "/api/v1/suppliers",
+                    {"name": "Invalid Country", "country": "USA", "category": "Test"},
+                    [(b"content-type", b"application/json")],
+                )
+            )
+        finally:
+            app.dependency_overrides.clear()
+
+        self.assertEqual(status, 422)
+        self.assertEqual(body["error"]["code"], "VALIDATION_ERROR")
+        self.assertTrue(body["error"]["details"])
+
+    def test_schema_incomplete_api_error_uses_shared_503_shape(self) -> None:
+        user = self.make_user()
+        app.dependency_overrides[get_current_user] = lambda: user
+        app.dependency_overrides[get_db_session] = lambda: SimpleNamespace()
+        error = ApiError(
+            503,
+            "DATABASE_SCHEMA_INCOMPLETE",
+            "Required workspace database tables have not been created.",
+            [
+                ErrorDetail(
+                    field="database_schema",
+                    issue='Missing table "NorthStar"."contract_versions".',
+                )
+            ],
+        )
+        try:
+            with patch(
+                "backend.app.routers.workspace.require_database_tables",
+                side_effect=error,
+            ):
+                status, body = asyncio.run(
+                    asgi_get(f"/api/v1/contracts/{uuid4()}/versions")
+                )
+        finally:
+            app.dependency_overrides.clear()
+
+        self.assertEqual(status, 503)
+        self.assertEqual(body["error"]["code"], "DATABASE_SCHEMA_INCOMPLETE")
+        self.assertEqual(
+            body["error"]["details"],
+            [
+                {
+                    "field": "database_schema",
+                    "issue": 'Missing table "NorthStar"."contract_versions".',
+                }
+            ],
+        )
 
     def test_visibility_mode_all_returns_unfiltered_predicate(self) -> None:
         user = self.make_user()
