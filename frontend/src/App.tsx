@@ -77,7 +77,7 @@ export function App() {
 
   if (restoringSession) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#f5f6f8] text-sm font-medium text-[#475467]">
+      <main className="grid min-h-screen place-items-center bg-[var(--color-background)] text-sm font-medium text-[var(--color-muted-foreground)]">
         Restoring session...
       </main>
     );

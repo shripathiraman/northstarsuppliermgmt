@@ -59,14 +59,14 @@ export function PaginationBar({
   return (
     <nav
       aria-label="Table pagination"
-      className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e4e7ec] px-5 py-3 text-xs text-[#667085]"
+      className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] px-5 py-3 text-xs text-[var(--color-muted-foreground)]"
     >
       <div className="flex flex-wrap items-center gap-3">
         <span>
           Showing {startItem}–{endItem} of {total} {itemLabel}
         </span>
         {isFetching && (
-          <span className="text-[11px] font-medium text-[#1d4ed8]">
+          <span className="text-[11px] font-medium text-[var(--color-accent)]">
             Loading page...
           </span>
         )}
@@ -79,7 +79,7 @@ export function PaginationBar({
             aria-label="Rows per page"
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            className="h-7.5 rounded-md border border-[#d0d5dd] bg-white px-2 text-xs text-[#1c2333] focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+            className="h-7.5 rounded-md border border-[var(--color-border)] bg-white px-2 text-xs text-[var(--color-foreground)] focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
           >
             {pageSizeOptions.map((opt) => (
               <option key={opt} value={opt}>
@@ -94,7 +94,7 @@ export function PaginationBar({
             type="button"
             disabled={safePage <= 1 || isFetching}
             onClick={() => onPageChange(Math.max(1, safePage - 1))}
-            className="rounded-md border border-[#e4e7ec] bg-white px-2.5 py-1 font-semibold text-[#1c2333] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md border border-[var(--color-border)] bg-white px-2.5 py-1 font-semibold text-[var(--color-foreground)] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Previous
           </button>
@@ -110,8 +110,8 @@ export function PaginationBar({
                 onClick={() => onPageChange(token)}
                 className={`min-w-7 rounded-md border px-2 py-1 font-semibold transition ${
                   token === safePage
-                    ? "border-[#14213d] bg-[#14213d] text-white"
-                    : "border-[#e4e7ec] bg-white text-[#1c2333] hover:bg-slate-50 disabled:opacity-50"
+                    ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
+                    : "border-[var(--color-border)] bg-white text-[var(--color-foreground)] hover:bg-slate-50 disabled:opacity-50"
                 }`}
               >
                 {token}
@@ -127,7 +127,7 @@ export function PaginationBar({
             type="button"
             disabled={safePage >= totalPages || isFetching}
             onClick={() => onPageChange(Math.min(totalPages, safePage + 1))}
-            className="rounded-md border border-[#e4e7ec] bg-white px-2.5 py-1 font-semibold text-[#1c2333] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md border border-[var(--color-border)] bg-white px-2.5 py-1 font-semibold text-[var(--color-foreground)] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Next
           </button>

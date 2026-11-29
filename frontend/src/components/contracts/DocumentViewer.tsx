@@ -55,7 +55,7 @@ function versionBadge(ver: ContractVersion) {
     );
   }
   return (
-    <span className="inline-flex items-center rounded-full bg-[#eef0f3] px-2 py-0.5 text-[11px] font-semibold text-[#475467]">
+    <span className="inline-flex items-center rounded-full bg-[#eef0f3] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-muted-foreground)]">
       Superseded
     </span>
   );
@@ -207,11 +207,11 @@ export function DocumentViewer({
       role="dialog"
       aria-modal="true"
       aria-label={`Document viewer for ${contractTitle}`}
-      className="fixed inset-0 z-50 flex flex-col bg-[#14213d]/80 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex flex-col bg-[var(--color-primary)]/80 p-4 backdrop-blur-xs"
     >
-      <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden rounded-xl border border-[#e4e7ec] bg-white shadow-2xl">
+      <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-white shadow-2xl">
         {/* Viewer Top Bar */}
-        <div className="flex items-center gap-3 border-b border-[#e4e7ec] bg-[#14213d] px-5 py-3 text-white">
+        <div className="flex items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-primary)] px-5 py-3 text-white">
           <FileText className="h-5 w-5 text-[#10b981]" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-semibold">{contractTitle}</h2>
@@ -266,7 +266,7 @@ export function DocumentViewer({
             </span>
           </div>
         ) : selectedVersion ? (
-          <div className="flex items-center gap-2 border-b border-[#e4e7ec] bg-[#e6f4ee] px-5 py-2 text-xs font-semibold text-[#0b6e4f]">
+          <div className="flex items-center gap-2 border-b border-[var(--color-border)] bg-[#e6f4ee] px-5 py-2 text-xs font-semibold text-[#0b6e4f]">
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>v{selectedVersion.version_no} · Approved version</span>
           </div>
@@ -283,10 +283,10 @@ export function DocumentViewer({
               <div className="flex flex-1 items-center justify-center p-6">
                 <div className="max-w-md rounded-xl bg-white p-6 text-center shadow-lg">
                   <AlertTriangle
-                    className="mx-auto mb-2 h-8 w-8 text-[#b42318]"
+                    className="mx-auto mb-2 h-8 w-8 text-[var(--color-destructive)]"
                     aria-hidden="true"
                   />
-                  <p className="text-sm font-semibold text-[#1c2333]">
+                  <p className="text-sm font-semibold text-[var(--color-foreground)]">
                     {fileState.error}
                   </p>
                 </div>
@@ -310,7 +310,7 @@ export function DocumentViewer({
                       dangerouslySetInnerHTML={{ __html: fileState.docxHtml }}
                     />
                   ) : (
-                    <p className="text-sm text-[#667085]">
+                    <p className="text-sm text-[var(--color-muted-foreground)]">
                       This DOCX document has no displayable text.
                     </p>
                   )}
@@ -320,13 +320,13 @@ export function DocumentViewer({
               <div className="flex flex-1 items-center justify-center p-6">
                 <div className="max-w-md rounded-xl bg-white p-6 text-center shadow-lg">
                   <FileText
-                    className="mx-auto mb-3 h-10 w-10 text-[#1d4ed8]"
+                    className="mx-auto mb-3 h-10 w-10 text-[var(--color-accent)]"
                     aria-hidden="true"
                   />
-                  <h3 className="text-base font-semibold text-[#1c2333]">
+                  <h3 className="text-base font-semibold text-[var(--color-foreground)]">
                     {fileState.fileName}
                   </h3>
-                  <p className="mt-1 text-xs text-[#667085]">
+                  <p className="mt-1 text-xs text-[var(--color-muted-foreground)]">
                     {fileState.docxFallbackMessage ??
                       "Preview unavailable. You can download the document."}
                   </p>
@@ -341,7 +341,7 @@ export function DocumentViewer({
                           );
                         }
                       }}
-                      className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#14213d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2f52] focus-visible:outline-2 focus-visible:outline-[#14213d]"
+                      className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2f52] focus-visible:outline-2 focus-visible:outline-[#14213d]"
                     >
                       <Download className="h-4 w-4" aria-hidden="true" />
                       Download file
@@ -354,18 +354,18 @@ export function DocumentViewer({
 
           <aside
             aria-label="Version history"
-            className="flex min-h-0 flex-col border-t border-[#e4e7ec] bg-white lg:border-l lg:border-t-0"
+            className="flex min-h-0 flex-col border-t border-[var(--color-border)] bg-white lg:border-l lg:border-t-0"
           >
-            <div className="border-b border-[#e4e7ec] px-4 py-3 text-[11px] font-bold tracking-wider text-[#667085]">
+            <div className="border-b border-[var(--color-border)] px-4 py-3 text-[11px] font-bold tracking-wider text-[var(--color-muted-foreground)]">
               VERSION HISTORY
             </div>
             <div className="flex-1 overflow-y-auto">
               {versionsQuery.isLoading ? (
-                <div className="p-4 text-xs text-[#667085]">
+                <div className="p-4 text-xs text-[var(--color-muted-foreground)]">
                   Loading versions...
                 </div>
               ) : (
-                <ul className="divide-y divide-[#e4e7ec]">
+                <ul className="divide-y divide-[var(--color-border)]">
                   {(versionsQuery.data ?? []).map((ver) => {
                     const isSelected = ver.id === selectedVersionId;
                     return (
@@ -380,22 +380,22 @@ export function DocumentViewer({
                               : "hover:bg-slate-50"
                           }`}
                         >
-                          <span className="w-7 shrink-0 font-bold text-[#1c2333]">
+                          <span className="w-7 shrink-0 font-bold text-[var(--color-foreground)]">
                             v{ver.version_no}
                           </span>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="truncate font-semibold text-[#1c2333]">
+                              <span className="truncate font-semibold text-[var(--color-foreground)]">
                                 {ver.file_name}
                               </span>
                               {versionBadge(ver)}
                             </div>
                             {ver.note && (
-                              <p className="mt-1 text-[11px] text-[#475467]">
+                              <p className="mt-1 text-[11px] text-[var(--color-muted-foreground)]">
                                 {ver.note}
                               </p>
                             )}
-                            <p className="mt-1 text-[11px] text-[#667085]">
+                            <p className="mt-1 text-[11px] text-[var(--color-muted-foreground)]">
                               {ver.uploaded_by.full_name} ·{" "}
                               {formatDateTime(ver.uploaded_at)}
                             </p>

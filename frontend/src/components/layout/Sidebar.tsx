@@ -63,17 +63,17 @@ export function Sidebar({
   return (
     <aside
       aria-label="Primary navigation"
-      className={`flex shrink-0 flex-col border-r border-[#e4e7ec] bg-white transition-all duration-200 ${
+      className={`flex shrink-0 flex-col border-r border-[var(--color-border)] bg-white transition-all duration-200 ${
         collapsed ? "w-16" : "w-56"
       }`}
     >
       <div
-        className={`flex items-center border-b border-[#e4e7ec] px-3 py-2.5 ${
+        className={`flex items-center border-b border-[var(--color-border)] px-3 py-2.5 ${
           collapsed ? "justify-center" : "justify-between"
         }`}
       >
         {!collapsed && (
-          <span className="text-[11px] font-bold tracking-wider text-[#667085]">
+          <span className="text-[11px] font-bold tracking-wider text-[var(--color-muted-foreground)]">
             NAVIGATION
           </span>
         )}
@@ -83,7 +83,7 @@ export function Sidebar({
           aria-expanded={!collapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#475467] hover:bg-slate-100 hover:text-[#1c2333] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-muted-foreground)] hover:bg-slate-100 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
         >
           {collapsed ? (
             <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
@@ -108,8 +108,8 @@ export function Sidebar({
                 collapsed ? "justify-center px-0" : ""
               } ${
                 isActive
-                  ? "bg-[#f0f5ff] font-semibold text-[#1d4ed8]"
-                  : "text-[#475467] hover:bg-slate-100 hover:text-[#1c2333]"
+                  ? "bg-[#f0f5ff] font-semibold text-[var(--color-accent)]"
+                  : "text-[var(--color-muted-foreground)] hover:bg-slate-100 hover:text-[var(--color-foreground)]"
               }`}
             >
               <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
@@ -120,7 +120,7 @@ export function Sidebar({
       </nav>
 
       {!collapsed && (
-        <div className="border-t border-[#e4e7ec] px-3 py-3 text-[11px] text-[#667085]">
+        <div className="border-t border-[var(--color-border)] px-3 py-3 text-[11px] text-[var(--color-muted-foreground)]">
           MVP1 · Contract Workspace
         </div>
       )}

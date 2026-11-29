@@ -36,7 +36,7 @@ export function ContractDetail({
     return (
       <section
         aria-label="Contract detail"
-        className="flex flex-col gap-4 rounded-xl border border-[#e4e7ec] bg-white p-6"
+        className="flex flex-col gap-4 rounded-xl border border-[var(--color-border)] bg-white p-6"
       >
         <div className="h-7 w-2/3 animate-pulse rounded bg-slate-100" />
         <div className="grid grid-cols-2 gap-3">
@@ -53,13 +53,13 @@ export function ContractDetail({
     return (
       <section
         aria-label="Contract detail"
-        className="flex items-center justify-center rounded-xl border border-[#e4e7ec] bg-white p-6 text-center"
+        className="flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-white p-6 text-center"
       >
         <div>
-          <h2 className="text-base font-semibold text-[#1c2333]">
+          <h2 className="text-base font-semibold text-[var(--color-foreground)]">
             Contract not found
           </h2>
-          <p className="mt-1 text-sm text-[#667085]">
+          <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">
             This contract does not exist or is not visible to your account.
           </p>
         </div>
@@ -71,9 +71,9 @@ export function ContractDetail({
     return (
       <section
         aria-label="Contract detail"
-        className="flex items-center justify-center rounded-xl border border-[#e4e7ec] bg-white p-6 text-center"
+        className="flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-white p-6 text-center"
       >
-        <p className="text-sm font-medium text-[#b42318]">
+        <p className="text-sm font-medium text-[var(--color-destructive)]">
           Unable to load contract details.
         </p>
       </section>
@@ -84,9 +84,9 @@ export function ContractDetail({
     return (
       <section
         aria-label="Contract detail"
-        className="flex items-center justify-center rounded-xl border border-[#e4e7ec] bg-white p-6 text-center"
+        className="flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-white p-6 text-center"
       >
-        <p className="text-sm text-[#667085]">
+        <p className="text-sm text-[var(--color-muted-foreground)]">
           {hasAnyContracts
             ? "Select a contract from the list to view details."
             : "No contract selected."}
@@ -102,12 +102,12 @@ export function ContractDetail({
   return (
     <section
       aria-label="Contract detail"
-      className="flex min-h-0 flex-col overflow-y-auto rounded-xl border border-[#e4e7ec] bg-white p-6"
+      className="flex min-h-0 flex-col overflow-y-auto rounded-xl border border-[var(--color-border)] bg-white p-6"
     >
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-bold text-[#1c2333]">{contract.title}</h2>
-          <p className="mt-1 text-xs text-[#667085]">
+          <h2 className="text-xl font-bold text-[var(--color-foreground)]">{contract.title}</h2>
+          <p className="mt-1 text-xs text-[var(--color-muted-foreground)]">
             {contract.contract_ref} ·{" "}
             {formatContractType(contract.contract_type)} · Supplier{" "}
             {contract.supplier.supplier_code} (
@@ -129,33 +129,33 @@ export function ContractDetail({
             </span>
           )
         ) : (
-          <span className="inline-flex items-center rounded-full bg-[#eef0f3] px-3 py-1 text-xs font-semibold text-[#475467]">
+          <span className="inline-flex items-center rounded-full bg-[#eef0f3] px-3 py-1 text-xs font-semibold text-[var(--color-muted-foreground)]">
             No document uploaded
           </span>
         )}
       </div>
 
       <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border border-[#e4e7ec] px-3.5 py-3">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-[#667085]">
+        <div className="rounded-lg border border-[var(--color-border)] px-3.5 py-3">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted-foreground)]">
             Owner
           </div>
-          <div className="mt-1 text-sm font-semibold text-[#1c2333]">
+          <div className="mt-1 text-sm font-semibold text-[var(--color-foreground)]">
             {contract.owner.full_name}
           </div>
-          <div className="mt-0.5 text-xs text-[#667085]">
+          <div className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
             {contract.owner.department || formatUserRole(contract.owner.role)}
           </div>
         </div>
 
-        <div className="rounded-lg border border-[#e4e7ec] px-3.5 py-3">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-[#667085]">
+        <div className="rounded-lg border border-[var(--color-border)] px-3.5 py-3">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted-foreground)]">
             Status
           </div>
-          <div className="mt-1 text-sm font-semibold text-[#1c2333]">
+          <div className="mt-1 text-sm font-semibold text-[var(--color-foreground)]">
             {formatContractStatus(contract.status, contract.is_expired)}
           </div>
-          <div className="mt-0.5 text-xs text-[#667085]">
+          <div className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
             {contract.approvals.length > 0
               ? `${contract.approvals.length} approver(s) assigned`
               : "No approvers assigned"}
@@ -166,22 +166,22 @@ export function ContractDetail({
           className={`rounded-lg border px-3.5 py-3 ${
             noticePassed
               ? "border-[#f5c2bd] bg-[#fff8f7]"
-              : "border-[#e4e7ec]"
+              : "border-[var(--color-border)]"
           }`}
         >
-          <div className="text-[11px] font-medium uppercase tracking-wider text-[#667085]">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted-foreground)]">
             Notice deadline
           </div>
           <div
             className={`mt-1 text-sm font-semibold ${
-              noticePassed ? "text-[#b42318]" : "text-[#1c2333]"
+              noticePassed ? "text-[var(--color-destructive)]" : "text-[var(--color-foreground)]"
             }`}
           >
             {formatDate(contract.notice_deadline)}
           </div>
           <div
             className={`mt-0.5 text-xs ${
-              noticePassed ? "font-semibold text-[#b42318]" : "text-[#667085]"
+              noticePassed ? "font-semibold text-[var(--color-destructive)]" : "text-[var(--color-muted-foreground)]"
             }`}
           >
             {contract.is_expired
@@ -192,14 +192,14 @@ export function ContractDetail({
           </div>
         </div>
 
-        <div className="rounded-lg border border-[#e4e7ec] px-3.5 py-3">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-[#667085]">
+        <div className="rounded-lg border border-[var(--color-border)] px-3.5 py-3">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted-foreground)]">
             Expiry
           </div>
-          <div className="mt-1 text-sm font-semibold text-[#1c2333]">
+          <div className="mt-1 text-sm font-semibold text-[var(--color-foreground)]">
             {formatDate(contract.expiry_date)}
           </div>
-          <div className="mt-0.5 text-xs text-[#667085]">
+          <div className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
             Started {formatDate(contract.start_date)}
           </div>
         </div>
@@ -208,17 +208,17 @@ export function ContractDetail({
       {contract.next_action ? (
         <div className="mt-4 flex items-center gap-3 rounded-lg border border-[#d6e2ff] bg-[#f3f7ff] px-4 py-3.5">
           <ArrowRight
-            className="h-5 w-5 shrink-0 text-[#1d4ed8]"
+            className="h-5 w-5 shrink-0 text-[var(--color-accent)]"
             aria-hidden="true"
           />
           <div className="min-w-0">
-            <div className="text-[11px] font-bold tracking-wider text-[#1d4ed8]">
+            <div className="text-[11px] font-bold tracking-wider text-[var(--color-accent)]">
               NEXT ACTION
             </div>
-            <div className="mt-0.5 text-sm font-semibold text-[#1c2333]">
+            <div className="mt-0.5 text-sm font-semibold text-[var(--color-foreground)]">
               {contract.next_action.text}
             </div>
-            <div className="mt-0.5 text-xs text-[#667085]">
+            <div className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
               {contract.next_action.owner
                 ? `${contract.next_action.owner.full_name}${
                     contract.next_action.owner.department
@@ -247,7 +247,7 @@ export function ContractDetail({
           onClick={() => {
             if (currentVersion) onViewSource(currentVersion.id);
           }}
-          className="inline-flex h-9.5 items-center gap-2 rounded-lg bg-[#14213d] px-4 text-sm font-semibold text-white hover:bg-[#1f2f52] disabled:cursor-not-allowed disabled:bg-[#f2f4f7] disabled:text-[#98a2b3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14213d]"
+          className="inline-flex h-9.5 items-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 text-sm font-semibold text-white hover:bg-[#1f2f52] disabled:cursor-not-allowed disabled:bg-[#f2f4f7] disabled:text-[#98a2b3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14213d]"
         >
           <FileText className="h-4 w-4" aria-hidden="true" />
           View source
@@ -258,12 +258,12 @@ export function ContractDetail({
           disabled
           aria-disabled="true"
           title="Coming in MVP2"
-          className="inline-flex h-9.5 cursor-not-allowed items-center gap-2 rounded-lg border border-[#e4e7ec] bg-[#f2f4f7] px-4 text-sm font-semibold text-[#98a2b3]"
+          className="inline-flex h-9.5 cursor-not-allowed items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[#f2f4f7] px-4 text-sm font-semibold text-[#98a2b3]"
         >
           <Pencil className="h-4 w-4" aria-hidden="true" />
           Review contract
         </button>
-        <span className="text-xs text-[#667085]">Coming in MVP2</span>
+        <span className="text-xs text-[var(--color-muted-foreground)]">Coming in MVP2</span>
       </div>
     </section>
   );

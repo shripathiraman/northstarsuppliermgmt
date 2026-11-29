@@ -1,0 +1,87 @@
+import type { ApproverRole, AssignableApprovalStatus } from "../../../api";
+import type { SearchableSelectOption } from "../../common/SearchableSelect";
+
+export const CONTRACT_TYPE_OPTIONS: readonly SearchableSelectOption[] = [
+  { value: "SERVICES", label: "Services" },
+  { value: "LICENCE", label: "Licence" },
+  { value: "SLA", label: "SLA" },
+  { value: "SUPPLY", label: "Supply" },
+  { value: "OTHER", label: "Other" },
+];
+
+export const CONTRACT_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
+  { value: "DRAFT", label: "Draft" },
+  { value: "IN_REVIEW", label: "In review" },
+];
+
+export const VERSION_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
+  { value: "DRAFT", label: "DRAFT (Working draft)" },
+];
+
+export const APPROVER_ROLE_OPTIONS: readonly SearchableSelectOption[] = [
+  { value: "PROCUREMENT", label: "Procurement" },
+  { value: "LEGAL", label: "Legal" },
+  { value: "FINANCE", label: "Finance" },
+  { value: "SECURITY", label: "Security" },
+];
+
+export const APPROVER_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
+  { value: "PENDING", label: "Pending" },
+  { value: "IN_REVIEW", label: "In review" },
+];
+
+export interface CreateContractWizardProps {
+  onCancel: () => void;
+  onComplete: (contractId: string) => void;
+}
+
+export type Step = 1 | 2 | 3;
+
+export interface ApproverRowDraft {
+  key: string;
+  approver_role: ApproverRole;
+  approver_user_id: string;
+  status: AssignableApprovalStatus;
+  due_date: string;
+}
+
+export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+
+export function calculateNoticeDeadline(
+  startDate: string,
+  expiryDate: string,
+  noticeDays: number,
+): { deadline: string | null; error: string | null; dateRangeError: string | null } {
+  if (!startDate || !expiryDate) {
+    return { deadline: null, error: null, dateRangeError: null };
+  }
+  const start = new Date(`${startDate}T00:00:00Z`);
+  const expiry = new Date(`${expiryDate}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(expiry.getTime())) {
+    return { deadline: null, error: null, dateRangeError: null };
+  }
+  if (expiry <= start) {
+    const msg = "Expiry date must be after start date.";
+    return {
+      deadline: null,
+      error: msg,
+      dateRangeError: msg,
+    };
+  }
+  if (!Number.isFinite(noticeDays) || noticeDays < 0 || noticeDays > 730) {
+    return {
+      deadline: null,
+      error: "Notice period must be between 0 and 730 days.",
+      dateRangeError: null,
+    };
+  }
+  const notice = new Date(expiry.getTime() - noticeDays * 86400000);
+  if (notice < start) {
+    return {
+      deadline: null,
+      error: "Calculated notice deadline cannot be before start date.",
+      dateRangeError: null,
+    };
+  }
+  return { deadline: notice.toISOString().slice(0, 10), error: null, dateRangeError: null };
+}

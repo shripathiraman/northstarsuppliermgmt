@@ -79,14 +79,14 @@ export function ProfileMenu({ user, onSignOut }: ProfileMenuProps) {
         <div
           role="region"
           aria-label="Profile details"
-          className="absolute right-0 top-full z-30 mt-2 w-56 rounded-xl border border-[#e4e7ec] bg-white py-2 text-[#1c2333] shadow-lg"
+          className="absolute right-0 top-full z-30 mt-2 w-56 rounded-xl border border-[var(--color-border)] bg-white py-2 text-[var(--color-foreground)] shadow-lg"
         >
-          <div className="border-b border-[#e4e7ec] px-4 py-2.5">
-            <div className="truncate text-sm font-semibold text-[#1c2333]">
+          <div className="border-b border-[var(--color-border)] px-4 py-2.5">
+            <div className="truncate text-sm font-semibold text-[var(--color-foreground)]">
               {user.full_name}
             </div>
             <div className="mt-1">
-              <span className="inline-block rounded-full bg-[#eef2ff] px-2.5 py-0.5 text-xs font-medium text-[#14213d]">
+              <span className="inline-block rounded-full bg-[#eef2ff] px-2.5 py-0.5 text-xs font-medium text-[var(--color-primary)]">
                 {formatUserRole(user.role)}
               </span>
             </div>
@@ -99,7 +99,7 @@ export function ProfileMenu({ user, onSignOut }: ProfileMenuProps) {
                 setIsOpen(false);
                 onSignOut();
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-[#475467] hover:bg-slate-100 hover:text-[#1c2333] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-[var(--color-muted-foreground)] hover:bg-slate-100 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               <span>Sign out</span>

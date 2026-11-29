@@ -20,7 +20,7 @@ interface ContractListProps {
 function BucketBadge({ item }: { item: ContractListItem }) {
   if (item.bucket === "AT_RISK") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#fdecea] px-2 py-0.5 text-[11px] font-semibold text-[#b42318]">
+      <span className="inline-flex items-center gap-1 rounded-full bg-[#fdecea] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-destructive)]">
         <AlertTriangle className="h-3 w-3" aria-hidden="true" />
         At risk
       </span>
@@ -36,7 +36,7 @@ function BucketBadge({ item }: { item: ContractListItem }) {
   }
   if (item.bucket === "EXPIRED") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#eef0f3] px-2 py-0.5 text-[11px] font-semibold text-[#475467]">
+      <span className="inline-flex items-center gap-1 rounded-full bg-[#eef0f3] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-muted-foreground)]">
         Expired
       </span>
     );
@@ -63,9 +63,9 @@ export function ContractList({
   return (
     <section
       aria-label="Contracts list"
-      className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-[#e4e7ec] bg-white"
+      className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-white"
     >
-      <div className="flex items-center border-b border-[#e4e7ec] px-4 py-3 text-[11px] font-bold tracking-wider text-[#667085]">
+      <div className="flex items-center border-b border-[var(--color-border)] px-4 py-3 text-[11px] font-bold tracking-wider text-[var(--color-muted-foreground)]">
         <span>CONTRACTS</span>
         <span className="ml-auto font-medium tracking-normal">
           {total} · sorted by notice deadline
@@ -85,16 +85,16 @@ export function ContractList({
         ) : isError ? (
           <div className="flex h-full flex-col items-center justify-center p-6 text-center">
             <AlertCircle
-              className="mb-2 h-8 w-8 text-[#b42318]"
+              className="mb-2 h-8 w-8 text-[var(--color-destructive)]"
               aria-hidden="true"
             />
-            <p className="text-sm font-semibold text-[#1c2333]">
+            <p className="text-sm font-semibold text-[var(--color-foreground)]">
               Contracts could not be loaded – Retry
             </p>
             <button
               type="button"
               onClick={onRetry}
-              className="mt-3 rounded-lg border border-[#e4e7ec] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1c2333] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+              className="mt-3 rounded-lg border border-[var(--color-border)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--color-foreground)] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
             >
               Retry
             </button>
@@ -107,29 +107,29 @@ export function ContractList({
             />
             {activeSearch.trim().length >= 2 ? (
               <>
-                <p className="text-sm font-semibold text-[#1c2333]">
+                <p className="text-sm font-semibold text-[var(--color-foreground)]">
                   No contracts match &apos;{activeSearch.trim()}&apos;
                 </p>
                 <button
                   type="button"
                   onClick={onClearSearch}
-                  className="mt-3 rounded-lg border border-[#e4e7ec] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1d4ed8] hover:bg-[#f0f5ff] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+                  className="mt-3 rounded-lg border border-[var(--color-border)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[#f0f5ff] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
                 >
                   Clear search
                 </button>
               </>
             ) : activeBucket ? (
-              <p className="text-sm font-medium text-[#667085]">
+              <p className="text-sm font-medium text-[var(--color-muted-foreground)]">
                 No contracts in this group
               </p>
             ) : (
-              <p className="text-sm font-medium text-[#667085]">
+              <p className="text-sm font-medium text-[var(--color-muted-foreground)]">
                 No contracts registered yet
               </p>
             )}
           </div>
         ) : (
-          <ul className="divide-y divide-[#e4e7ec]">
+          <ul className="divide-y divide-[var(--color-border)]">
             {items.map((item) => {
               const isSelected = item.id === selectedId;
               const isExpired = item.bucket === "EXPIRED";
@@ -148,17 +148,17 @@ export function ContractList({
                     } ${isExpired ? "opacity-75" : ""}`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-[#1c2333]">
+                      <div className="truncate text-sm font-semibold text-[var(--color-foreground)]">
                         {item.supplier_name}
                       </div>
-                      <div className="mt-0.5 truncate text-xs text-[#667085]">
+                      <div className="mt-0.5 truncate text-xs text-[var(--color-muted-foreground)]">
                         {item.title} · {item.contract_ref}
                       </div>
-                      <div className="mt-1.5 text-xs text-[#475467]">
+                      <div className="mt-1.5 text-xs text-[var(--color-muted-foreground)]">
                         {isExpired ? (
                           <span>Notice {formatDate(item.notice_deadline)}</span>
                         ) : deadlinePassed ? (
-                          <span className="font-semibold text-[#b42318]">
+                          <span className="font-semibold text-[var(--color-destructive)]">
                             Notice passed {Math.abs(item.days_to_notice)} days ago
                           </span>
                         ) : (
@@ -167,8 +167,8 @@ export function ContractList({
                             <strong
                               className={
                                 item.bucket === "AT_RISK"
-                                  ? "text-[#b42318]"
-                                  : "font-semibold text-[#1c2333]"
+                                  ? "text-[var(--color-destructive)]"
+                                  : "font-semibold text-[var(--color-foreground)]"
                               }
                             >
                               {item.days_to_notice} days
@@ -181,7 +181,7 @@ export function ContractList({
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <BucketBadge item={item} />
                       {item.awaiting_me && (
-                        <span className="inline-flex items-center rounded-full bg-[#e8efff] px-2 py-0.5 text-[11px] font-semibold text-[#1d4ed8]">
+                        <span className="inline-flex items-center rounded-full bg-[#e8efff] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-accent)]">
                           Awaiting me
                         </span>
                       )}
@@ -195,12 +195,12 @@ export function ContractList({
       </div>
 
       {hasMore && (
-        <div className="border-t border-[#e4e7ec] bg-[#fafbfc] px-4 py-2.5 text-center">
+        <div className="border-t border-[var(--color-border)] bg-[#fafbfc] px-4 py-2.5 text-center">
           <button
             type="button"
             disabled={isLoadingMore}
             onClick={onLoadMore}
-            className="w-full rounded-lg border border-[#e4e7ec] bg-white px-3 py-1.5 text-xs font-semibold text-[#1c2333] hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+            className="w-full rounded-lg border border-[var(--color-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--color-foreground)] hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
           >
             {isLoadingMore
               ? "Loading..."

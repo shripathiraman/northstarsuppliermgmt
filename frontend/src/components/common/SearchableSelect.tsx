@@ -307,8 +307,8 @@ export function SearchableSelect({
             compact ? "h-9 pl-2.5 text-xs" : "h-9.5 pl-3 text-sm"
           } ${
             error
-              ? "border-[#b42318] focus:border-[#b42318] focus:outline-[#b42318]/25"
-              : "border-[#d0d5dd] focus:border-[#1d4ed8] focus:outline-[#1d4ed8]/25"
+              ? "border-[var(--color-destructive)] focus:border-[var(--color-destructive)] focus:outline-[#b42318]/25"
+              : "border-[var(--color-border)] focus:border-[var(--color-accent)] focus:outline-[#1d4ed8]/25"
           }`}
         />
         <button
@@ -327,7 +327,7 @@ export function SearchableSelect({
               inputRef.current?.focus();
             }
           }}
-          className="absolute inset-y-0 right-0 flex items-center px-2.5 text-[#667085] hover:text-[#1c2333]"
+          className="absolute inset-y-0 right-0 flex items-center px-2.5 text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
         >
           <ChevronDown
             className={`h-4 w-4 transition-transform ${
@@ -343,10 +343,10 @@ export function SearchableSelect({
           id={listboxId}
           role="listbox"
           aria-label={listboxLabel}
-          className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-[#d0d5dd] bg-white py-1 shadow-lg"
+          className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-[var(--color-border)] bg-white py-1 shadow-lg"
         >
           {filteredOptions.length === 0 ? (
-            <li className="px-3 py-2 text-xs text-[#667085]">
+            <li className="px-3 py-2 text-xs text-[var(--color-muted-foreground)]">
               {emptyMessage}
             </li>
           ) : (
@@ -366,13 +366,13 @@ export function SearchableSelect({
                     onMouseEnter={() => setActiveIndex(idx)}
                     className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left text-xs ${
                       isActive
-                        ? "bg-[#eff4ff] text-[#14213d]"
-                        : "text-[#1c2333] hover:bg-slate-50"
+                        ? "bg-[#eff4ff] text-[var(--color-primary)]"
+                        : "text-[var(--color-foreground)] hover:bg-slate-50"
                     }`}
                   >
                     <span className="truncate">
                       {opt.code && (
-                        <span className="mr-2 inline-block w-6 font-mono font-semibold text-[#14213d]">
+                        <span className="mr-2 inline-block w-6 font-mono font-semibold text-[var(--color-primary)]">
                           {opt.code}
                         </span>
                       )}
@@ -380,7 +380,7 @@ export function SearchableSelect({
                     </span>
                     {isSelected && (
                       <Check
-                        className="h-3.5 w-3.5 shrink-0 text-[#1d4ed8]"
+                        className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent)]"
                         aria-hidden="true"
                       />
                     )}

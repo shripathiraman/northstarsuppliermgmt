@@ -103,13 +103,13 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col p-6">
-      <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col rounded-xl border border-[#e4e7ec] bg-white">
-        <div className="flex flex-wrap items-center gap-3 border-b border-[#e4e7ec] px-5 py-4">
+      <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col rounded-xl border border-[var(--color-border)] bg-white">
+        <div className="flex flex-wrap items-center gap-3 border-b border-[var(--color-border)] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <Building2 className="h-5 w-5 text-[#14213d]" aria-hidden="true" />
+            <Building2 className="h-5 w-5 text-[var(--color-primary)]" aria-hidden="true" />
             <div>
-              <h1 className="text-lg font-bold text-[#1c2333]">Suppliers</h1>
-              <p className="text-xs text-[#667085]">
+              <h1 className="text-lg font-bold text-[var(--color-foreground)]">Suppliers</h1>
+              <p className="text-xs text-[var(--color-muted-foreground)]">
                 Registered supplier records linked to contracts
               </p>
             </div>
@@ -118,7 +118,7 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
           <div className="ml-auto flex flex-wrap items-center gap-2.5">
             <div className="relative">
               <Search
-                className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#667085]"
+                className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[var(--color-muted-foreground)]"
                 aria-hidden="true"
               />
               <input
@@ -127,7 +127,7 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search name or SUP code"
-                className="h-8.5 rounded-lg border border-[#d0d5dd] pl-8 pr-3 text-xs focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                className="h-8.5 rounded-lg border border-[var(--color-border)] pl-8 pr-3 text-xs focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
               />
             </div>
 
@@ -138,7 +138,7 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
                 setStatusFilter(e.target.value as SupplierStatus | "ALL");
                 setPage(1);
               }}
-              className="h-8.5 rounded-lg border border-[#d0d5dd] bg-white px-2.5 text-xs text-[#1c2333]"
+              className="h-8.5 rounded-lg border border-[var(--color-border)] bg-white px-2.5 text-xs text-[var(--color-foreground)]"
             >
               <option value="ALL">All statuses</option>
               <option value="ACTIVE">Active</option>
@@ -149,7 +149,7 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
               <button
                 type="button"
                 onClick={() => setShowCreateModal(true)}
-                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#14213d] px-3.5 text-xs font-semibold text-white hover:bg-[#1f2f52]"
+                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-3.5 text-xs font-semibold text-white hover:bg-[#1f2f52]"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 New supplier
@@ -161,7 +161,7 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
         {actionError && (
           <div
             role="alert"
-            className="mx-5 mt-3 rounded-lg border border-[#f5c2bd] bg-[#fdecea] px-3 py-2 text-xs text-[#b42318]"
+            className="mx-5 mt-3 rounded-lg border border-[#f5c2bd] bg-[#fdecea] px-3 py-2 text-xs text-[var(--color-destructive)]"
           >
             {actionError}
           </div>
@@ -169,21 +169,21 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
 
         <div className="flex-1 overflow-auto" aria-busy={suppliersQuery.isFetching}>
           {suppliersQuery.isLoading ? (
-            <p className="p-6 text-sm text-[#667085]">Loading suppliers...</p>
+            <p className="p-6 text-sm text-[var(--color-muted-foreground)]">Loading suppliers...</p>
           ) : suppliersQuery.isError ? (
-            <div className="p-6 text-sm text-[#b42318]">
+            <div className="p-6 text-sm text-[var(--color-destructive)]">
               Unable to load suppliers.
             </div>
           ) : items.length === 0 ? (
-            <p className="p-6 text-sm text-[#667085]">No suppliers found.</p>
+            <p className="p-6 text-sm text-[var(--color-muted-foreground)]">No suppliers found.</p>
           ) : (
             <table
               className={`w-full border-collapse text-left text-xs transition-opacity ${
                 suppliersQuery.isPlaceholderData ? "opacity-60" : ""
               }`}
             >
-              <thead className="sticky top-0 bg-[#fafbfc] text-[11px] font-bold uppercase tracking-wider text-[#667085]">
-                <tr className="border-b border-[#e4e7ec]">
+              <thead className="sticky top-0 bg-[#fafbfc] text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted-foreground)]">
+                <tr className="border-b border-[var(--color-border)]">
                   <th className="px-4 py-3">Code</th>
                   <th className="px-4 py-3">Name</th>
                   <th className="px-4 py-3">Country</th>
@@ -193,25 +193,25 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
                   {canWrite && <th className="px-4 py-3 text-right">Actions</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#e4e7ec]">
+              <tbody className="divide-y divide-[var(--color-border)]">
                 {items.map((sup) => (
                   <tr key={sup.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3 font-semibold text-[#1c2333]">
+                    <td className="px-4 py-3 font-semibold text-[var(--color-foreground)]">
                       {sup.supplier_code}
                     </td>
-                    <td className="px-4 py-3 font-medium text-[#1c2333]">
+                    <td className="px-4 py-3 font-medium text-[var(--color-foreground)]">
                       <div>{sup.name}</div>
                       {sup.contact_email && (
-                        <div className="text-[11px] text-[#667085]">
+                        <div className="text-[11px] text-[var(--color-muted-foreground)]">
                           {sup.contact_email}
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-[#475467]">
+                    <td className="px-4 py-3 text-[var(--color-muted-foreground)]">
                       {getCountryName(sup.country)}
                     </td>
-                    <td className="px-4 py-3 text-[#475467]">{sup.category}</td>
-                    <td className="px-4 py-3 text-[#667085]">
+                    <td className="px-4 py-3 text-[var(--color-muted-foreground)]">{sup.category}</td>
+                    <td className="px-4 py-3 text-[var(--color-muted-foreground)]">
                       {sup.erp_reference || "–"}
                     </td>
                     <td className="px-4 py-3">
@@ -219,7 +219,7 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
                         className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                           sup.status === "ACTIVE"
                             ? "bg-[#e6f4ee] text-[#0b6e4f]"
-                            : "bg-[#eef0f3] text-[#475467]"
+                            : "bg-[#eef0f3] text-[var(--color-muted-foreground)]"
                         }`}
                       >
                         {sup.status}
@@ -231,7 +231,7 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
                           <button
                             type="button"
                             onClick={() => setEditingSupplier(sup)}
-                            className="inline-flex items-center gap-1 rounded-md border border-[#e4e7ec] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1c2333] hover:bg-slate-50"
+                            className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border)] bg-white px-2.5 py-1 text-[11px] font-semibold text-[var(--color-foreground)] hover:bg-slate-50"
                           >
                             <Pencil className="h-3 w-3" aria-hidden="true" />
                             Edit
@@ -240,7 +240,7 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
                             type="button"
                             disabled={toggleStatusMutation.isPending}
                             onClick={() => toggleStatusMutation.mutate(sup)}
-                            className="rounded-md border border-[#e4e7ec] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#475467] hover:bg-slate-50"
+                            className="rounded-md border border-[var(--color-border)] bg-white px-2.5 py-1 text-[11px] font-semibold text-[var(--color-muted-foreground)] hover:bg-slate-50"
                           >
                             {sup.status === "ACTIVE" ? "Deactivate" : "Activate"}
                           </button>

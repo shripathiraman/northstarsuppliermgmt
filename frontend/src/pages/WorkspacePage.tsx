@@ -208,9 +208,9 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     detailQuery.error.status === 404;
 
   return (
-    <div className="flex h-screen flex-col bg-[#f5f6f8] text-[#1c2333]">
+    <div className="flex h-screen flex-col bg-[var(--color-background)] text-[var(--color-foreground)]">
       {/* Header */}
-      <header className="grid h-15 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,36rem)_minmax(max-content,1fr)] items-center gap-4 bg-[#14213d] px-6 text-white">
+      <header className="grid h-15 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,36rem)_minmax(max-content,1fr)] items-center gap-4 bg-[var(--color-primary)] px-6 text-white">
         <div className="flex items-center gap-2.5 justify-self-start text-base font-bold tracking-tight">
           <span className="grid h-6.5 w-6.5 place-items-center rounded-md bg-[#0b6e4f] text-sm text-white">
             ✦

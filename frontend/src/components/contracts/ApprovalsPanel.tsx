@@ -11,9 +11,9 @@ function statusPillClass(status: ApprovalStatus): string {
     case "DONE":
       return "bg-[#e6f4ee] text-[#0b6e4f]";
     case "IN_REVIEW":
-      return "bg-[#e8efff] text-[#1d4ed8]";
+      return "bg-[#e8efff] text-[var(--color-accent)]";
     case "RETURNED":
-      return "bg-[#fdecea] text-[#b42318]";
+      return "bg-[#fdecea] text-[var(--color-destructive)]";
     case "PENDING":
     default:
       return "bg-[#fef0e0] text-[#b54708]";
@@ -24,9 +24,9 @@ export function ApprovalsPanel({ approvals, isLoading }: ApprovalsPanelProps) {
   return (
     <section
       aria-label="Approvals"
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#e4e7ec] bg-white"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-white"
     >
-      <div className="shrink-0 border-b border-[#e4e7ec] px-4 py-3 text-[11px] font-bold tracking-wider text-[#667085]">
+      <div className="shrink-0 border-b border-[var(--color-border)] px-4 py-3 text-[11px] font-bold tracking-wider text-[var(--color-muted-foreground)]">
         APPROVALS
       </div>
       <div className="flex-1 overflow-y-auto">
@@ -36,23 +36,23 @@ export function ApprovalsPanel({ approvals, isLoading }: ApprovalsPanelProps) {
             <div className="h-8 animate-pulse rounded bg-slate-100" />
           </div>
         ) : !approvals || approvals.length === 0 ? (
-          <p className="px-4 py-4 text-xs text-[#667085]">No approvers assigned</p>
+          <p className="px-4 py-4 text-xs text-[var(--color-muted-foreground)]">No approvers assigned</p>
         ) : (
-          <ul className="divide-y divide-[#e4e7ec]">
+          <ul className="divide-y divide-[var(--color-border)]">
             {approvals.map((item) => (
               <li
                 key={item.id}
                 className="flex items-center gap-2.5 px-4 py-2.5 text-xs"
               >
-                <div className="w-24 shrink-0 font-semibold text-[#1c2333]">
+                <div className="w-24 shrink-0 font-semibold text-[var(--color-foreground)]">
                   {formatApproverRole(item.approver_role)}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[#475467]">
+                  <div className="truncate text-[var(--color-muted-foreground)]">
                     {item.approver.full_name}
                   </div>
                   {item.due_date && (
-                    <div className="text-[11px] text-[#667085]">
+                    <div className="text-[11px] text-[var(--color-muted-foreground)]">
                       Due {formatDate(item.due_date)}
                     </div>
                   )}

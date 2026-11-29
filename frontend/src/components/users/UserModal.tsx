@@ -179,18 +179,18 @@ export function UserModal({
       role="dialog"
       aria-modal="true"
       aria-label={isEditing ? `Edit user ${user.full_name}` : "Create new user"}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#14213d]/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-primary)]/60 p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-lg rounded-xl border border-[#e4e7ec] bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#e4e7ec] px-5 py-3.5">
-          <h3 className="text-base font-bold text-[#1c2333]">
+      <div className="w-full max-w-lg rounded-xl border border-[var(--color-border)] bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-3.5">
+          <h3 className="text-base font-bold text-[var(--color-foreground)]">
             {isEditing ? `Edit User · ${user.full_name}` : "Create New User"}
           </h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close user modal"
-            className="rounded-lg p-1 text-[#667085] hover:bg-slate-100 hover:text-[#1c2333] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+            className="rounded-lg p-1 text-[var(--color-muted-foreground)] hover:bg-slate-100 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -200,7 +200,7 @@ export function UserModal({
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-lg bg-[#fdecea] px-3.5 py-2 text-xs font-medium text-[#b42318]"
+              className="rounded-lg bg-[#fdecea] px-3.5 py-2 text-xs font-medium text-[var(--color-destructive)]"
             >
               {errorMsg}
             </div>
@@ -209,7 +209,7 @@ export function UserModal({
           <div>
             <label
               htmlFor="user-full-name"
-              className="block text-xs font-semibold text-[#1c2333]"
+              className="block text-xs font-semibold text-[var(--color-foreground)]"
             >
               Full name *
             </label>
@@ -249,7 +249,7 @@ export function UserModal({
           <div>
             <label
               htmlFor="user-email"
-              className="block text-xs font-semibold text-[#1c2333]"
+              className="block text-xs font-semibold text-[var(--color-foreground)]"
             >
               Work email *
             </label>
@@ -291,7 +291,7 @@ export function UserModal({
             <div>
               <label
                 htmlFor="user-role"
-                className="block text-xs font-semibold text-[#1c2333]"
+                className="block text-xs font-semibold text-[var(--color-foreground)]"
               >
                 Role *
               </label>
@@ -300,7 +300,7 @@ export function UserModal({
                 value={role}
                 disabled={isSelf}
                 onChange={(e) => setRole(e.target.value as UserRole)}
-                className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] bg-white px-2.5 text-sm text-[#1c2333] disabled:bg-slate-100 disabled:text-[#667085]"
+                className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] bg-white px-2.5 text-sm text-[var(--color-foreground)] disabled:bg-slate-100 disabled:text-[var(--color-muted-foreground)]"
               >
                 {USER_ROLE_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
@@ -309,7 +309,7 @@ export function UserModal({
                 ))}
               </select>
               {isSelf && (
-                <p className="mt-1 text-[11px] text-[#667085]">
+                <p className="mt-1 text-[11px] text-[var(--color-muted-foreground)]">
                   You cannot remove your own Admin role.
                 </p>
               )}
@@ -318,7 +318,7 @@ export function UserModal({
             <div>
               <label
                 htmlFor="user-department"
-                className="block text-xs font-semibold text-[#1c2333]"
+                className="block text-xs font-semibold text-[var(--color-foreground)]"
               >
                 Department
               </label>
@@ -329,7 +329,7 @@ export function UserModal({
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
                 placeholder="Finance"
-                className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
               />
             </div>
           </div>
@@ -337,7 +337,7 @@ export function UserModal({
           <div>
             <label
               htmlFor="user-password"
-              className="block text-xs font-semibold text-[#1c2333]"
+              className="block text-xs font-semibold text-[var(--color-foreground)]"
             >
               {isEditing ? "Reset password (optional)" : "Initial password *"}
             </label>
@@ -377,17 +377,17 @@ export function UserModal({
               checked={active}
               disabled={isSelf}
               onChange={(e) => setActive(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-[#d0d5dd] text-[#14213d] disabled:opacity-60"
+              className="mt-0.5 h-4 w-4 rounded border-[var(--color-border)] text-[var(--color-primary)] disabled:opacity-60"
             />
             <div>
               <label
                 htmlFor="user-active"
-                className="text-xs font-semibold text-[#1c2333]"
+                className="text-xs font-semibold text-[var(--color-foreground)]"
               >
                 Active account (can sign in)
               </label>
               {isSelf && (
-                <p className="text-[11px] text-[#667085]">
+                <p className="text-[11px] text-[var(--color-muted-foreground)]">
                   You cannot deactivate your own account.
                 </p>
               )}
@@ -398,14 +398,14 @@ export function UserModal({
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-lg border border-[#e4e7ec] bg-white px-4 text-xs font-semibold text-[#475467] hover:bg-slate-50"
+              className="h-9 rounded-lg border border-[var(--color-border)] bg-white px-4 text-xs font-semibold text-[var(--color-muted-foreground)] hover:bg-slate-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="h-9 rounded-lg bg-[#14213d] px-4 text-xs font-semibold text-white hover:bg-[#1f2f52] disabled:opacity-60"
+              className="h-9 rounded-lg bg-[var(--color-primary)] px-4 text-xs font-semibold text-white hover:bg-[#1f2f52] disabled:opacity-60"
             >
               {submitting
                 ? "Saving..."

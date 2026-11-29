@@ -210,11 +210,11 @@ export function QuickSupplierModal({
           ? `Edit supplier ${supplier.supplier_code}`
           : "Register new supplier"
       }
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#14213d]/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-primary)]/60 p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-lg rounded-xl border border-[#e4e7ec] bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#e4e7ec] px-5 py-3.5">
-          <h3 className="text-base font-bold text-[#1c2333]">
+      <div className="w-full max-w-lg rounded-xl border border-[var(--color-border)] bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-3.5">
+          <h3 className="text-base font-bold text-[var(--color-foreground)]">
             {isEditing
               ? `Edit Supplier · ${supplier.supplier_code}`
               : "Register New Supplier"}
@@ -223,7 +223,7 @@ export function QuickSupplierModal({
             type="button"
             onClick={onClose}
             aria-label="Close supplier modal"
-            className="rounded-lg p-1 text-[#667085] hover:bg-slate-100 hover:text-[#1c2333] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+            className="rounded-lg p-1 text-[var(--color-muted-foreground)] hover:bg-slate-100 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -233,7 +233,7 @@ export function QuickSupplierModal({
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-lg bg-[#fdecea] px-3.5 py-2 text-xs font-medium text-[#b42318]"
+              className="rounded-lg bg-[#fdecea] px-3.5 py-2 text-xs font-medium text-[var(--color-destructive)]"
             >
               {errorMsg}
             </div>
@@ -242,7 +242,7 @@ export function QuickSupplierModal({
           <div>
             <label
               htmlFor="sup-name"
-              className="block text-xs font-semibold text-[#1c2333]"
+              className="block text-xs font-semibold text-[var(--color-foreground)]"
             >
               Supplier name *
             </label>
@@ -283,7 +283,7 @@ export function QuickSupplierModal({
             <div>
               <label
                 htmlFor="sup-country"
-                className="block text-xs font-semibold text-[#1c2333]"
+                className="block text-xs font-semibold text-[var(--color-foreground)]"
               >
                 Country (ISO alpha-2) *
               </label>
@@ -321,7 +321,7 @@ export function QuickSupplierModal({
                 <p
                   id="sup-country-error"
                   role="alert"
-                  className="mt-1 text-xs font-medium text-[#b42318]"
+                  className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
                 >
                   {countryError}
                 </p>
@@ -331,7 +331,7 @@ export function QuickSupplierModal({
             <div>
               <label
                 htmlFor="sup-category"
-                className="block text-xs font-semibold text-[#1c2333]"
+                className="block text-xs font-semibold text-[var(--color-foreground)]"
               >
                 Category *
               </label>
@@ -366,7 +366,7 @@ export function QuickSupplierModal({
             <div>
               <label
                 htmlFor="sup-erp"
-                className="block text-xs font-semibold text-[#1c2333]"
+                className="block text-xs font-semibold text-[var(--color-foreground)]"
               >
                 ERP reference
               </label>
@@ -377,14 +377,14 @@ export function QuickSupplierModal({
                 value={erpReference}
                 onChange={(e) => setErpReference(e.target.value)}
                 placeholder="ERP-VEND-10427"
-                className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
               />
             </div>
 
             <div>
               <label
                 htmlFor="sup-contact-name"
-                className="block text-xs font-semibold text-[#1c2333]"
+                className="block text-xs font-semibold text-[var(--color-foreground)]"
               >
                 Contact name
               </label>
@@ -395,7 +395,7 @@ export function QuickSupplierModal({
                 value={contactName}
                 onChange={(e) => setContactName(e.target.value)}
                 placeholder="Marc Schmit"
-                className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
               />
             </div>
           </div>
@@ -403,7 +403,7 @@ export function QuickSupplierModal({
           <div>
             <label
               htmlFor="sup-contact-email"
-              className="block text-xs font-semibold text-[#1c2333]"
+              className="block text-xs font-semibold text-[var(--color-foreground)]"
             >
               Contact email
             </label>
@@ -432,15 +432,15 @@ export function QuickSupplierModal({
               placeholder="contracts@supplier.test"
               className={`mt-1 h-9.5 w-full rounded-lg border px-3 text-sm focus:outline-2 ${
                 contactEmailError
-                  ? "border-[#b42318] focus:border-[#b42318] focus:outline-[#b42318]/25"
-                  : "border-[#d0d5dd] focus:border-[#1d4ed8] focus:outline-[#1d4ed8]/25"
+                  ? "border-[var(--color-destructive)] focus:border-[var(--color-destructive)] focus:outline-[#b42318]/25"
+                  : "border-[var(--color-border)] focus:border-[var(--color-accent)] focus:outline-[#1d4ed8]/25"
               }`}
             />
             {contactEmailError && (
               <p
                 id="sup-contact-email-error"
                 role="alert"
-                className="mt-1 text-xs font-medium text-[#b42318]"
+                className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
               >
                 {contactEmailError}
               </p>
@@ -451,14 +451,14 @@ export function QuickSupplierModal({
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-lg border border-[#e4e7ec] bg-white px-4 text-xs font-semibold text-[#475467] hover:bg-slate-50"
+              className="h-9 rounded-lg border border-[var(--color-border)] bg-white px-4 text-xs font-semibold text-[var(--color-muted-foreground)] hover:bg-slate-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="h-9 rounded-lg bg-[#14213d] px-4 text-xs font-semibold text-white hover:bg-[#1f2f52] disabled:opacity-60"
+              className="h-9 rounded-lg bg-[var(--color-primary)] px-4 text-xs font-semibold text-white hover:bg-[#1f2f52] disabled:opacity-60"
             >
               {submitting
                 ? "Saving..."

@@ -1,12 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  Check,
-  FileUp,
-  Plus,
-  Trash2,
-  UserPlus,
-} from "lucide-react";
+import { Plus } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import {
   createContract,
@@ -17,111 +10,36 @@ import {
   uploadContractVersion,
   withRequestConcurrency,
   type ApprovalInput,
-  type ApproverRole,
-  type AssignableApprovalStatus,
   type ContractDetail,
   type ContractStatus,
   type ContractType,
   type Supplier,
-} from "../../api";
-import { isStaleVersionError, useStableIdempotencyKey } from "../../utils/concurrency";
-import { getCountryName } from "../../utils/countries";
-import { formatApiError, formatDate, formatUserRole } from "../../utils/format";
+} from "../../../api";
+import { isStaleVersionError, useStableIdempotencyKey } from "../../../utils/concurrency";
+import { getCountryName } from "../../../utils/countries";
+import { formatApiError, formatDate, formatUserRole } from "../../../utils/format";
 import {
   getFieldInputClass,
   validateRequiredField,
-} from "../../utils/validation";
-import { FieldError } from "../common/FieldError";
-import { QuickSupplierModal } from "../suppliers/QuickSupplierModal";
+} from "../../../utils/validation";
+import { FieldError } from "../../common/FieldError";
+import { QuickSupplierModal } from "../../suppliers/QuickSupplierModal";
 import {
   SearchableSelect,
   type SearchableSelectOption,
-} from "../common/SearchableSelect";
-
-const CONTRACT_TYPE_OPTIONS: readonly SearchableSelectOption[] = [
-  { value: "SERVICES", label: "Services" },
-  { value: "LICENCE", label: "Licence" },
-  { value: "SLA", label: "SLA" },
-  { value: "SUPPLY", label: "Supply" },
-  { value: "OTHER", label: "Other" },
-];
-
-const CONTRACT_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
-  { value: "DRAFT", label: "Draft" },
-  { value: "IN_REVIEW", label: "In review" },
-];
-
-const VERSION_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
-  { value: "DRAFT", label: "DRAFT (Working draft)" },
-];
-
-const APPROVER_ROLE_OPTIONS: readonly SearchableSelectOption[] = [
-  { value: "PROCUREMENT", label: "Procurement" },
-  { value: "LEGAL", label: "Legal" },
-  { value: "FINANCE", label: "Finance" },
-  { value: "SECURITY", label: "Security" },
-];
-
-const APPROVER_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
-  { value: "PENDING", label: "Pending" },
-  { value: "IN_REVIEW", label: "In review" },
-];
-
-interface CreateContractWizardProps {
-  onCancel: () => void;
-  onComplete: (contractId: string) => void;
-}
-
-type Step = 1 | 2 | 3;
-
-interface ApproverRowDraft {
-  key: string;
-  approver_role: ApproverRole;
-  approver_user_id: string;
-  status: AssignableApprovalStatus;
-  due_date: string;
-}
-
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
-
-function calculateNoticeDeadline(
-  startDate: string,
-  expiryDate: string,
-  noticeDays: number,
-): { deadline: string | null; error: string | null; dateRangeError: string | null } {
-  if (!startDate || !expiryDate) {
-    return { deadline: null, error: null, dateRangeError: null };
-  }
-  const start = new Date(`${startDate}T00:00:00Z`);
-  const expiry = new Date(`${expiryDate}T00:00:00Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(expiry.getTime())) {
-    return { deadline: null, error: null, dateRangeError: null };
-  }
-  if (expiry <= start) {
-    const msg = "Expiry date must be after start date.";
-    return {
-      deadline: null,
-      error: msg,
-      dateRangeError: msg,
-    };
-  }
-  if (!Number.isFinite(noticeDays) || noticeDays < 0 || noticeDays > 730) {
-    return {
-      deadline: null,
-      error: "Notice period must be between 0 and 730 days.",
-      dateRangeError: null,
-    };
-  }
-  const notice = new Date(expiry.getTime() - noticeDays * 86400000);
-  if (notice < start) {
-    return {
-      deadline: null,
-      error: "Calculated notice deadline cannot be before start date.",
-      dateRangeError: null,
-    };
-  }
-  return { deadline: notice.toISOString().slice(0, 10), error: null, dateRangeError: null };
-}
+} from "../../common/SearchableSelect";
+import { Step2VersionUpload } from "./Step2VersionUpload";
+import { Step3ApproversReview } from "./Step3ApproversReview";
+import {
+  CONTRACT_STATUS_OPTIONS,
+  CONTRACT_TYPE_OPTIONS,
+  MAX_UPLOAD_BYTES,
+  calculateNoticeDeadline,
+  type ApproverRowDraft,
+  type CreateContractWizardProps,
+  type Step,
+} from "./types";
+import { WizardHeader } from "./WizardHeader";
 
 export function CreateContractWizard({
   onCancel,
@@ -539,66 +457,10 @@ export function CreateContractWizard({
     }
   }
 
-  const stepsMeta = [
-    { num: 1 as Step, label: "Contract Details" },
-    { num: 2 as Step, label: "Initial Document" },
-    { num: 3 as Step, label: "Assign Approvers" },
-  ];
-
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-6">
-      <div className="mx-auto max-w-4xl rounded-xl border border-[#e4e7ec] bg-white shadow-xs">
-        {/* Wizard Header + Stepper */}
-        <div className="border-b border-[#e4e7ec] px-6 py-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-xl font-bold text-[#1c2333]">
-                Contract Creation
-              </h1>
-              <p className="mt-0.5 text-xs text-[#667085]">
-                Create a supplier agreement, upload the initial document, and
-                assign reviewers.
-              </p>
-            </div>
-            {createdContract && (
-              <span className="rounded-full bg-[#e6f4ee] px-3 py-1 text-xs font-semibold text-[#0b6e4f]">
-                {createdContract.contract_ref} created
-              </span>
-            )}
-          </div>
-
-          <ol className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {stepsMeta.map((item) => {
-              const isDone = step > item.num;
-              const isCurrent = step === item.num;
-              return (
-                <li
-                  key={item.num}
-                  className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs font-semibold ${
-                    isCurrent
-                      ? "border-[#1d4ed8] bg-[#f0f5ff] text-[#1d4ed8]"
-                      : isDone
-                        ? "border-[#0b6e4f]/30 bg-[#e6f4ee] text-[#0b6e4f]"
-                        : "border-[#e4e7ec] bg-[#fafbfc] text-[#667085]"
-                  }`}
-                >
-                  <span
-                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold ${
-                      isCurrent
-                        ? "bg-[#1d4ed8] text-white"
-                        : isDone
-                          ? "bg-[#0b6e4f] text-white"
-                          : "bg-[#e4e7ec] text-[#475467]"
-                    }`}
-                  >
-                    {isDone ? <Check className="h-3 w-3" /> : item.num}
-                  </span>
-                  <span>{item.label}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
+      <div className="mx-auto max-w-4xl rounded-xl border border-[var(--color-border)] bg-white shadow-xs">
+        <WizardHeader step={step} createdContract={createdContract} />
 
         {/* Step 1: Contract Details */}
         {step === 1 && (
@@ -606,7 +468,7 @@ export function CreateContractWizard({
             {step1Error && (
               <div
                 role="alert"
-                className="rounded-lg bg-[#fdecea] px-4 py-2.5 text-xs font-medium text-[#b42318]"
+                className="rounded-lg bg-[#fdecea] px-4 py-2.5 text-xs font-medium text-[var(--color-destructive)]"
               >
                 {step1Error}
               </div>
@@ -616,7 +478,7 @@ export function CreateContractWizard({
               <div className="sm:col-span-2">
                 <label
                   htmlFor="c-title"
-                  className="block text-xs font-semibold text-[#1c2333]"
+                  className="block text-xs font-semibold text-[var(--color-foreground)]"
                 >
                   Contract title *
                 </label>
@@ -657,14 +519,14 @@ export function CreateContractWizard({
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="c-supplier"
-                    className="block text-xs font-semibold text-[#1c2333]"
+                    className="block text-xs font-semibold text-[var(--color-foreground)]"
                   >
                     Supplier (active) *
                   </label>
                   <button
                     type="button"
                     onClick={() => setShowSupplierModal(true)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#1d4ed8] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-accent)] hover:underline"
                   >
                     <Plus className="h-3 w-3" aria-hidden="true" />
                     New supplier
@@ -694,7 +556,7 @@ export function CreateContractWizard({
                   <p
                     id="c-supplier-error"
                     role="alert"
-                    className="mt-1 text-xs font-medium text-[#b42318]"
+                    className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
                   >
                     {supplierError}
                   </p>
@@ -704,7 +566,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-owner"
-                  className="block text-xs font-semibold text-[#1c2333]"
+                  className="block text-xs font-semibold text-[var(--color-foreground)]"
                 >
                   Contract owner *
                 </label>
@@ -732,7 +594,7 @@ export function CreateContractWizard({
                   <p
                     id="c-owner-error"
                     role="alert"
-                    className="mt-1 text-xs font-medium text-[#b42318]"
+                    className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
                   >
                     {ownerError}
                   </p>
@@ -742,7 +604,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-type"
-                  className="block text-xs font-semibold text-[#1c2333]"
+                  className="block text-xs font-semibold text-[var(--color-foreground)]"
                 >
                   Contract type *
                 </label>
@@ -770,7 +632,7 @@ export function CreateContractWizard({
                   <p
                     id="c-type-error"
                     role="alert"
-                    className="mt-1 text-xs font-medium text-[#b42318]"
+                    className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
                   >
                     {contractTypeError}
                   </p>
@@ -780,7 +642,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-status"
-                  className="block text-xs font-semibold text-[#1c2333]"
+                  className="block text-xs font-semibold text-[var(--color-foreground)]"
                 >
                   Initial status
                 </label>
@@ -808,7 +670,7 @@ export function CreateContractWizard({
                   <p
                     id="c-status-error"
                     role="alert"
-                    className="mt-1 text-xs font-medium text-[#b42318]"
+                    className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
                   >
                     {statusError}
                   </p>
@@ -818,7 +680,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-start"
-                  className="block text-xs font-semibold text-[#1c2333]"
+                  className="block text-xs font-semibold text-[var(--color-foreground)]"
                 >
                   Start date *
                 </label>
@@ -852,7 +714,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-expiry"
-                  className="block text-xs font-semibold text-[#1c2333]"
+                  className="block text-xs font-semibold text-[var(--color-foreground)]"
                 >
                   Expiry date *
                 </label>
@@ -897,7 +759,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-notice"
-                  className="block text-xs font-semibold text-[#1c2333]"
+                  className="block text-xs font-semibold text-[var(--color-foreground)]"
                 >
                   Notice period (days) *
                 </label>
@@ -928,26 +790,26 @@ export function CreateContractWizard({
               </div>
 
               <div>
-                <span className="block text-xs font-semibold text-[#1c2333]">
+                <span className="block text-xs font-semibold text-[var(--color-foreground)]">
                   Notice deadline (auto-calculated)
                 </span>
                 <div
                   className={`mt-1 flex min-h-9.5 items-center rounded-lg border px-3 py-1.5 text-xs ${
                     noticeCalc.error
-                      ? "border-[#f5c2bd] bg-[#fff8f7] text-[#b42318]"
+                      ? "border-[#f5c2bd] bg-[#fff8f7] text-[var(--color-destructive)]"
                       : noticeCalc.deadline
-                        ? "border-[#d6e2ff] bg-[#f3f7ff] text-[#1c2333]"
-                        : "border-[#e4e7ec] bg-[#fafbfc] text-[#475467]"
+                        ? "border-[#d6e2ff] bg-[#f3f7ff] text-[var(--color-foreground)]"
+                        : "border-[var(--color-border)] bg-[#fafbfc] text-[var(--color-muted-foreground)]"
                   }`}
                 >
                   {noticeCalc.error ? (
                     <span className="font-medium">{noticeCalc.error}</span>
                   ) : noticeCalc.deadline ? (
                     <span>
-                      <strong className="text-sm font-semibold text-[#14213d]">
+                      <strong className="text-sm font-semibold text-[var(--color-primary)]">
                         {formatDate(noticeCalc.deadline)}
                       </strong>{" "}
-                      <span className="text-[#475467]">
+                      <span className="text-[var(--color-muted-foreground)]">
                         · Last day to give notice ({noticePeriodDays} days
                         before expiry)
                       </span>
@@ -955,7 +817,7 @@ export function CreateContractWizard({
                   ) : !startDate && !expiryDate ? (
                     <span>
                       Calculated as{" "}
-                      <strong className="font-semibold text-[#1c2333]">
+                      <strong className="font-semibold text-[var(--color-foreground)]">
                         Expiry date − Notice days
                       </strong>{" "}
                       once start &amp; expiry dates are set.
@@ -963,7 +825,7 @@ export function CreateContractWizard({
                   ) : !startDate ? (
                     <span>
                       Select a{" "}
-                      <strong className="font-semibold text-[#1c2333]">
+                      <strong className="font-semibold text-[var(--color-foreground)]">
                         Start date
                       </strong>{" "}
                       to validate the notice deadline (Expiry − Notice days).
@@ -971,7 +833,7 @@ export function CreateContractWizard({
                   ) : !expiryDate ? (
                     <span>
                       Select an{" "}
-                      <strong className="font-semibold text-[#1c2333]">
+                      <strong className="font-semibold text-[var(--color-foreground)]">
                         Expiry date
                       </strong>{" "}
                       to calculate (Expiry − Notice days).
@@ -979,7 +841,7 @@ export function CreateContractWizard({
                   ) : (
                     <span>
                       Enter{" "}
-                      <strong className="font-semibold text-[#1c2333]">
+                      <strong className="font-semibold text-[var(--color-foreground)]">
                         Notice period (days)
                       </strong>{" "}
                       to calculate (Expiry − Notice days).
@@ -991,7 +853,7 @@ export function CreateContractWizard({
               <div>
                 <label
                   htmlFor="c-value"
-                  className="block text-xs font-semibold text-[#1c2333]"
+                  className="block text-xs font-semibold text-[var(--color-foreground)]"
                 >
                   Contract value (optional)
                 </label>
@@ -1003,14 +865,14 @@ export function CreateContractWizard({
                   value={valueAmount}
                   onChange={(e) => setValueAmount(e.target.value)}
                   placeholder="185000"
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                  className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="c-currency"
-                  className="block text-xs font-semibold text-[#1c2333]"
+                  className="block text-xs font-semibold text-[var(--color-foreground)]"
                 >
                   Currency (ISO 4217)
                 </label>
@@ -1022,20 +884,20 @@ export function CreateContractWizard({
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value.toUpperCase())}
                   placeholder="EUR"
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm uppercase focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                  className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm uppercase focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
                 />
               </div>
             </div>
 
-            <div className="border-t border-[#e4e7ec] pt-4">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-[#667085]">
+            <div className="border-t border-[var(--color-border)] pt-4">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--color-muted-foreground)]">
                 Next Action (optional)
               </h2>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-3">
                   <label
                     htmlFor="c-next-text"
-                    className="block text-xs font-semibold text-[#1c2333]"
+                    className="block text-xs font-semibold text-[var(--color-foreground)]"
                   >
                     Next action description
                   </label>
@@ -1046,13 +908,13 @@ export function CreateContractWizard({
                     value={nextActionText}
                     onChange={(e) => setNextActionText(e.target.value)}
                     placeholder="Finance pricing confirmation"
-                    className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm focus:border-[#1d4ed8] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                    className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="c-next-owner"
-                    className="block text-xs font-semibold text-[#1c2333]"
+                    className="block text-xs font-semibold text-[var(--color-foreground)]"
                   >
                     Next action owner
                   </label>
@@ -1080,7 +942,7 @@ export function CreateContractWizard({
                     <p
                       id="c-next-owner-error"
                       role="alert"
-                      className="mt-1 text-xs font-medium text-[#b42318]"
+                      className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
                     >
                       {nextActionOwnerError}
                     </p>
@@ -1089,7 +951,7 @@ export function CreateContractWizard({
                 <div>
                   <label
                     htmlFor="c-next-due"
-                    className="block text-xs font-semibold text-[#1c2333]"
+                    className="block text-xs font-semibold text-[var(--color-foreground)]"
                   >
                     Next action due
                   </label>
@@ -1098,24 +960,24 @@ export function CreateContractWizard({
                     type="date"
                     value={nextActionDue}
                     onChange={(e) => setNextActionDue(e.target.value)}
-                    className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm"
+                    className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 border-t border-[#e4e7ec] pt-4">
+            <div className="flex justify-end gap-3 border-t border-[var(--color-border)] pt-4">
               <button
                 type="button"
                 onClick={onCancel}
-                className="h-9.5 rounded-lg border border-[#e4e7ec] bg-white px-4 text-xs font-semibold text-[#475467] hover:bg-slate-50"
+                className="h-9.5 rounded-lg border border-[var(--color-border)] bg-white px-4 text-xs font-semibold text-[var(--color-muted-foreground)] hover:bg-slate-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={step1Submitting}
-                className="h-9.5 rounded-lg bg-[#14213d] px-5 text-xs font-semibold text-white hover:bg-[#1f2f52] disabled:opacity-60"
+                className="h-9.5 rounded-lg bg-[var(--color-primary)] px-5 text-xs font-semibold text-white hover:bg-[#1f2f52] disabled:opacity-60"
               >
                 {step1Submitting
                   ? "Creating contract..."
@@ -1127,370 +989,39 @@ export function CreateContractWizard({
 
         {/* Step 2: Initial Document Upload */}
         {step === 2 && createdContract && (
-          <form onSubmit={handleStep2Submit} className="space-y-5 p-6">
-            <div className="rounded-lg border border-[#d6e2ff] bg-[#f3f7ff] px-4 py-3 text-xs text-[#1c2333]">
-              <strong>{createdContract.contract_ref}</strong> ·{" "}
-              {createdContract.title} · Notice deadline{" "}
-              <strong>{formatDate(createdContract.notice_deadline)}</strong>
-            </div>
-
-            {step2Error && (
-              <div
-                role="alert"
-                className="rounded-lg bg-[#fdecea] px-4 py-2.5 text-xs font-medium text-[#b42318]"
-              >
-                {step2Error}
-              </div>
-            )}
-
-            <div>
-              <label
-                htmlFor="v-file"
-                className="block text-xs font-semibold text-[#1c2333]"
-              >
-                Contract document (PDF or DOCX, max 20 MB)
-              </label>
-              <div
-                aria-label="Contract document drop zone"
-                onDragEnter={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setIsDraggingFile(true);
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (!isDraggingFile) setIsDraggingFile(true);
-                }}
-                onDragLeave={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  const next = e.relatedTarget as Node | null;
-                  if (!next || !e.currentTarget.contains(next)) {
-                    setIsDraggingFile(false);
-                  }
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setIsDraggingFile(false);
-                  const dropped = e.dataTransfer.files?.[0] ?? null;
-                  handleFileSelect(dropped);
-                }}
-                className={`mt-2 flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-colors ${
-                  isDraggingFile
-                    ? "border-[#1d4ed8] bg-[#eff4ff]"
-                    : "border-[#d0d5dd] bg-[#fafbfc]"
-                }`}
-              >
-                <FileUp
-                  className={`mb-2 h-8 w-8 ${
-                    isDraggingFile ? "text-[#1d4ed8]" : "text-[#667085]"
-                  }`}
-                  aria-hidden="true"
-                />
-                <p className="mb-3 text-xs font-medium text-[#475467]">
-                  {isDraggingFile
-                    ? "Drop PDF or DOCX file here to attach"
-                    : "Drag and drop a PDF or DOCX file here, or choose a file"}
-                </p>
-                <input
-                  id="v-file"
-                  type="file"
-                  accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  onChange={(e) =>
-                    handleFileSelect(e.target.files?.[0] ?? null)
-                  }
-                  className="text-xs text-[#475467] file:mr-3 file:rounded-lg file:border-0 file:bg-[#14213d] file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[#1f2f52]"
-                />
-                {selectedFile && (
-                  <div className="mt-2.5 flex items-center gap-2 text-xs font-medium text-[#0b6e4f]">
-                    <span>
-                      Selected: {selectedFile.name} (
-                      {(selectedFile.size / 1024).toFixed(1)} KB)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleFileSelect(null)}
-                      className="rounded border border-[#d0d5dd] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#475467] hover:bg-slate-50"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="v-status"
-                  className="block text-xs font-semibold text-[#1c2333]"
-                >
-                  Version status
-                </label>
-                <SearchableSelect
-                  id="v-status"
-                  value={versionStatus}
-                  options={VERSION_STATUS_OPTIONS}
-                  onChange={(val) =>
-                    setVersionStatus(val as "DRAFT" | "")
-                  }
-                  placeholder="Select version status..."
-                  listboxLabel="Version statuses"
-                  emptyMessage="No matching version statuses found."
-                  error={versionStatusError}
-                  errorId="v-status-error"
-                  required
-                  clearError={() => setVersionStatusError(null)}
-                  onInvalid={(reason) =>
-                    setVersionStatusError(
-                      reason === "empty"
-                        ? "Please select a version status."
-                        : "Please choose a valid version status from the list.",
-                    )
-                  }
-                />
-                {versionStatusError && (
-                  <p
-                    id="v-status-error"
-                    role="alert"
-                    className="mt-1 text-xs font-medium text-[#b42318]"
-                  >
-                    {versionStatusError}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="v-note"
-                  className="block text-xs font-semibold text-[#1c2333]"
-                >
-                  Upload note (optional)
-                </label>
-                <input
-                  id="v-note"
-                  type="text"
-                  maxLength={500}
-                  value={versionNote}
-                  onChange={(e) => setVersionNote(e.target.value)}
-                  placeholder="Initial signed or review copy"
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[#d0d5dd] px-3 text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-between gap-3 border-t border-[#e4e7ec] pt-4">
-              <button
-                type="button"
-                onClick={() => setStep(3)}
-                className="h-9.5 rounded-lg border border-[#e4e7ec] bg-white px-4 text-xs font-semibold text-[#475467] hover:bg-slate-50"
-              >
-                Skip for now
-              </button>
-              <button
-                type="submit"
-                disabled={step2Submitting}
-                className="h-9.5 rounded-lg bg-[#14213d] px-5 text-xs font-semibold text-white hover:bg-[#1f2f52] disabled:opacity-60"
-              >
-                {step2Submitting
-                  ? "Uploading..."
-                  : "Upload & Continue to Approvers"}
-              </button>
-            </div>
-          </form>
+          <Step2VersionUpload
+            createdContract={createdContract}
+            step2Error={step2Error}
+            selectedFile={selectedFile}
+            isDraggingFile={isDraggingFile}
+            setIsDraggingFile={setIsDraggingFile}
+            handleFileSelect={handleFileSelect}
+            versionStatus={versionStatus}
+            setVersionStatus={setVersionStatus}
+            versionStatusError={versionStatusError}
+            setVersionStatusError={setVersionStatusError}
+            versionNote={versionNote}
+            setVersionNote={setVersionNote}
+            step2Submitting={step2Submitting}
+            onSubmit={handleStep2Submit}
+            onSkip={() => setStep(3)}
+          />
         )}
 
         {/* Step 3: Assign Approvers */}
         {step === 3 && createdContract && (
-          <form onSubmit={handleStep3Submit} className="space-y-5 p-6">
-            <div className="flex items-start gap-2.5 rounded-lg border border-[#f7d7b4] bg-[#fffaf3] px-4 py-3 text-xs text-[#b54708]">
-              <AlertTriangle
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-              <div>
-                Contract owner is <strong>{createdContract.owner.full_name}</strong>.
-                Per <strong>BR-11 (No self-approval)</strong>, the owner is
-                excluded from approver selection.
-              </div>
-            </div>
-
-            {step3Error && (
-              <div
-                role="alert"
-                className="rounded-lg bg-[#fdecea] px-4 py-2.5 text-xs font-medium text-[#b42318]"
-              >
-                {step3Error}
-              </div>
-            )}
-
-            <div className="space-y-3">
-              {approvers.map((row, idx) => {
-                const takenByOtherRows = new Set(
-                  approvers
-                    .filter((other) => other.key !== row.key)
-                    .map((other) => other.approver_user_id)
-                    .filter(Boolean),
-                );
-                const eligibleUsers = allUsers.filter(
-                  (u) =>
-                    u.id !== createdContract.owner.id &&
-                    !takenByOtherRows.has(u.id),
-                );
-
-                const eligibleUserOptions: SearchableSelectOption[] =
-                  eligibleUsers.map((u) => ({
-                    value: u.id,
-                    label: `${u.full_name} (${formatUserRole(u.role)})`,
-                    searchText: `${u.full_name} ${u.role} ${formatUserRole(u.role)}`,
-                  }));
-
-                return (
-                  <div
-                    key={row.key}
-                    className="grid grid-cols-1 items-end gap-3 rounded-lg border border-[#e4e7ec] bg-[#fafbfc] p-3.5 sm:grid-cols-[90px_140px_1fr_130px_140px_36px]"
-                  >
-                    <div className="text-xs font-bold text-[#667085]">
-                      Step #{idx + 1}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor={`approver-role-${row.key}`}
-                        className="block text-[11px] font-semibold text-[#475467]"
-                      >
-                        Role
-                      </label>
-                      <SearchableSelect
-                        id={`approver-role-${row.key}`}
-                        value={row.approver_role}
-                        options={APPROVER_ROLE_OPTIONS}
-                        onChange={(val) => {
-                          if (val) {
-                            updateApproverRow(row.key, {
-                              approver_role: val as ApproverRole,
-                            });
-                          }
-                        }}
-                        placeholder="Select role..."
-                        listboxLabel={`Approver ${idx + 1} roles`}
-                        emptyMessage="No matching roles found."
-                        compact
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor={`approver-user-${row.key}`}
-                        className="block text-[11px] font-semibold text-[#475467]"
-                      >
-                        Approver
-                      </label>
-                      <SearchableSelect
-                        id={`approver-user-${row.key}`}
-                        value={row.approver_user_id}
-                        options={eligibleUserOptions}
-                        onChange={(val) =>
-                          updateApproverRow(row.key, {
-                            approver_user_id: val,
-                          })
-                        }
-                        placeholder="Select user..."
-                        listboxLabel={`Approver ${idx + 1} users`}
-                        emptyMessage="No matching users found."
-                        allowEmpty
-                        compact
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor={`approver-status-${row.key}`}
-                        className="block text-[11px] font-semibold text-[#475467]"
-                      >
-                        Status
-                      </label>
-                      <SearchableSelect
-                        id={`approver-status-${row.key}`}
-                        value={row.status}
-                        options={APPROVER_STATUS_OPTIONS}
-                        onChange={(val) => {
-                          if (val) {
-                            updateApproverRow(row.key, {
-                              status: val as AssignableApprovalStatus,
-                            });
-                          }
-                        }}
-                        placeholder="Select status..."
-                        listboxLabel={`Approver ${idx + 1} statuses`}
-                        emptyMessage="No matching statuses found."
-                        compact
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor={`approver-due-${row.key}`}
-                        className="block text-[11px] font-semibold text-[#475467]"
-                      >
-                        Due date
-                      </label>
-                      <input
-                        id={`approver-due-${row.key}`}
-                        type="date"
-                        value={row.due_date}
-                        onChange={(e) =>
-                          updateApproverRow(row.key, {
-                            due_date: e.target.value,
-                          })
-                        }
-                        className="mt-1 h-9 w-full rounded-lg border border-[#d0d5dd] bg-white px-2 text-xs"
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => removeApproverRow(row.key)}
-                      aria-label={`Remove approver row ${idx + 1}`}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e4e7ec] bg-white text-[#667085] hover:bg-[#fdecea] hover:text-[#b42318]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                );
-              })}
-
-              <button
-                type="button"
-                onClick={addApproverRow}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#d0d5dd] bg-white px-3.5 py-2 text-xs font-semibold text-[#1c2333] hover:bg-slate-50"
-              >
-                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                Add approver
-              </button>
-            </div>
-
-            <div className="flex justify-between gap-3 border-t border-[#e4e7ec] pt-4">
-              <button
-                type="button"
-                onClick={() => onComplete(createdContract.id)}
-                className="h-9.5 rounded-lg border border-[#e4e7ec] bg-white px-4 text-xs font-semibold text-[#475467] hover:bg-slate-50"
-              >
-                Finish without approvers
-              </button>
-              <button
-                type="submit"
-                disabled={step3Submitting}
-                className="h-9.5 rounded-lg bg-[#0b6e4f] px-5 text-xs font-semibold text-white hover:bg-[#09593f] disabled:opacity-60"
-              >
-                {step3Submitting
-                  ? "Saving approvers..."
-                  : "Save Approvers & Open in Workspace"}
-              </button>
-            </div>
-          </form>
+          <Step3ApproversReview
+            createdContract={createdContract}
+            step3Error={step3Error}
+            approvers={approvers}
+            allUsers={allUsers}
+            step3Submitting={step3Submitting}
+            updateApproverRow={updateApproverRow}
+            removeApproverRow={removeApproverRow}
+            addApproverRow={addApproverRow}
+            onSubmit={handleStep3Submit}
+            onFinishWithoutApprovers={() => onComplete(createdContract.id)}
+          />
         )}
       </div>
 
