@@ -12,7 +12,7 @@
 > `/spec docs/specs/CC-02-documentation-maintenance.md`, `/plan`, `/build`, `/test`, `/review`.
 > Do **not** run `/ship`.
 >
-> **Status:** approved by the product owner on 29 Nov 2026 – ready to build.
+> **Status:** approved by the product owner on 29 Nov 2026 · **Built 29 Nov 2026** (see §8) – awaiting product-owner verification.
 
 ---
 
@@ -307,26 +307,53 @@ Read this before every task. Business context: docs/00-Discovery-and-Problem.md.
 
 ## 7. Definition of done
 
-- [ ] T1–T9 done, one commit each, tests green after each commit.
-- [ ] No behaviour change in `backend/app` or `frontend/src` (diff check); only `backend/scripts/export_openapi.py` added.
-- [ ] `CLAUDE.md` committed and loaded (start a new Claude Code session and confirm it is picked up).
-- [ ] `.claude/skills/` (13 skills) and `skills-lock.json` committed.
-- [ ] Every item C1–C9, M1–M12, R1–R6 ticked in §8 with its commit hash.
-- [ ] Link check and the `rg` check in T9 clean.
+- [x] T1–T9 done, one commit each. Tests run at baseline, after T6 (the only commit with code), after T8 and in T9 – all green (T1–T5 and T7 change no code or tests).
+- [x] No behaviour change in `backend/app` or `frontend/src`: `git diff --stat 85d8a59 -- backend/app frontend/src backend/alembic backend/seed.py backend/tests` is empty; the only backend file added is `backend/scripts/export_openapi.py`.
+- [ ] `CLAUDE.md` committed (`7fcac1e`) – **loaded check left to the human**: start a new Claude Code session and confirm it is picked up.
+- [x] `.claude/skills/` (13 skills, real copies – not symlinks) and `skills-lock.json` committed (`793b66f`).
+- [x] Every item C1–C9, M1–M12, R1–R6 ticked in §8 with its commit hash.
+- [x] Link check (38 files, 0 broken links or anchors) and the `rg` check in T9 clean (only expected matches – see T9 notes).
 
 ## 8. Delivery status
 
+Built 29 Nov 2026 on branch `feature_shri_imp_be_best_practice` (base `85d8a59`).
+
 | ID | Status | Commit | Notes |
 |---|---|---|---|
-| T1 | ☐ | | |
-| T2 | ☐ | | |
-| T3 | ☐ | | |
-| T4 | ☐ | | |
-| T5 | ☐ | | |
-| T6 | ☐ | | |
-| T7 | ☐ | | |
-| T8 | ☐ | | |
-| T9 | ☐ | | |
+| T1 | ✅ | `793b66f` | `.gitignore` now ignores only `.claude/settings.local.json`. Skills installed with `npx skills add addyosmani/agent-skills -s … -a claude-code --copy -y`. The 9 existing skills were **symlinks into the ignored `.agents/`** (and `core.symlinks=false`), so they were replaced by copies of the same pinned content; otherwise teammates would get broken links. All moves with `git mv`, removals with `git rm`, links fixed. |
+| T2 | ✅ | `7fcac1e` | `CLAUDE.md` verbatim from §6 (61 lines); every identifier it names exists in the code. |
+| T3 | ✅ | `67e6e19` | `docs/README.md`, `docs/specs/README.md`, `CHANGELOG.md`. The repo names only D2, D4, D5, D7; the other D-series fixes are described by what they changed, not given invented numbers. Brief checklist mirrors learner brief §5 exactly. |
+| T4 | ✅ | `7e3fd69` | `00-Discovery-and-Problem.md` (81 one-line summaries, evidence, baselines, OD-1…OD-9) and ADRs 0000–0009 (§3 says 0001…0008; T4 lists nine). Problem statement moved out of the PRD. |
+| T5 | ✅ | `1d81e61` | PRD scope, stories (11 AC blocks → links; US-7…US-10 extended), CC-01 §0. **D5 baseline was already applied in `03`** (C7 row, tile tables, AC-1.4, AC-2.14, AC-7.1, AC-8.1–8.3); verified against `test_auth_and_visibility.py` / `test_workspace_and_search.py` (pytest 64/64) and labelled SCOPED as the default. |
+| T6 | ✅ | `85b0248` | `export_openapi.py` (PyYAML already present via `uvicorn[standard]`; falls back to JSON). `04` error catalogue from every `AppError` (AST scan). `05` Mermaid ER generated from metadata. `06` F7–F11. `08` rewritten; SD1–3 and ER PNGs deleted (replaced); F1–F6 PNGs archived (not listed for deletion). |
+| T7 | ✅ | `441f8c8` | Page rules written by hand from the built components (the generator makes new designs). **Screenshots not captured** – needs a signed-in browser session and a browser-automation dependency; 13-shot checklist in `07` for a human. F8 corrected: no Back 2→1 on resume. |
+| T8 | ✅ | `77d0c75` | `09` (traceability generated from the test reports: 51 of 142 tests carry a v2 AC ID; trailing "(AC-x)" titles and docstrings use v1.1 numbering and are listed as not yet traced), `10`, README, Postman If-Match on 7 requests. **Newman not run** (writes to the dev database). |
+| T9 | ✅ | this commit | Link check clean; `rg` matches only this spec, a binary brief PDF and two test regexes (`contract\.pdf/`); ruff clean, pytest 64/64, typecheck/lint clean, Vitest 78/78; `openapi.yaml` equals a fresh export; code-review-and-quality: approve, no required changes. |
+
+**Items**
+
+| Item | Commit | | Item | Commit | | Item | Commit |
+|---|---|---|---|---|---|---|---|
+| C1 `CLAUDE.md` | `7fcac1e` | | M1 README | `77d0c75` (+ `793b66f`, `85b0248`) | | R1 v1.1 AC backup | `793b66f` |
+| C2 `docs/README.md` | `67e6e19` | | M2 PRD | `1d81e61` (+ `7e3fd69`) | | R2 solution-design PDF | `793b66f` |
+| C3 `00-Discovery-and-Problem.md` | `7e3fd69` | | M3 user stories | `1d81e61` | | R3 design system move | `793b66f` |
+| C4 ADRs 0000–0009 | `7e3fd69` | | M4 acceptance criteria | `1d81e61` (+ `793b66f`) | | R4 mockups archived | `793b66f` |
+| C5 `09-Test-Evidence.md` | `77d0c75` | | M5 API spec + openapi | `85b0248` | | R5 discovery answers move | `793b66f` |
+| C6 `10-Real-Simulated-Backlog.md` | `77d0c75` | | M6 data model + ER | `85b0248` | | R6 brief PDFs, `pdf/` removed | `793b66f` |
+| C7 design-system pages (4) | `441f8c8` | | M7 flows | `85b0248` (+ `441f8c8`) | | | |
+| C8 `docs/specs/README.md` | `67e6e19` | | M8 screen designs | `441f8c8` (+ `793b66f`) | | | |
+| C9 `CHANGELOG.md` | `67e6e19` | | M9 solution design | `85b0248` (+ `793b66f`) | | | |
+| | | | M10 CC-01 status | `1d81e61` (+ `793b66f`) | | | |
+| | | | M11 Postman If-Match | `77d0c75` | | | |
+| | | | M12 `.gitignore` | `793b66f` | | | |
+
+**Open for the human**
+
+- Capture the 13 screenshots listed in `docs/07-Screen-Designs.md`.
+- Start a new Claude Code session and confirm `CLAUDE.md` is loaded.
+- Run Newman against a freshly seeded database before the demo.
+- Confirm or close open decisions OD-1…OD-9 in `docs/00-Discovery-and-Problem.md`, especially OD-9 (code falls back to `VISIBILITY_MODE=ALL` when the variable is missing).
+- Follow-ups noticed (not CC-02 scope): move `QuickSupplierModal` / `UserModal` onto `ModalShell` (no Escape / focus trap today); rename the 91 untraced tests to carry AC IDs; add `scripts` to the ruff command in `CLAUDE.md`.
 
 ## 9. Guardrails
 
