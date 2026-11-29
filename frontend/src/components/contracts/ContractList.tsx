@@ -15,6 +15,7 @@ interface ContractListProps {
   onLoadMore: () => void;
   onClearSearch: () => void;
   onRetry: () => void;
+  openRenewalContractIds?: Set<string>;
 }
 
 function BucketBadge({ item }: { item: ContractListItem }) {
@@ -57,6 +58,7 @@ export function ContractList({
   onLoadMore,
   onClearSearch,
   onRetry,
+  openRenewalContractIds,
 }: ContractListProps) {
   const hasMore = items.length < total;
 
@@ -167,6 +169,14 @@ export function ContractList({
                             title="This contract has no document or no approvers yet"
                           >
                             Setup incomplete
+                          </span>
+                        )}
+                        {openRenewalContractIds?.has(item.id) && (
+                          <span
+                            className="inline-flex shrink-0 items-center rounded-sm border border-(--color-info-border) bg-(--color-info-bg) px-1.5 py-0.5 text-[10px] font-semibold text-(--color-info-fg)"
+                            title="An open renewal case is active for this contract"
+                          >
+                            Renewal open
                           </span>
                         )}
                       </div>

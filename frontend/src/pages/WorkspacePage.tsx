@@ -6,6 +6,7 @@ import {
   fetchContractDetail,
   fetchContractRenewals,
   fetchContracts,
+  fetchDueRenewals,
   fetchWorkspaceSummary,
   resubmitRenewal,
   type BucketFilter,
@@ -120,6 +121,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["contract-detail"] }),
       queryClient.invalidateQueries({ queryKey: ["contract-renewals"] }),
+      queryClient.invalidateQueries({ queryKey: ["due-renewals"] }),
       queryClient.invalidateQueries({ queryKey: ["contracts"] }),
       queryClient.invalidateQueries({ queryKey: ["workspace-summary"] }),
       queryClient.invalidateQueries({ queryKey: ["contract-activity"] }),
@@ -135,6 +137,22 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     setMaintenanceDialog(null);
     await refreshAfterContractChange();
   }
+
+  const dueRenewalsQuery = useQuery({
+    queryKey: ["due-renewals"],
+    queryFn: () => fetchDueRenewals(365),
+    retry: false,
+  });
+
+  const openRenewalContractIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of dueRenewalsQuery.data ?? []) {
+      if (item.renewal_state === "open") {
+        ids.add(item.contract_id);
+      }
+    }
+    return ids;
+  }, [dueRenewalsQuery.data]);
 
   // 300 ms search debounce
   useEffect(() => {
@@ -405,6 +423,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 onLoadMore={handleLoadMore}
                 onClearSearch={handleClearSearch}
                 onRetry={() => void listQuery.refetch()}
+                openRenewalContractIds={openRenewalContractIds}
               />
 
               <ContractDetail

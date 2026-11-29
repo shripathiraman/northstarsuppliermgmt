@@ -7,7 +7,8 @@ from sqlalchemy import Date, and_, case, cast, exists, literal, or_, select
 
 from app.contracts.config import get_contract_settings
 from app.contracts.models import Contract, ContractApproval
-from app.core.enums import ApprovalStatus, ContractStatus
+from app.core.enums import ApprovalStatus, ContractStatus, RenewalCaseStatus
+from app.renewals.models import RenewalCase, RenewalReview
 from app.users.models import User
 
 
@@ -58,8 +59,8 @@ def sql_bucket_expr(today: date):
 
 
 def sql_awaiting_me_expr(user: User):
-    """SQL EXISTS expression for BR-6 Awaiting me."""
-    return exists(
+    """SQL EXISTS expression for BR-6 Awaiting me (contract approvals + renewal reviews)."""
+    pending_contract_approval = exists(
         select(literal(1))
         .select_from(ContractApproval)
         .where(
@@ -68,3 +69,15 @@ def sql_awaiting_me_expr(user: User):
             ContractApproval.status.in_([ApprovalStatus.PENDING, ApprovalStatus.IN_REVIEW]),
         )
     )
+    pending_renewal_review = exists(
+        select(literal(1))
+        .select_from(RenewalReview)
+        .join(RenewalCase, RenewalCase.id == RenewalReview.renewal_case_id)
+        .where(
+            RenewalCase.contract_id == Contract.id,
+            RenewalCase.status == RenewalCaseStatus.IN_REVIEW.value,
+            RenewalReview.reviewer_user_id == user.id,
+            RenewalReview.status.in_([ApprovalStatus.PENDING, ApprovalStatus.IN_REVIEW]),
+        )
+    )
+    return or_(pending_contract_approval, pending_renewal_review)
