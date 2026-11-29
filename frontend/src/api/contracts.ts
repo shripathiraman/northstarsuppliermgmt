@@ -224,6 +224,35 @@ export function createContract(
   });
 }
 
+/** Partial update; send only the fields that changed. Nullable fields accept null to clear. */
+export interface ContractUpdateRequest {
+  title?: string;
+  owner_user_id?: string;
+  contract_type?: ContractType;
+  start_date?: string;
+  effective_date?: string | null;
+  expiry_date?: string;
+  notice_period_days?: number;
+  value?: number | null;
+  currency?: string | null;
+  next_action_text?: string | null;
+  next_action_owner_id?: string | null;
+  next_action_due?: string | null;
+  category?: ContractCategory;
+  source_reference?: string | null;
+  confidential?: boolean;
+}
+
+export function updateContract(
+  contractId: string,
+  changes: ContractUpdateRequest,
+): Promise<ContractDetail> {
+  return apiFetch<ContractDetail>(`/contracts/${contractId}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
 export function uploadContractVersion(
   contractId: string,
   params: {

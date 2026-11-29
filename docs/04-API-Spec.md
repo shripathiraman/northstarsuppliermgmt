@@ -51,7 +51,7 @@ The machine-readable contract is `openapi.yaml`. FastAPI also serves it at `/doc
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
 | POST | `/contracts` | Register contract (`DRAFT` or `IN_REVIEW`) | PROCUREMENT, ADMIN |
-| PATCH | `/contracts/{id}` | Update dates / status / owner / next action (status guards enforced) | PROCUREMENT, ADMIN |
+| PATCH | `/contracts/{id}` | Update contract fields (If-Match required). DRAFT/IN_REVIEW: date or commercial changes reset completed reviews. APPROVED+: dates and commercial terms → `422 AMENDMENT_REQUIRED`. Owner who is an approver → `422 SELF_APPROVAL_NOT_ALLOWED`. Confidential true → false by non-Admin → `403 CONFIDENTIAL_UNSET_ADMIN_ONLY` | PROCUREMENT, ADMIN |
 | POST | `/contracts/{id}/versions` | Upload PDF/DOCX `DRAFT` or signed copy (`is_signed=true`) | PROCUREMENT, ADMIN |
 | GET | `/contracts/{id}/approvers` | List approvers | visible |
 | PUT | `/contracts/{id}/approvers` | Replace approver list | PROCUREMENT, ADMIN |

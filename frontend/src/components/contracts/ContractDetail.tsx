@@ -6,6 +6,8 @@ import {
   FileText,
   Lock,
   Pencil,
+  SquarePen,
+  Upload,
 } from "lucide-react";
 import type { ContractDetail as ContractDetailModel } from "../../api";
 import { getCountryName } from "../../utils/countries";
@@ -25,7 +27,15 @@ interface ContractDetailProps {
   isNotFound: boolean;
   hasAnyContracts: boolean;
   onViewSource: (versionId: string) => void;
+  /** Shown only when provided (Procurement / Admin). */
+  onEdit?: () => void;
+  /** Shown only when provided and the contract is not SIGNED / ACTIVE / TERMINATED. */
+  onUploadVersion?: () => void;
 }
+
+const UPLOAD_BLOCKED_STATUSES = ["SIGNED", "ACTIVE", "TERMINATED"];
+const SECONDARY_BUTTON_CLASS =
+  "inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-sm font-semibold text-(--color-foreground) hover:bg-(--color-surface-subtle) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)";
 
 export function ContractDetail({
   contract,
@@ -34,6 +44,8 @@ export function ContractDetail({
   isNotFound,
   hasAnyContracts,
   onViewSource,
+  onEdit,
+  onUploadVersion,
 }: ContractDetailProps) {
   if (isLoading) {
     return (
@@ -266,6 +278,20 @@ export function ContractDetail({
           <FileText className="h-4 w-4" aria-hidden="true" />
           View source
         </button>
+
+        {onUploadVersion && !UPLOAD_BLOCKED_STATUSES.includes(contract.status) && (
+          <button type="button" onClick={onUploadVersion} className={SECONDARY_BUTTON_CLASS}>
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            Upload new version
+          </button>
+        )}
+
+        {onEdit && (
+          <button type="button" onClick={onEdit} className={SECONDARY_BUTTON_CLASS}>
+            <SquarePen className="h-4 w-4" aria-hidden="true" />
+            Edit
+          </button>
+        )}
 
         <button
           type="button"

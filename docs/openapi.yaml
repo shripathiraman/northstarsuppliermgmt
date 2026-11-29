@@ -162,6 +162,12 @@ paths:
     patch:
       tags: [Contracts]
       summary: Update contract (PROCUREMENT, ADMIN). notice_deadline is recalculated.
+      description: >-
+        Requires If-Match. While DRAFT/IN_REVIEW, changing start_date, effective_date, expiry_date,
+        notice_period_days, value or currency resets DONE/RETURNED approvals to PENDING
+        (listed as reset_approvals in the CONTRACT_UPDATED audit event). From APPROVED onwards only
+        title, next action fields, owner_user_id, category, source_reference, confidential,
+        effective_date and status can change. Only ADMIN can set confidential from true to false.
       requestBody:
         required: true
         content:
@@ -173,9 +179,19 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ContractDetail' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '403':
+          description: FORBIDDEN | CONFIDENTIAL_UNSET_ADMIN_ONLY
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/ValidationError' }
+        '409':
+          description: STALE_CONTRACT_VERSION | IDEMPOTENCY_KEY_REUSED
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422':
+          description: VALIDATION_ERROR | AMENDMENT_REQUIRED | SELF_APPROVAL_NOT_ALLOWED | INVALID_DATE_RANGE | INVALID_STATUS_TRANSITION | REVIEWS_INCOMPLETE | APPROVED_VERSION_REQUIRED | SIGNED_COPY_REQUIRED | EFFECTIVE_DATE_REQUIRED | EFFECTIVE_DATE_IN_FUTURE
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '428':
+          description: IF_MATCH_REQUIRED
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
 
   /contracts/{contractId}/activity:
     parameters:

@@ -12,6 +12,7 @@ from app.auth.schemas import UserSummary
 from app.contracts.buckets import business_today, compute_contract_bucket
 from app.contracts.models import Contract, ContractApproval, ContractVersion
 from app.contracts.repository import get_visible_contract, visibility_predicate
+from app.contracts.reviews import reset_completed_reviews
 from app.contracts.schemas import (
     ActivityEventOut,
     ApprovalOut,
@@ -21,13 +22,19 @@ from app.contracts.schemas import (
     ContractVersionOut,
     NextActionOut,
 )
-from app.core.audit import AuditEvent, format_activity_label, record_audit_event
+from app.core.audit import (
+    AuditEvent,
+    format_activity_label,
+    record_audit_event,
+    record_permission_denied,
+)
 from app.core.concurrency import check_expected_version
 from app.core.enums import (
     ApprovalStatus,
     AuditAction,
     ContractStatus,
     SupplierStatus,
+    UserRole,
     VersionStatus,
 )
 from app.core.exceptions import AppError
@@ -413,13 +420,121 @@ async def create_contract(
     return build_contract_detail(loaded, actor, today)
 
 
+# Decision A (29 Nov 2026): once a contract is approved, dates and commercial terms change
+# only through an amendment. effective_date stays editable because SIGNED/ACTIVE need it.
+LOCKED_AFTER_APPROVAL_STATUSES = frozenset(
+    {
+        ContractStatus.APPROVED,
+        ContractStatus.SIGNED,
+        ContractStatus.ACTIVE,
+        ContractStatus.TERMINATED,
+    }
+)
+EDITABLE_AFTER_APPROVAL = frozenset(
+    {
+        "title",
+        "next_action_text",
+        "next_action_owner_id",
+        "next_action_due",
+        "owner_user_id",
+        "category",
+        "source_reference",
+        "confidential",
+        "status",
+        "effective_date",
+    }
+)
+# Changing any of these while DRAFT/IN_REVIEW invalidates completed reviews.
+REVIEW_RESET_FIELDS = frozenset(
+    {"start_date", "effective_date", "expiry_date", "notice_period_days", "value", "currency"}
+)
+
+
+def _normalise_update_value(field: str, val):
+    if field == "title" and val is not None:
+        return val.strip()
+    if field == "value" and val is not None:
+        return Decimal(str(val))
+    return val
+
+
+def _effective_changes(contract: Contract, updates: dict) -> set[str]:
+    """Fields whose requested value differs from what is stored."""
+    return {
+        field
+        for field, val in updates.items()
+        if getattr(contract, field) != _normalise_update_value(field, val)
+    }
+
+
+async def _enforce_edit_rules(
+    db: AsyncSession, contract: Contract, changed: set[str], updates: dict, actor: User
+) -> None:
+    """Apply decisions A and B plus BR-11 before any field is written."""
+    if contract.status in LOCKED_AFTER_APPROVAL_STATUSES:
+        blocked = sorted(changed - EDITABLE_AFTER_APPROVAL)
+        if blocked:
+            raise AppError(
+                422,
+                "AMENDMENT_REQUIRED",
+                "This contract is approved. Dates and commercial terms change through an amendment.",
+                details=[{"field": f, "issue": "locked after approval"} for f in blocked],
+            )
+
+    if (
+        "confidential" in changed
+        and contract.confidential
+        and updates.get("confidential") is False
+        and actor.role != UserRole.ADMIN
+    ):
+        await record_permission_denied(
+            db,
+            actor=actor,
+            method="PATCH",
+            path=f"/api/v1/contracts/{contract.id}",
+            status_code=403,
+            error_code="CONFIDENTIAL_UNSET_ADMIN_ONLY",
+            reason="Only an Admin can remove the confidential flag",
+            entity_type="CONTRACT",
+            entity_id=contract.id,
+            contract_id=contract.id,
+        )
+        raise AppError(
+            403,
+            "CONFIDENTIAL_UNSET_ADMIN_ONLY",
+            "Only an Admin can remove the confidential flag.",
+            details=[{"field": "confidential", "issue": "admin only"}],
+        )
+
+    if "owner_user_id" in changed:
+        is_approver = await db.scalar(
+            select(ContractApproval.id).where(
+                ContractApproval.contract_id == contract.id,
+                ContractApproval.approver_user_id == updates["owner_user_id"],
+            )
+        )
+        if is_approver is not None:
+            raise AppError(
+                422,
+                "SELF_APPROVAL_NOT_ALLOWED",
+                "The new owner is an approver on this contract. Remove them as approver first.",
+                details=[{"field": "owner_user_id", "issue": "owner cannot approve own contract"}],
+            )
+
+
+async def _require_referenced_users(db: AsyncSession, updates: dict) -> None:
+    if updates.get("owner_user_id") is not None:
+        await _require_user(db, updates["owner_user_id"], "OWNER_NOT_FOUND", "owner_user_id")
+    if updates.get("next_action_owner_id") is not None:
+        await _require_user(
+            db, updates["next_action_owner_id"], "USER_NOT_FOUND", "next_action_owner_id"
+        )
+
+
 def _apply_contract_updates(contract: Contract, updates: dict) -> list[str]:
     changed_fields: list[str] = []
-    for field, val in updates.items():
-        if field == "title" and val is not None:
-            val = val.strip()
-        elif field == "value" and val is not None:
-            val = Decimal(str(val))
+    for field, raw in updates.items():
+        val = _normalise_update_value(field, raw)
         if getattr(contract, field) != val:
             setattr(contract, field, val)
             changed_fields.append(field)
@@ -454,14 +569,11 @@ async def update_contract(
     today = business_today()
     updates = payload.model_dump(exclude_unset=True)
     if updates:
-        if updates.get("owner_user_id") is not None:
-            await _require_user(
-                db, updates["owner_user_id"], "OWNER_NOT_FOUND", "owner_user_id"
-            )
-        if updates.get("next_action_owner_id") is not None:
-            await _require_user(
-                db, updates["next_action_owner_id"], "USER_NOT_FOUND", "next_action_owner_id"
-            )
+        status_before = contract.status
+        await _enforce_edit_rules(
+            db, contract, _effective_changes(contract, updates), updates, actor
+        )
+        await _require_referenced_users(db, updates)
 
         _validate_dates(
             updates.get("start_date", contract.start_date),
@@ -471,11 +583,18 @@ async def update_contract(
         )
         await _validate_status_transition(db, contract, updates, today)
         changed_fields = _apply_contract_updates(contract, updates)
+        reset_approvals: list[dict[str, str]] = []
+        if status_before in (ContractStatus.DRAFT, ContractStatus.IN_REVIEW) and (
+            REVIEW_RESET_FIELDS.intersection(changed_fields)
+        ):
+            reset_approvals = await reset_completed_reviews(db, contract, actor)
         if changed_fields:
             contract.version += 1
             audit_details: dict = {"changed_fields": changed_fields}
             if "confidential" in changed_fields:
                 audit_details["confidential"] = contract.confidential
+            if reset_approvals:
+                audit_details["reset_approvals"] = reset_approvals
             record_audit_event(
                 db,
                 entity_type="CONTRACT",

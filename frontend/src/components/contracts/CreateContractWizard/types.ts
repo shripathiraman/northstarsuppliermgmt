@@ -102,3 +102,28 @@ export function calculateNoticeDeadline(
   }
   return { deadline: notice.toISOString().slice(0, 10), error: null, dateRangeError: null };
 }
+
+export const LOCKED_AFTER_APPROVAL_STATUSES = ["APPROVED", "SIGNED", "ACTIVE", "TERMINATED"] as const;
+
+/** Fields that reset completed reviews when changed while DRAFT / IN_REVIEW (decision A). */
+export const REVIEW_RESET_FIELDS = [
+  "start_date",
+  "effective_date",
+  "expiry_date",
+  "notice_period_days",
+  "value",
+  "currency",
+] as const;
+
+/** Same client-side checks as wizard step 2: PDF/DOCX, not empty, max 20 MB. */
+export function validateUploadFile(file: File): string | null {
+  const lowerName = file.name.toLowerCase();
+  const allowedMime =
+    file.type === "application/pdf" ||
+    file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const allowedExt = lowerName.endsWith(".pdf") || lowerName.endsWith(".docx");
+  if (!allowedExt && !allowedMime) return "Only PDF or DOCX files are supported.";
+  if (file.size === 0) return "Selected file is empty (0 bytes).";
+  if (file.size > MAX_UPLOAD_BYTES) return "File exceeds the 20 MB maximum limit.";
+  return null;
+}

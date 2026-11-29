@@ -1,4 +1,4 @@
-import { AlertTriangle, Trash2, UserPlus } from "lucide-react";
+import { AlertTriangle, Lock, Trash2, UserPlus } from "lucide-react";
 import type { FormEvent } from "react";
 import type {
   ApproverRole,
@@ -28,6 +28,11 @@ interface Step3ApproversReviewProps {
   addApproverRow: () => void;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
   onFinishWithoutApprovers: () => void;
+  /** Overrides for reuse outside the wizard (e.g. Manage approvers). */
+  submitLabel?: string;
+  secondaryLabel?: string;
+  /** Rows whose decision is recorded (DONE/RETURNED): shown read-only, cannot be removed. */
+  lockedRows?: ReadonlyMap<string, { userName: string; statusLabel: string }>;
 }
 
 export function Step3ApproversReview({
@@ -41,6 +46,9 @@ export function Step3ApproversReview({
   addApproverRow,
   onSubmit,
   onFinishWithoutApprovers,
+  submitLabel = "Save Approvers & Open in Workspace",
+  secondaryLabel = "Finish without approvers",
+  lockedRows,
 }: Step3ApproversReviewProps) {
   return (
     <form onSubmit={onSubmit} className="space-y-5 p-6">
@@ -81,6 +89,31 @@ export function Step3ApproversReview({
               label: `${u.full_name} (${formatUserRole(u.role)})`,
               searchText: `${u.full_name} ${u.role} ${formatUserRole(u.role)}`,
             }));
+
+          const locked = lockedRows?.get(row.key);
+          if (locked) {
+            const roleLabel =
+              APPROVER_ROLE_OPTIONS.find((o) => o.value === row.approver_role)?.label ??
+              row.approver_role;
+            return (
+              <div
+                key={row.key}
+                data-testid={`locked-approver-${row.key}`}
+                className="flex flex-wrap items-center gap-3 rounded-sm border border-(--color-border) bg-(--color-muted) p-3.5 text-xs text-(--color-foreground)"
+              >
+                <span className="font-bold text-(--color-muted-foreground)">Step #{idx + 1}</span>
+                <span className="font-semibold">{roleLabel}</span>
+                <span>{locked.userName}</span>
+                <span className="rounded-sm border border-(--color-border) bg-(--color-card) px-2 py-0.5 font-semibold">
+                  {locked.statusLabel}
+                </span>
+                <span className="ml-auto inline-flex items-center gap-1 text-(--color-muted-foreground)">
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                  Decision recorded – cannot be removed
+                </span>
+              </div>
+            );
+          }
 
           return (
             <div
@@ -213,16 +246,14 @@ export function Step3ApproversReview({
           onClick={onFinishWithoutApprovers}
           className="h-9.5 cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-xs font-semibold text-(--color-muted-foreground) hover:bg-(--color-surface-subtle) hover:text-(--color-foreground)"
         >
-          Finish without approvers
+          {secondaryLabel}
         </button>
         <button
           type="submit"
           disabled={step3Submitting}
           className="h-9.5 cursor-pointer rounded-sm bg-(--color-primary) px-5 text-xs font-semibold text-(--color-on-primary) transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {step3Submitting
-            ? "Saving approvers..."
-            : "Save Approvers & Open in Workspace"}
+          {step3Submitting ? "Saving approvers..." : submitLabel}
         </button>
       </div>
     </form>

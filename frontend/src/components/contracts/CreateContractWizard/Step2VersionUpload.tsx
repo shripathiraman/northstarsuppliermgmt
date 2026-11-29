@@ -21,6 +21,9 @@ interface Step2VersionUploadProps {
   step2Submitting: boolean;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
   onSkip: () => void;
+  /** Overrides for reuse outside the wizard (e.g. Upload new version). */
+  submitLabel?: string;
+  skipLabel?: string;
 }
 
 export function Step2VersionUpload({
@@ -39,6 +42,8 @@ export function Step2VersionUpload({
   step2Submitting,
   onSubmit,
   onSkip,
+  submitLabel = "Upload & Continue to Approvers",
+  skipLabel = "Skip for now",
 }: Step2VersionUploadProps) {
   return (
     <form onSubmit={onSubmit} className="space-y-5 p-6">
@@ -199,16 +204,14 @@ export function Step2VersionUpload({
           onClick={onSkip}
           className="h-9.5 cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-xs font-semibold text-(--color-muted-foreground) hover:bg-(--color-surface-subtle) hover:text-(--color-foreground)"
         >
-          Skip for now
+          {skipLabel}
         </button>
         <button
           type="submit"
           disabled={step2Submitting}
           className="h-9.5 cursor-pointer rounded-sm bg-(--color-primary) px-5 text-xs font-semibold text-(--color-on-primary) transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {step2Submitting
-            ? "Uploading..."
-            : "Upload & Continue to Approvers"}
+          {step2Submitting ? "Uploading..." : submitLabel}
         </button>
       </div>
     </form>

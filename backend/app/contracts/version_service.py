@@ -15,9 +15,10 @@ from sqlalchemy.orm import joinedload
 
 from app.contracts.config import get_contract_settings
 from app.contracts.models import Contract, ContractApproval, ContractVersion
+from app.contracts.reviews import reset_completed_reviews
 from app.core.audit import record_audit_event
 from app.core.concurrency import check_expected_version
-from app.core.enums import ApprovalStatus, AuditAction, ContractStatus, VersionStatus
+from app.core.enums import ApprovalStatus, AuditAction, VersionStatus
 from app.core.exceptions import AppError
 from app.core.storage import (
     PostgresDocumentStorage,
@@ -130,49 +131,7 @@ async def _invalidate_stale_reviews_on_new_draft(
     db: AsyncSession, contract: Contract, actor: User
 ) -> list[dict[str, str]]:
     """Reset prior approval decisions when a new non-signed draft is uploaded."""
-    if contract.status not in (
-        ContractStatus.DRAFT,
-        ContractStatus.IN_REVIEW,
-        ContractStatus.APPROVED,
-    ):
-        return []
-
-    stale_rows = list(
-        (
-            await db.scalars(
-                select(ContractApproval)
-                .where(
-                    ContractApproval.contract_id == contract.id,
-                    ContractApproval.status.in_([ApprovalStatus.DONE, ApprovalStatus.RETURNED]),
-                )
-                .order_by(ContractApproval.sequence.asc())
-            )
-        ).all()
-    )
-    reset_approvals = [
-        {
-            "approval_id": str(row.id),
-            "approver_user_id": str(row.approver_user_id),
-            "approver_role": row.approver_role.value,
-            "previous_status": row.status.value,
-        }
-        for row in stale_rows
-    ]
-    for row in stale_rows:
-        row.status = ApprovalStatus.PENDING
-
-    if contract.status == ContractStatus.APPROVED:
-        contract.status = ContractStatus.IN_REVIEW
-        record_audit_event(
-            db,
-            entity_type="CONTRACT",
-            entity_id=contract.id,
-            contract_id=contract.id,
-            action=AuditAction.CONTRACT_UPDATED,
-            actor_user_id=actor.id,
-            details={"changed_fields": ["status"]},
-        )
-    return reset_approvals
+    return await reset_completed_reviews(db, contract, actor)
 
 
 async def validate_and_read_upload(upload: UploadFile) -> tuple[str, bytes, str, str]:

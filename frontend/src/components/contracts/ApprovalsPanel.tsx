@@ -1,9 +1,12 @@
+import { Users } from "lucide-react";
 import type { Approval, ApprovalStatus } from "../../api";
 import { formatApprovalStatus, formatApproverRole, formatDate } from "../../utils/format";
 
 interface ApprovalsPanelProps {
   approvals: Approval[] | undefined;
   isLoading: boolean;
+  /** Shown only when provided (Procurement / Admin, contract not SIGNED / ACTIVE / TERMINATED). */
+  onManage?: () => void;
 }
 
 function statusPillClass(status: ApprovalStatus): string {
@@ -20,14 +23,26 @@ function statusPillClass(status: ApprovalStatus): string {
   }
 }
 
-export function ApprovalsPanel({ approvals, isLoading }: ApprovalsPanelProps) {
+export function ApprovalsPanel({ approvals, isLoading, onManage }: ApprovalsPanelProps) {
   return (
     <section
       aria-label="Approvals"
       className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-(--color-border) bg-(--color-card)"
     >
-      <div className="shrink-0 border-b border-(--color-border) px-4 py-3 text-[11px] font-bold tracking-widest text-(--color-muted-foreground) uppercase">
-        Approvals
+      <div className="flex shrink-0 items-center justify-between border-b border-(--color-border) px-4 py-3">
+        <span className="text-[11px] font-bold tracking-widest text-(--color-muted-foreground) uppercase">
+          Approvals
+        </span>
+        {onManage && (
+          <button
+            type="button"
+            onClick={onManage}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs font-semibold text-(--color-accent) hover:underline focus-visible:outline-2 focus-visible:outline-(--color-ring)"
+          >
+            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+            Manage approvers
+          </button>
+        )}
       </div>
       <div className="flex-1 overflow-y-auto">
         {isLoading ? (

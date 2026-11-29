@@ -199,10 +199,11 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 4. **Filter & Search (`S3`):** Click **At risk** (shows `Orbit Logistics – Courier SLA`), click again to clear, and type `apex` or `licence` in the search bar (`≥ 2` chars).
 5. **Inspect Detail & View Source (`S4`):** Select `Apex IT Services – Support Renewal`, review owner, `notice_deadline`, `next_action`, approvals, and recent activity, then click **View source** to open `v3 · Approved version` inline and switch to `v1` to verify the `"Superseded – not the current version"` banner (and new `Document viewed` audit event).
 6. **Contract Creation & Suppliers (Procurement/Admin):** Use the collapsible left sidebar to open **Suppliers** (create/edit with searchable 249-country ISO 3166-1 alpha-2 dropdown & mandatory/ISO code validation, deactivate/activate) or **Contract Creation** (3-step wizard: Contract Details → Document Upload → Assign Approvers excluding owner per BR-11) and verify the new contract opens directly in **Workspace**.
-7. **User Management (`ADMIN` only):** Sign in with `admin@northstar.test` / `Northstar#2026`, open the **Users** sidebar tab, and verify user search, role/status filters, creating a new user, editing profile/role/password, and activating/deactivating accounts (with self-deactivation and self-demotion guardrails).
-8. **Verify Tests:**
-   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`30` tests)
-   - Frontend: `npm test` inside `frontend/` (`41` tests across `9` files)
+7. **Maintain an existing contract (Procurement/Admin):** In the detail panel use **Edit** (only changed fields are saved with `If-Match`; on an approved contract dates and commercial terms are locked with `422 AMENDMENT_REQUIRED`; changing dates while in review asks to confirm that completed reviews reset; only Admin can untick **Confidential**), **Upload new version** (warns before resetting completed reviews; hidden on signed/active/terminated contracts) and **Manage approvers** in the Approvals panel (decided approvers are locked, the owner is never offered).
+8. **User Management (`ADMIN` only):** Sign in with `admin@northstar.test` / `Northstar#2026`, open the **Users** sidebar tab, and verify user search, role/status filters, creating a new user, editing profile/role/password, and activating/deactivating accounts (with self-deactivation and self-demotion guardrails).
+9. **Verify Tests:**
+   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`48` test functions, some parametrised)
+   - Frontend: `npm test` inside `frontend/` (`68` tests across `11` files)
 
 ---
 

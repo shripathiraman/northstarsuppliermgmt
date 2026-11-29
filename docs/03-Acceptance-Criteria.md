@@ -1343,6 +1343,146 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **Then** both display a "Confidential" badge, whereas non-confidential contracts do not
 
+### Editing after creation (CC-01)
+
+Edit rules (decision A, 29 Nov 2026): while a contract is DRAFT or IN_REVIEW every field can be edited, and changing `start_date`, `effective_date`, `expiry_date`, `notice_period_days`, `value` or `currency` resets completed (DONE/RETURNED) reviews to PENDING. From APPROVED onwards only `title`, next action fields, `owner_user_id`, `category`, `source_reference`, `confidential`, `effective_date` and `status` can change. `effective_date` stays editable because SIGNED and ACTIVE require it (AC-10.23, AC-10.24). Only an Admin can turn `confidential` off (decision B).
+
+#### AC-8.35 [API] (P) Title change while in review keeps completed reviews
+
+**Given** C1 is IN_REVIEW and Meera's approval is DONE
+
+**When** `PATCH /contracts/{C1}` changes only `title`
+
+**Then** the API returns 200 with the new title and Meera's approval is still DONE
+
+#### AC-8.36 [API] (P) Date change while in review resets completed reviews
+
+**Given** C1 is IN_REVIEW and Meera's approval is DONE
+
+**When** PATCH sets `expiry_date` to 2027-04-30
+
+**Then** the API returns 200 with `notice_deadline` "2027-03-01", Meera's approval is PENDING, and the `CONTRACT_UPDATED` audit event lists her under `reset_approvals`
+
+#### AC-8.36b [API] (E) Sending an unchanged date does not reset reviews
+
+**Given** C1 is IN_REVIEW and Meera's approval is DONE
+
+**When** PATCH sends `expiry_date` equal to the stored value
+
+**Then** the API returns 200 and Meera's approval is still DONE
+
+#### AC-8.37 [API] (N) Approved contract: value change needs an amendment
+
+**Given** a contract in status APPROVED
+
+**When** PATCH sets `value`
+
+**Then** the API returns 422 `AMENDMENT_REQUIRED` with a detail for `value`, and the value is unchanged
+
+#### AC-8.37b [API] (N) Active contract: expiry change needs an amendment, even alongside an allowed field
+
+**Given** C5 is ACTIVE
+
+**When** PATCH sets `expiry_date` and `title` together
+
+**Then** the API returns 422 `AMENDMENT_REQUIRED` and neither field is changed
+
+#### AC-8.38 [API] (P) Active contract: next action and category stay editable
+
+**Given** C5 is ACTIVE
+
+**When** PATCH sets `next_action_text` "Quarterly service review"
+
+**Then** the API returns 200 with that next action
+
+#### AC-8.39 [API] (N) Owner cannot be changed to an approver
+
+**Given** Daniel is an approver on C1
+
+**When** PATCH sets `owner_user_id` to Daniel
+
+**Then** the API returns 422 `SELF_APPROVAL_NOT_ALLOWED` and the owner is unchanged
+
+#### AC-8.40 [API] (S) Procurement cannot remove the confidential flag
+
+**Given** Meera created a confidential contract
+
+**When** she PATCHes `confidential` false
+
+**Then** the API returns 403 `CONFIDENTIAL_UNSET_ADMIN_ONLY`, a `PERMISSION_DENIED` audit event is written with that error code, and the contract stays confidential
+
+#### AC-8.41 [API] (P) Admin can remove the confidential flag
+
+**Given** C7 is confidential
+
+**When** the Admin PATCHes `confidential` false
+
+**Then** the API returns 200 with `confidential` false
+
+#### AC-8.42 [API] (P) Procurement can set the confidential flag
+
+**Given** C1 is not confidential and Meera is an approver on it
+
+**When** she PATCHes `confidential` true
+
+**Then** the API returns 200 with `confidential` true
+
+#### AC-8.43 [UI] (S) Edit and Upload new version are shown only to Procurement and Admin
+
+**Given** a contract is selected
+
+**When** the detail panel is shown to Procurement or Admin, and separately to Legal, Finance, Security or Business Owner
+
+**Then** "Edit" and "Upload new version" are present for the first group and absent for the second
+
+#### AC-8.44 [UI] (P) Edit sends only the changed fields with the current version
+
+**Given** the Edit dialog is open on C1 (version 4)
+
+**When** Meera changes only the title and clicks "Save changes"
+
+**Then** exactly one PATCH is sent with body `{"title": "<new title>"}` and `If-Match: "4"`
+
+#### AC-8.45 [UI] (P) Approved contract: dates and commercial fields are read-only
+
+**Given** the Edit dialog is open on an APPROVED contract
+
+**When** it renders
+
+**Then** start date, expiry date, notice period, value and currency are disabled with "Approved – change through an amendment", while title and effective date stay editable
+
+#### AC-8.46 [UI] (S) Only an Admin can untick Confidential
+
+**Given** the Edit dialog is open on a confidential contract
+
+**When** a non-Admin opens it, and separately an Admin opens it
+
+**Then** the checkbox is disabled with "Only an Admin can remove the confidential flag." for the non-Admin and enabled for the Admin
+
+#### AC-8.47 [UI] (P) Review reset needs confirmation
+
+**Given** C1 is IN_REVIEW with 1 completed review
+
+**When** Meera changes the expiry date and clicks "Save changes"
+
+**Then** no request is sent and "Saving resets 1 completed review to Pending…" is shown; clicking "Confirm and save" sends the PATCH
+
+#### AC-8.48 [UI] (E) Stale version shows a reload prompt
+
+**Given** another user changed the contract after the dialog opened
+
+**When** Meera saves
+
+**Then** "This contract was changed by someone else. Reload to see the latest version." and a Reload button are shown, and her typed values stay in the form
+
+#### AC-8.49 [UI] (N) Invalid date range is blocked in the dialog
+
+**Given** the Edit dialog is open
+
+**When** Meera sets the expiry date before the start date and saves
+
+**Then** no request is sent and "Expiry date must be after start date." is shown
+
 ---
 
 ## US-9 Document versions
@@ -1482,6 +1622,40 @@ Search matches **contract reference, contract title and supplier name**, case-in
 **When** a version is uploaded
 
 **Then** the API returns 403 `FORBIDDEN` and a `PERMISSION_DENIED` audit event is written
+
+### Upload new version after creation (CC-01)
+
+#### AC-9.17 [UI] (P) Upload new version is hidden on signed, active and terminated contracts
+
+**Given** Procurement selects C5 (ACTIVE)
+
+**When** the detail panel is shown
+
+**Then** "Upload new version" is absent and "Edit" is present
+
+#### AC-9.18 [UI] (P) Reset warning before uploading
+
+**Given** C1 has 1 completed review and Meera has chosen a valid PDF in the Upload new version dialog
+
+**When** she clicks "Upload new version"
+
+**Then** no upload is sent and "Uploading a new draft resets 1 completed review to Pending" is shown; clicking "Confirm upload" sends the upload as DRAFT with the contract's If-Match
+
+#### AC-9.19 [UI] (P) No warning when nothing would be reset
+
+**Given** a contract with no completed reviews
+
+**When** Meera chooses a valid PDF and clicks "Upload new version"
+
+**Then** the upload is sent straight away
+
+#### AC-9.20 [UI] (N) Same file checks as the wizard
+
+**Given** the Upload new version dialog is open
+
+**When** Meera chooses a 0-byte PDF
+
+**Then** "Selected file is empty (0 bytes)." is shown and nothing is uploaded
 
 ---
 
@@ -1702,6 +1876,48 @@ Search matches **contract reference, contract title and supplier name**, case-in
 **When** PUT is called
 
 **Then** the API returns 403 `FORBIDDEN` and a `PERMISSION_DENIED` event is written
+
+### Manage approvers after creation (CC-01)
+
+#### AC-10.27 [UI] (S) Manage approvers is shown only to Procurement and Admin, and not on signed, active or terminated contracts
+
+**Given** a contract is selected
+
+**When** the Approvals panel is shown to Procurement/Admin on an IN_REVIEW contract, and separately to other roles or on C5 (ACTIVE)
+
+**Then** "Manage approvers" is present only in the first case
+
+#### AC-10.28 [UI] (S) Decided approvers are locked
+
+**Given** C1 where Meera's approval is DONE
+
+**When** the Manage approvers dialog opens
+
+**Then** Meera's row is read-only with "Decision recorded – cannot be removed" and has no remove button, while Daniel's pending row can be removed
+
+#### AC-10.29 [UI] (N) The owner is not offered as an approver
+
+**Given** Kavya owns C1
+
+**When** Meera adds an approver row and opens the user list
+
+**Then** Kavya is not in the list
+
+#### AC-10.30 [UI] (P) Saving sends the full ordered list with the current version
+
+**Given** the Manage approvers dialog is open on C1 (version 4)
+
+**When** Meera clicks "Save approvers"
+
+**Then** one PUT is sent with both approvers in sequence 1 and 2 and `If-Match: "4"`; Meera's decided row is sent as PENDING and the server keeps her DONE decision (AC-10.5)
+
+#### AC-10.31 [UI] (E) Server rejection is shown in the dialog
+
+**Given** the server answers 409 `DECIDED_APPROVER_LOCKED`
+
+**When** Meera saves
+
+**Then** the server message is shown in the dialog and it stays open
 
 ---
 
@@ -1938,9 +2154,9 @@ Search matches **contract reference, contract title and supplier name**, case-in
 | US-5 Detail | 5.1–5.6 | – | 5.7–5.12 | via 1.13 | 5.13 |
 | US-6 View source | 6.1–6.4 | – | 6.5–6.7, 6.9–6.11 | 6.8, 6.12 | – |
 | US-7 Suppliers | 7.1–7.7, 7.9 | 7.8, 7.10–7.16 | 7.17, 7.18 | 7.19–7.21 | – |
-| US-8 Contract creation | 8.1–8.7, 8.25–8.29, 8.31 | 8.8–8.17, 8.22–8.24, 8.30 | 8.18, 8.32 | 8.19, 8.20 | 8.21 |
-| US-9 Versions | 9.1–9.6 | 9.7–9.9, 9.11–9.14 | 9.10, 9.15 | 9.16 | – |
-| US-10 Approvers & controls | 10.1–10.6, 10.14–10.16, 10.25 | 10.7–10.10, 10.13, 10.19 | 10.20 | 10.11, 10.12, 10.17, 10.18, 10.21–10.24, 10.26 | – |
+| US-8 Contract creation | 8.1–8.7, 8.25–8.29, 8.31, 8.35, 8.36, 8.38, 8.41, 8.42, 8.44, 8.45, 8.47 | 8.8–8.17, 8.22–8.24, 8.30, 8.37, 8.37b, 8.39, 8.49 | 8.18, 8.32, 8.36b, 8.48 | 8.19, 8.20, 8.40, 8.43, 8.46 | 8.21 |
+| US-9 Versions | 9.1–9.6, 9.17–9.19 | 9.7–9.9, 9.11–9.14, 9.20 | 9.10, 9.15 | 9.16 | – |
+| US-10 Approvers & controls | 10.1–10.6, 10.14–10.16, 10.25, 10.30 | 10.7–10.10, 10.13, 10.19, 10.29 | 10.20, 10.31 | 10.11, 10.12, 10.17, 10.18, 10.21–10.24, 10.26–10.28 | – |
 | US-11 Admin users | 11.1–11.7 | 11.8, 11.9, 11.12, 11.13 | – | 11.10, 11.11, 11.14, 11.15 | – |
 | US-X Cross-cutting | – | X.3, X.4 | X.1, X.2, X.5 | – | X.6–X.10 |
 

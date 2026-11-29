@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import {
   ApiError,
@@ -16,6 +16,9 @@ import { ContractDetail } from "../components/contracts/ContractDetail";
 import { ContractList } from "../components/contracts/ContractList";
 import { CreateContractWizard } from "../components/contracts/CreateContractWizard";
 import { DocumentViewer } from "../components/contracts/DocumentViewer";
+import { EditContractModal } from "../components/contracts/EditContractModal";
+import { ManageApproversModal } from "../components/contracts/ManageApproversModal";
+import { UploadVersionModal } from "../components/contracts/UploadVersionModal";
 import { ProfileMenu } from "../components/layout/ProfileMenu";
 import { SearchBar } from "../components/common/SearchBar";
 import { Sidebar, type WorkspaceView } from "../components/layout/Sidebar";
@@ -82,6 +85,29 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     null,
   );
   const [viewerVersionId, setViewerVersionId] = useState<string | null>(null);
+  const [maintenanceDialog, setMaintenanceDialog] = useState<
+    "edit" | "upload" | "approvers" | null
+  >(null);
+  const queryClient = useQueryClient();
+
+  async function refreshAfterContractChange() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["contract-detail"] }),
+      queryClient.invalidateQueries({ queryKey: ["contracts"] }),
+      queryClient.invalidateQueries({ queryKey: ["workspace-summary"] }),
+      queryClient.invalidateQueries({ queryKey: ["contract-activity"] }),
+      queryClient.invalidateQueries({ queryKey: ["contract-versions"] }),
+    ]);
+  }
+
+  function closeMaintenanceDialog() {
+    setMaintenanceDialog(null);
+  }
+
+  async function handleContractMaintained() {
+    setMaintenanceDialog(null);
+    await refreshAfterContractChange();
+  }
 
   // 300 ms search debounce
   useEffect(() => {
@@ -288,6 +314,8 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 isNotFound={isDetailNotFound}
                 hasAnyContracts={firstPageItems.length > 0}
                 onViewSource={(versionId) => setViewerVersionId(versionId)}
+                onEdit={canWrite ? () => setMaintenanceDialog("edit") : undefined}
+                onUploadVersion={canWrite ? () => setMaintenanceDialog("upload") : undefined}
               />
 
               <aside
@@ -297,6 +325,13 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 <ApprovalsPanel
                   approvals={detailQuery.data?.approvals}
                   isLoading={selectedContractId !== null && detailQuery.isLoading}
+                  onManage={
+                    canWrite &&
+                    detailQuery.data &&
+                    !["SIGNED", "ACTIVE", "TERMINATED"].includes(detailQuery.data.status)
+                      ? () => setMaintenanceDialog("approvers")
+                      : undefined
+                  }
                 />
                 <ActivityFeed
                   events={activityQuery.data}
@@ -309,6 +344,30 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           </div>
         )}
       </div>
+
+      {maintenanceDialog === "edit" && detailQuery.data && (
+        <EditContractModal
+          contract={detailQuery.data}
+          isAdmin={isAdmin}
+          onClose={closeMaintenanceDialog}
+          onSaved={() => void handleContractMaintained()}
+          onReload={() => void handleContractMaintained()}
+        />
+      )}
+      {maintenanceDialog === "upload" && detailQuery.data && (
+        <UploadVersionModal
+          contract={detailQuery.data}
+          onClose={closeMaintenanceDialog}
+          onUploaded={() => void handleContractMaintained()}
+        />
+      )}
+      {maintenanceDialog === "approvers" && detailQuery.data && (
+        <ManageApproversModal
+          contract={detailQuery.data}
+          onClose={closeMaintenanceDialog}
+          onSaved={() => void handleContractMaintained()}
+        />
+      )}
 
       {/* View Source Document Modal (S4) */}
       {viewerVersionId && detailQuery.data && (

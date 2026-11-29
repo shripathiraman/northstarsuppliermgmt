@@ -846,6 +846,61 @@
             "header": [{ "key": "Authorization", "value": "Bearer {{token_daniel}}" }],
             "url": "{{baseUrl}}/contracts/{{c5_id}}"
           }
+        },
+        {
+          "name": "Active contract value change refused (422 AMENDMENT_REQUIRED)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Read the current ETag of C5 so the PATCH carries a valid If-Match.",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/contracts/' + pm.collectionVariables.get('c5_id'),",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token_meera') }",
+                  "}, function (err, res) {",
+                  "  pm.collectionVariables.set('c5_etag', res.headers.get('ETag'));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 AMENDMENT_REQUIRED on an ACTIVE contract', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('AMENDMENT_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{c5_etag}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"value\": 99999}"
+            },
+            "url": "{{baseUrl}}/contracts/{{c5_id}}"
+          }
         }
       ]
     }
