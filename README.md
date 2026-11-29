@@ -212,7 +212,7 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 - [01-PRD.md](docs/01-PRD.md) — Business rules (`BR-1`–`BR-12`) and functional requirements
 - [02-User-Stories.md](docs/02-User-Stories.md) — User stories (`US-1`–`US-10`)
 - [03-Acceptance-Criteria.md](docs/03-Acceptance-Criteria.md) — Acceptance criteria (`AC-*`)
-- [04-API-Spec.md](docs/04-API-Spec.md) & [openapi.yaml](docs/openapi.yaml) — Endpoint contracts and error codes
+- [04-API-Spec.md](docs/04-API-Spec.md) & [openapi.yaml](docs/openapi.yaml) — Endpoint contracts and error codes (`openapi.yaml` is generated from the code: `cd backend` → `..\.venv\Scripts\python.exe scripts\export_openapi.py`; never edit it by hand)
 - [05-Data-Model.md](docs/05-Data-Model.md) — PostgreSQL schema and seed baseline
 - [06-Flows.md](docs/06-Flows.md) — System and user flows
 - [07-Screen-Designs.md](docs/07-Screen-Designs.md) — Screen designs (`S1`–`S5`)

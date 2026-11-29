@@ -1,34 +1,55 @@
 # Flows – Northstar Contract Workspace MVP1
 
-Rendered PNGs of each diagram are in `docs/img/`.
+All diagrams are Mermaid and render on GitHub. Business rules (BR-n) are in [01-PRD.md](01-PRD.md); decisions in
+[adr/](adr/).
+
+| Flow | Topic |
+|---|---|
+| F1 | MVP1 at a glance |
+| F2 | User journey in the workspace |
+| F3 | Which tile a contract falls into |
+| F4 | Registering data through the API |
+| F5 | Authorization barrier |
+| F6 | Where MVP1 sits in the Northstar journey |
+| F7 | Edit contract with review reset and `AMENDMENT_REQUIRED` |
+| F8 | Resume an unfinished contract and Back |
+| F9 | Duplicate check (visibility-safe) |
+| F10 | ERP supplier lookup incl. outage |
+| F11 | Confidential access decision |
 
 ## F1. MVP1 at a glance – how data gets in and how users see it
 
 ```mermaid
 flowchart LR
-    subgraph REG["Data, workflow & user administration (UI views + Swagger / Postman)"]
-        P1["Procurement / Admin"] --> S1["Suppliers UI & API<br/>POST/PATCH /suppliers"]
-        P1 --> S2["Contract Creation Wizard & API<br/>POST/PATCH /contracts"]
-        S2 --> S3["Upload draft / signed version<br/>POST /contracts/{id}/versions"]
-        S2 --> S4["Assign approvers<br/>PUT /contracts/{id}/approvers"]
-        AP1["Assigned approvers"] --> S5["Submit decision (DONE / RETURNED)<br/>POST /contracts/{id}/approvers/decision"]
-        AD["Admin only"] --> U1["Users UI & API<br/>POST/PATCH /admin/users"]
+    subgraph REG["Maintenance & administration (UI + Swagger / Postman)"]
+        P1["Procurement / Admin"] --> S1["Suppliers<br/>POST/PATCH /suppliers"]
+        P1 --> ERP["ERP lookup (simulated)<br/>GET /erp/suppliers"]
+        P1 --> S2["Contract wizard<br/>duplicate check · POST /contracts"]
+        P1 --> S6["Edit contract<br/>PATCH /contracts/{id}"]
+        P1 --> S3["Upload version<br/>POST /contracts/{id}/versions"]
+        P1 --> S4["Manage approvers<br/>PUT /contracts/{id}/approvers"]
+        AP1["Assigned approvers (API)"] --> S5["Decision DONE / RETURNED<br/>POST /approvers/decision"]
+        AD["Admin only"] --> U1["Users<br/>POST/PATCH /admin/users"]
     end
     subgraph CORE["FastAPI – one authorization layer"]
-        AUTH{"Signed in?<br/>Role + visibility (BR-7)"}
+        AUTH{"Signed in?<br/>Role · visibility · confidential (BR-7)<br/>If-Match · Idempotency-Key"}
     end
-    DB[("PostgreSQL (northstar)<br/>users · suppliers · contracts · versions<br/>version_files · approvals · audit")]
+    DB[("PostgreSQL (northstar)<br/>users · suppliers · contracts · versions<br/>version_files · approvals · audit · idempotency_keys")]
+    MOCK[["Mock ERP adapter<br/>erp_suppliers.json"]]
     S1 --> AUTH
+    ERP --> AUTH
     S2 --> AUTH
+    S6 --> AUTH
     S3 --> AUTH
     S4 --> AUTH
     S5 --> AUTH
     U1 --> AUTH
     AUTH --> DB
-    subgraph UI["Contract Workspace (React) – read only"]
+    AUTH --> MOCK
+    subgraph UI["Contract Workspace (React)"]
         W1["Status tiles<br/>Due soon · Awaiting me · At risk"]
         W2["Contract list + search"]
-        W3["Contract detail"]
+        W3["Contract detail<br/>Edit · Upload new version · Manage approvers · Continue setup"]
         W4["View source"]
     end
     U["Procurement / Legal / Finance /<br/>Security / Business owner / Admin"] --> UI
@@ -51,6 +72,9 @@ flowchart TD
     F1 -->|No| F2[/"No contracts match – Clear search"/] --> C
     F1 -->|Yes| G
     G --> H[Detail panel<br/>owner · expiry · notice deadline · status<br/>next action · approvals · activity]
+    H --> P{Procurement or Admin?}
+    P -->|Yes| PA[Edit · Upload new version · Manage approvers<br/>Continue setup if setup incomplete – F7, F8]
+    P -->|No| I
     H --> I{View source?}
     I -->|No document| I1[/"Button disabled – No document uploaded"/]
     I -->|Yes| J[Viewer opens current version<br/>approved, or draft with warning]
@@ -86,20 +110,23 @@ sequenceDiagram
     participant DB as PostgreSQL
     P->>API: POST /auth/login
     API-->>P: 200 JWT
-    P->>API: POST /suppliers {name, country, category}
+    P->>API: POST /suppliers {name, country, category, erp_reference?}<br/>Idempotency-Key
+    API->>API: ERP reference exists? name + country match ERP?
     API->>DB: check duplicate (name+country, ERP ref)
     API->>DB: insert supplier + audit
-    API-->>P: 201 SUP-0001
-    P->>API: POST /contracts {supplier, owner, dates, notice period}
+    API-->>P: 201 SUP-0008, ETag "1"
+    P->>API: GET /contracts/duplicate-check?supplier_id=…
+    API-->>P: 200 [possible duplicates] (warning only)
+    P->>API: POST /contracts {supplier, owner, dates, notice, category, duplicate_acknowledged}<br/>Idempotency-Key
     API->>API: validate dates, supplier ACTIVE, owner exists
-    API->>DB: insert contract (notice_deadline calculated) + audit
-    API-->>P: 201 NS-2026-0001, notice_deadline
-    P->>API: POST /contracts/{id}/versions (file, DRAFT)
-    API->>API: check type (PDF/DOCX), size ≤ 20 MB, sha256
-    API->>DB: next version_no, reset stale reviews if any, store BYTEA + audit
+    API->>DB: insert contract (notice_deadline generated) + audit
+    API-->>P: 201 NS-2026-0008, ETag "1"
+    P->>API: POST /contracts/{id}/versions (file, DRAFT)<br/>If-Match "1"
+    API->>API: type (PDF/DOCX), size ≤ 20 MB, sha256
+    API->>DB: next version_no, reset completed reviews if any, store BYTEA + audit
     API-->>P: 201 v1 DRAFT
-    P->>API: PUT /contracts/{id}/approvers [...]
-    API->>API: no self-approval, no duplicates, preserve prior decisions
+    P->>API: PUT /contracts/{id}/approvers [...]<br/>If-Match "2"
+    API->>API: no self-approval, no duplicates, decided approvers kept
     API->>DB: diff-update approvals + full diff audit
     API-->>P: 200
     Note over P,DB: Assigned reviewers submit POST /approvers/decision (DONE/RETURNED);<br/>all DONE promotes DRAFT → APPROVED and contract → APPROVED
@@ -109,27 +136,32 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A([Request]) --> B{Bearer token valid<br/>and not expired?}
+    A([Request]) --> B{Bearer token valid,<br/>not expired, user active?}
     B -->|No| B1[401 UNAUTHORIZED]
     B -->|Yes| C{Request type?}
     C -->|Admin route /admin/users| DA{Role = ADMIN?}
     DA -->|No| D1[403 FORBIDDEN<br/>audited PERMISSION_DENIED]
-    DA -->|Yes| E[Validate business & email rules] --> E1{Valid?}
-    C -->|Approval decision /approvers/decision| AP{Visible & assigned approver?}
-    AP -->|No| D1
+    DA -->|Yes| E
+    C -->|Approval decision| AP{Contract visible<br/>and user assigned approver?}
+    AP -->|Not visible| H1
+    AP -->|Not assigned| D1
     AP -->|Yes| E
     C -->|Write POST / PATCH / PUT| D{Role = PROCUREMENT or ADMIN?}
     D -->|No| D1
-    D -->|Yes| E
-    E1 -->|No| E2[422 / 409 with error code]
-    E1 -->|Yes| E3[Write + audit event] --> OK[2xx]
-    C -->|No – read| M{VISIBILITY_MODE}
-    M -->|ALL – MVP1| I
-    M -->|SCOPED – later| F{Contract-specific?}
-    F -->|No – list / summary| G[Apply visibility filter BR-7<br/>to the query] --> OK
-    F -->|Yes| H{"User is owner, approver,<br/>next-action owner,<br/>or Procurement / Admin?"}
-    H -->|No| H1[404 CONTRACT_NOT_FOUND<br/>existence not revealed · audited]
-    H -->|Yes| I[Return data<br/>file views are audited] --> OK
+    D -->|Yes| V{Contract-specific?}
+    V -->|Yes| H
+    V -->|No| E
+    E{If-Match present and current?<br/>business rules valid?}
+    E -->|No If-Match| E0[428 IF_MATCH_REQUIRED]
+    E -->|Stale| E4[409 STALE_*_VERSION]
+    E -->|Rule broken| E2[422 / 409 / 403 with error code]
+    E -->|Yes| E3[Write + audit event] --> OK[2xx]
+    C -->|Read| F{Contract-specific?}
+    F -->|No – list / summary / search| G[Apply visibility_predicate<br/>to the query – F11] --> OK
+    F -->|Yes| H{Visible to user? – F11}
+    H -->|No| H1[404 CONTRACT_NOT_FOUND<br/>existence not revealed · audited PERMISSION_DENIED]
+    H -->|Yes, write| E
+    H -->|Yes, read| I[Return data<br/>file views are audited] --> OK
 ```
 
 ## F6. Where MVP1 sits in the full Northstar journey
@@ -137,11 +169,124 @@ flowchart TD
 ```mermaid
 flowchart LR
     R[Request] --> RV[Review] --> AP[Approve] --> SG[Sign] --> MG[Manage<br/>dates + obligations] --> RN[Renew / Exit]
-    MVP1["MVP1 – Contract Workspace<br/>see status, owner, dates,<br/>approved version"]:::mvp -.-> MG
+    MVP1["MVP1 – Contract Workspace + maintenance<br/>status, owner, dates, approved version,<br/>edit, versions, approvers"]:::mvp -.-> R
     MVP1 -.-> RV
-    MVP2["MVP2 – Review & Renewal<br/>workflow"]:::next -.-> AP
+    MVP1 -.-> MG
+    MVP2["MVP2 – Review UI & Renewal<br/>workflow, alerts"]:::next -.-> AP
     MVP2 -.-> RN
     MVP3["MVP3 – RAG + MCP<br/>clause search, Q&A with citation"]:::next -.-> MG
     classDef mvp fill:#0b6e4f,color:#fff,stroke:#0b6e4f
     classDef next fill:#e8eef7,color:#333,stroke:#9aa9c2,stroke-dasharray: 4 3
+```
+
+## F7. Edit contract – review reset and `AMENDMENT_REQUIRED`
+
+[ADR-0002](adr/0002-edit-rules-after-approval.md), [ADR-0003](adr/0003-effective-date-editable-after-approval.md),
+[ADR-0004](adr/0004-confidential-unset-admin-only.md). ACs AC-8.35–8.49.
+
+```mermaid
+flowchart TD
+    A([Procurement / Admin clicks Edit]) --> B[Edit dialog pre-filled<br/>APPROVED+: dates / value / currency read-only<br/>'Approved – change through an amendment']
+    B --> C[User changes fields] --> D{DRAFT / IN_REVIEW and a date or<br/>commercial field changed and<br/>N reviews are DONE / RETURNED?}
+    D -->|Yes| D1[/"Saving resets N completed reviews to Pending." Confirm / Cancel/]
+    D1 -->|Cancel| B
+    D1 -->|Confirm| E
+    D -->|No| E[PATCH changed fields only<br/>If-Match + Idempotency-Key]
+    E --> F{Server checks}
+    F -->|Stale version| F1[409 → 'Changed by someone else – Reload'<br/>typed values kept]
+    F -->|APPROVED+ and locked field changed| F2[422 AMENDMENT_REQUIRED<br/>nothing saved]
+    F -->|Non-Admin unticks Confidential| F3[403 CONFIDENTIAL_UNSET_ADMIN_ONLY<br/>audited PERMISSION_DENIED]
+    F -->|New owner is an approver| F4[422 SELF_APPROVAL_NOT_ALLOWED]
+    F -->|OK| G[Save · version + 1<br/>DRAFT/IN_REVIEW + reset field → DONE/RETURNED → PENDING]
+    G --> H[Audit CONTRACT_UPDATED<br/>changed_fields · reset_approvals · confidential]
+    H --> I([Dialog closes · detail, list, tiles, activity refresh])
+```
+
+## F8. Resume an unfinished contract and Back
+
+ACs AC-8.50–8.51, AC-8.58–8.62 (resume and Back).
+
+```mermaid
+flowchart TD
+    A([Wizard step 1 saved<br/>POST /contracts]) --> B{User leaves before<br/>step 2 or 3 is done?}
+    B -->|No| Z([Setup complete])
+    B -->|Yes| C[Contract is DRAFT / IN_REVIEW<br/>without a version or without approvers<br/>→ setup_incomplete = true]
+    C --> D[List and detail show 'Setup incomplete' badge]
+    D --> E[Procurement / Admin clicks Continue setup]
+    E --> F{What is missing?}
+    F -->|No document| S2[Wizard opens at step 2]
+    F -->|No approvers| S3[Wizard opens at step 3]
+    S3 -->|Back| S2
+    S2 -->|Back| S1[Step 1 with saved values]
+    S1 -->|Save again| P[PATCH /contracts/{id} with If-Match<br/>never a second POST]
+    P --> S2
+    S2 --> S3 --> Z
+```
+
+## F9. Duplicate check (visibility-safe)
+
+[ADR-0005](adr/0005-duplicate-warning-not-block.md). ACs AC-8.52–8.57, AC-8.63–8.64.
+
+```mermaid
+sequenceDiagram
+    actor P as Procurement (wizard step 1)
+    participant UI as React wizard
+    participant API as FastAPI
+    participant DB as PostgreSQL
+    P->>UI: choose supplier, type, title
+    UI->>API: GET /contracts/duplicate-check?supplier_id&contract_type&title
+    API->>DB: same supplier AND (same type OR title similarity > 0.4)<br/>AND not TERMINATED AND expiry ≥ today<br/>AND visibility_predicate(user)
+    Note over API,DB: Confidential contracts the user cannot see<br/>are never returned or counted
+    DB-->>API: 0..10 candidates
+    API-->>UI: 200 [candidates]
+    alt candidates found
+        UI-->>P: Warning banner with refs and titles
+        P->>UI: tick "This is not a duplicate"
+        UI->>API: POST /contracts {…, duplicate_acknowledged: true}
+        API->>DB: insert + audit CONTRACT_CREATED {duplicate_acknowledged: true}
+    else none
+        UI->>API: POST /contracts {…}
+    end
+    API-->>UI: 201
+```
+
+## F10. ERP supplier lookup incl. outage
+
+[ADR-0006](adr/0006-erp-optional-simulated-master.md). ACs AC-7.22–7.31.
+
+```mermaid
+flowchart TD
+    A([Procurement opens New supplier]) --> B[Look up in ERP – simulated<br/>type name or ERP reference]
+    B --> C[GET /erp/suppliers?q=]
+    C --> D{ERP_MOCK_FAIL?}
+    D -->|true| E[503 ERP_UNAVAILABLE] --> E1[/"ERP unavailable – Retry" · manual entry still possible/]
+    E1 -->|Retry| C
+    E1 -->|Enter manually| M
+    D -->|false| F[Results · already registered ones disabled<br/>'Already registered as SUP-nnnn']
+    F --> G[Select record → form filled<br/>'From ERP (simulated)']
+    G --> H[POST /suppliers with erp_reference]
+    M[Manual form, no ERP reference] --> H2[POST /suppliers]
+    H --> V{ERP reference exists?<br/>name + country match?}
+    V -->|Not found| V1[422 ERP_REFERENCE_NOT_FOUND]
+    V -->|Mismatch| V2[422 ERP_DATA_MISMATCH<br/>message shows ERP values]
+    V -->|OK| OK1([Supplier created · erp_verified = true])
+    H2 --> OK2([Supplier created · erp_verified = false<br/>'Unverified' badge in Suppliers table])
+```
+
+## F11. Confidential access decision
+
+[ADR-0001](adr/0001-visibility-scoped-and-confidential.md). ACs AC-1.4–1.6, AC-1.13–1.18.
+
+```mermaid
+flowchart TD
+    A([User asks for a contract<br/>list · search · detail · file · write]) --> B{Role = ADMIN?}
+    B -->|Yes| OK([Visible])
+    B -->|No| C{"Assigned?<br/>owner · next-action owner ·<br/>approver · creator"}
+    C -->|Yes| OK
+    C -->|No| D{Contract confidential?}
+    D -->|Yes| NO([Not visible – in both modes,<br/>Procurement included])
+    D -->|No| E{VISIBILITY_MODE = ALL<br/>or role = PROCUREMENT?}
+    E -->|Yes| OK
+    E -->|No| NO
+    NO --> F[Lists / search / counts: omitted<br/>Direct ID: 404 CONTRACT_NOT_FOUND + PERMISSION_DENIED audit]
 ```

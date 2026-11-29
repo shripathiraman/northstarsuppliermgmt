@@ -1,132 +1,179 @@
 # Data Model – Northstar Contract Workspace MVP1
 
-PostgreSQL. All IDs are UUID. All timestamps are `timestamptz` (UTC). Dates are `date`.
+PostgreSQL, schema `northstar`. All IDs are UUID (`gen_random_uuid()`). Timestamps are `timestamptz` (UTC); dates are
+`date`. Source of truth: the SQLAlchemy models in `backend/app/*/models.py` and `backend/app/core/concurrency.py`
+(`IdempotencyKey`), created by the Alembic migrations `0001`–`0008` in `backend/alembic/versions/`.
 
 ## Entity–relationship diagram
 
+Generated from `Base.metadata` (CC-02, 29 Nov 2026). Column types are SQLAlchemy type names; `"nullable"` marks
+optional columns. Regenerate it when a table or column changes.
+
 ```mermaid
 erDiagram
-    USERS ||--o{ CONTRACTS : "owns"
-    SUPPLIERS ||--o{ CONTRACTS : "supplies"
-    CONTRACTS ||--o{ CONTRACT_VERSIONS : "has versions"
-    CONTRACT_VERSIONS ||--o| CONTRACT_VERSION_FILES : "stores bytes"
-    CONTRACTS ||--o{ CONTRACT_APPROVALS : "has approvers"
-    USERS ||--o{ CONTRACT_APPROVALS : "approves"
-    USERS ||--o{ CONTRACT_VERSIONS : "uploads"
-    USERS ||--o{ AUDIT_EVENTS : "acts"
-    CONTRACTS ||--o{ AUDIT_EVENTS : "is subject of"
+    users ||--o{ contracts : "owner_user_id"
+    users |o--o{ contracts : "next_action_owner_id"
+    users |o--o{ contracts : "created_by_user_id"
+    suppliers ||--o{ contracts : "supplier_id"
+    contracts ||--o{ contract_versions : "contract_id"
+    users ||--o{ contract_versions : "uploaded_by"
+    contract_versions ||--|| contract_version_files : "version_id"
+    contracts ||--o{ contract_approvals : "contract_id"
+    users ||--o{ contract_approvals : "approver_user_id"
+    contracts |o--o{ audit_events : "contract_id"
+    users ||--o{ audit_events : "actor_user_id"
+    users ||--o{ idempotency_keys : "actor_user_id"
 
-    USERS {
+    users {
         uuid id PK
         string email UK
         string full_name
-        string role "PROCUREMENT|LEGAL|FINANCE|SECURITY|BUSINESS_OWNER|ADMIN"
-        string department
+        enum role
+        string department "nullable"
         string password_hash
-        bool active
+        boolean active
+        integer version
+        datetime created_at
+        datetime updated_at
     }
-    SUPPLIERS {
+    suppliers {
         uuid id PK
-        string supplier_code UK "SUP-0001"
+        string supplier_code UK
         string name
-        string country "ISO alpha-2"
+        char country
         string category
         string erp_reference UK "nullable"
-        string contact_name
-        string contact_email
-        string status "ACTIVE|INACTIVE"
+        string contact_name "nullable"
+        string contact_email "nullable"
+        enum status
+        integer version
+        datetime created_at
+        datetime updated_at
     }
-    CONTRACTS {
+    contracts {
         uuid id PK
-        string contract_ref UK "NS-2026-0001"
+        string contract_ref UK
         string title
         uuid supplier_id FK
         uuid owner_user_id FK
-        string contract_type
-        string status
+        enum contract_type
+        enum status
         date start_date
         date effective_date "nullable"
         date expiry_date
-        int notice_period_days
-        date notice_deadline "calculated"
-        numeric value
-        string currency
-        string next_action
-        uuid next_action_owner_id FK
-        date next_action_due
-        string category "IT_SERVICES|SOFTWARE|CLOUD_HOSTING|FACILITIES|CONSULTING|LOGISTICS|PRINTING|EQUIPMENT|OTHER (nullable; required on create)"
-        string source_reference "nullable, https link (SharePoint), max 500"
+        integer notice_period_days
+        date notice_deadline "generated"
+        numeric value "nullable"
+        char currency "nullable"
+        string next_action_text "nullable"
+        uuid next_action_owner_id FK "nullable"
+        date next_action_due "nullable"
+        enum category "nullable"
+        string source_reference "nullable"
+        boolean confidential
+        uuid created_by_user_id FK "nullable"
+        integer version
+        datetime created_at
+        datetime updated_at
     }
-    CONTRACT_VERSIONS {
+    contract_versions {
         uuid id PK
         uuid contract_id FK
-        int version_no "unique per contract"
-        string version_status "DRAFT|APPROVED|SUPERSEDED"
-        bool is_signed "default false"
+        integer version_no
+        enum version_status
+        boolean is_signed
         string file_name
         string mime_type
-        bigint size_bytes
-        string sha256
+        biginteger size_bytes
+        char sha256
         string note "nullable"
         uuid uploaded_by FK
-        timestamptz uploaded_at
+        datetime uploaded_at
     }
-    CONTRACT_VERSION_FILES {
+    contract_version_files {
         uuid version_id PK,FK
-        bytea content "1B..20MB"
-        timestamptz created_at
+        largebinary content
+        datetime created_at
     }
-    CONTRACT_APPROVALS {
+    contract_approvals {
         uuid id PK
         uuid contract_id FK
         uuid approver_user_id FK
-        string approver_role
-        int sequence
-        string status "PENDING|IN_REVIEW|DONE|RETURNED"
-        date due_date
+        enum approver_role
+        integer sequence
+        enum status
+        date due_date "nullable"
+        datetime created_at
+        datetime updated_at
     }
-    AUDIT_EVENTS {
+    audit_events {
         uuid id PK
         string entity_type
         uuid entity_id
-        uuid contract_id "nullable"
-        string action
+        uuid contract_id FK "nullable"
+        enum action
         uuid actor_user_id FK
-        timestamptz occurred_at
+        datetime occurred_at
         jsonb details
+    }
+    idempotency_keys {
+        uuid id PK
+        uuid actor_user_id FK
+        string method
+        string path
+        string idempotency_key
+        char request_hash
+        integer status_code
+        jsonb response_body
+        datetime created_at
+        datetime expires_at
     }
 ```
 
+### Columns added after the initial schema
+
+| Column | Migration | Purpose |
+|---|---|---|
+| `contracts.effective_date`, `contract_versions.is_signed` | `0005_workflow_and_status_guards` | Signing and activation rules (AC-10.23/10.24) |
+| `contracts.version`, `suppliers.version`, `users.version`; table `idempotency_keys` | `0006_optimistic_locking_and_idempotency` | `If-Match` and `Idempotency-Key` ([ADR-0008](adr/0008-optimistic-locking-and-idempotency.md)) |
+| `contracts.category`, `contracts.source_reference` | `0007_contract_category_and_source_reference` | Fixed category list; legacy SharePoint link ([ADR-0009](adr/0009-legacy-sharepoint-link-reference-only.md)) |
+| `contracts.confidential`, `contracts.created_by_user_id` | `0008_contract_confidential_and_created_by` | Confidential contracts; creator counts as assigned ([ADR-0001](adr/0001-visibility-scoped-and-confidential.md)) |
+
 ## Enumerations
 
-| Enum | Values |
+| Enum (Python) | Values |
 |---|---|
-| `user_role` | PROCUREMENT, LEGAL, FINANCE, SECURITY, BUSINESS_OWNER, ADMIN |
-| `supplier_status` | ACTIVE, INACTIVE |
-| `contract_status` | DRAFT, IN_REVIEW, APPROVED, SIGNED, ACTIVE, TERMINATED (Expired is **derived**: expiry_date < today) |
-| `contract_type` | SERVICES, LICENCE, SLA, SUPPLY, OTHER |
-| `version_status` | DRAFT, APPROVED, SUPERSEDED |
-| `approval_status` | PENDING, IN_REVIEW, DONE, RETURNED |
-| `audit_action` | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED, PERMISSION_DENIED, APPROVAL_DECIDED, VERSION_APPROVED, SIGNED_COPY_UPLOADED |
+| `UserRole` | PROCUREMENT, LEGAL, FINANCE, SECURITY, BUSINESS_OWNER, ADMIN |
+| `SupplierStatus` | ACTIVE, INACTIVE |
+| `ContractStatus` | DRAFT, IN_REVIEW, APPROVED, SIGNED, ACTIVE, TERMINATED (Expired is **derived**: `expiry_date < today`) |
+| `ContractType` | SERVICES, LICENCE, SLA, SUPPLY, OTHER |
+| `ContractCategory` | IT_SERVICES, SOFTWARE, CLOUD_HOSTING, FACILITIES, CONSULTING, LOGISTICS, PRINTING, EQUIPMENT, OTHER (required on create; cannot be cleared) |
+| `VersionStatus` | DRAFT, APPROVED, SUPERSEDED |
+| `ApprovalStatus` | PENDING, IN_REVIEW, DONE, RETURNED (`PUT /approvers` accepts only PENDING, IN_REVIEW) |
+| `ApproverRole` | PROCUREMENT, LEGAL, FINANCE, SECURITY |
+| `AuditAction` | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED, PERMISSION_DENIED, APPROVAL_DECIDED, VERSION_APPROVED, SIGNED_COPY_UPLOADED |
 
 ## Key constraints
 
-- `users`: `UNIQUE (email)` plus functional unique index `uq_users_lower_email` on `lower(email)` (`0003_user_management.py`) for case-insensitive uniqueness; `email` max 254 chars.
-- `contracts.notice_deadline` is a generated column: `GENERATED ALWAYS AS (expiry_date - notice_period_days) STORED` (BR-1).
-- `CHECK (expiry_date > start_date)`, `CHECK (notice_period_days >= 0)`, `CHECK (effective_date IS NULL OR effective_date < expiry_date)` (`0005_workflow_and_status_guards.py`).
-- `UNIQUE (contract_id, version_no)` on versions. The version number is assigned with `SELECT … FOR UPDATE` on the contract row, so concurrent uploads get distinct numbers (AC-9.7).
-- `UNIQUE (contract_id) WHERE version_status = 'APPROVED'`, a partial index: at most one approved version per contract (BR-10).
-- `UNIQUE (contract_id, approver_user_id)` on approvals (AC-10.4).
-- No self-approval (BR-11) is enforced in the service layer. A trigger is optional.
-- Suppliers: `UNIQUE (lower(name), country)` and `UNIQUE (erp_reference)`.
-- `audit_events`: append-only via PostgreSQL trigger `trg_audit_events_append_only` (`BEFORE UPDATE OR DELETE`) and `northstar_app` role grants (`INSERT`/`SELECT` only, AC-X.2).
-- `contract_version_files`: stores document bytes (`BYTEA`, `CHECK (octet_length(content) > 0 AND octet_length(content) <= 20971520)`) separately from `contract_versions` metadata; the application DB role has INSERT/SELECT only.
-- Indexes: `contracts(notice_deadline)`, `contracts(owner_user_id)`, `contract_approvals(approver_user_id, status)`, plus trigram indexes on `contracts.title` and `suppliers.name` for search.
+- `users`: `UNIQUE (email)` plus functional unique index `uq_users_lower_email` on `lower(email)` (case-insensitive); `email` max 254 characters.
+- `contracts.notice_deadline` is generated: `GENERATED ALWAYS AS (expiry_date - notice_period_days) STORED` (BR-1).
+- `contracts` checks: `expiry_date > start_date`; `effective_date IS NULL OR effective_date < expiry_date`; `notice_period_days >= 0`; `value IS NULL OR value >= 0`; `currency` matches `^[A-Z]{3}$`; `source_reference IS NULL OR source_reference ~ '^https://[^[:space:]]+$'`.
+- `contract_versions`: `UNIQUE (contract_id, version_no)`, `version_no >= 1`, `size_bytes` 1 B–20 MB; partial unique index: at most one `APPROVED` version per contract (BR-10). Version numbers are assigned under `SELECT … FOR UPDATE` on the contract row (AC-9.7).
+- `contract_version_files`: document bytes (`BYTEA`, 1 B–20 MB) separate from metadata, one row per version.
+- `contract_approvals`: `UNIQUE (contract_id, approver_user_id)` (AC-10.4), `sequence >= 1`. No self-approval (BR-11) is enforced in the service layer.
+- `suppliers`: `UNIQUE (lower(name), country)` and `UNIQUE (erp_reference)`.
+- `idempotency_keys`: `UNIQUE (actor_user_id, method, path, idempotency_key)`; index on `expires_at` (24 h TTL).
+- `audit_events`: append-only via trigger `trg_audit_events_append_only` (`BEFORE UPDATE OR DELETE`) and `northstar_app` role grants (`INSERT`/`SELECT` only).
+- Indexes: `contracts(notice_deadline)`, `contracts(owner_user_id)`, `contracts(created_by_user_id)`, `contract_approvals(approver_user_id, status)`, trigram (GIN) indexes on `contracts.title` and `suppliers.name` (search and duplicate check).
 
-## Visibility predicate (BR-7) – one SQL fragment used everywhere
+## Derived values
+
+### Visibility predicate (BR-7) – one SQL fragment used everywhere
+
+`visibility_predicate(user)` in `backend/app/contracts/repository.py`:
 
 ```sql
--- :mode = settings.VISIBILITY_MODE ('SCOPED' by default, or 'ALL'), :uid = user id, :role = user role
+-- :mode = VISIBILITY_MODE ('SCOPED' default, or 'ALL'), :uid = user id, :role = user role
 ( :role = 'ADMIN'
   OR (NOT c.confidential AND (:mode = 'ALL' OR :role = 'PROCUREMENT'))
   OR c.owner_user_id = :uid
@@ -136,7 +183,7 @@ erDiagram
              WHERE a.contract_id = c.id AND a.approver_user_id = :uid) )
 ```
 
-## Bucket expression (BR-2 to BR-6, BR-12)
+### Bucket and Awaiting me (BR-2 to BR-6, BR-12)
 
 ```sql
 -- :today = current date in Europe/Luxembourg
@@ -151,9 +198,19 @@ EXISTS (SELECT 1 FROM contract_approvals a
           AND a.status IN ('PENDING','IN_REVIEW')) AS awaiting_me
 ```
 
+### Setup incomplete (resume)
+
+A `DRAFT` or `IN_REVIEW` contract without at least one version **and** at least one approver has
+`setup_incomplete = true` (`sql_setup_incomplete_expr`); the UI shows "Setup incomplete" and **Continue setup**.
+
 ## Seed data (today = 28 Nov 2026)
 
-### Users (password for all: `Northstar#2026` – demo only)
+Loaded by `backend/seed.py` (idempotent; adds C7 to an older seeded database). These tables must match the test
+baseline in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md#test-baseline).
+
+### Users
+
+All seed users share the password set in `SEED_USER_PASSWORD` in `backend/.env` (demo only).
 
 | Key | Name | Email | Role | Department |
 |---|---|---|---|---|
@@ -168,27 +225,32 @@ EXISTS (SELECT 1 FROM contract_approvals a
 
 ### Suppliers
 
-| Code | Name | Country | Category |
-|---|---|---|---|
-| SUP-0001 | Apex IT Services | LU | IT Services |
-| SUP-0002 | Orbit Logistics | BE | Logistics |
-| SUP-0003 | Vertex Software | DE | Software |
-| SUP-0004 | Northwind Cloud | FR | Cloud Hosting |
-| SUP-0005 | Meridian Facilities | LU | Facilities |
-| SUP-0006 | Helix Print | LU | Printing |
-| SUP-0007 | Lexis Partners LLP | LU | Legal Advisory |
+All seed suppliers have an ERP reference that exists in `backend/data/erp_suppliers.json`, so all are verified.
+The next generated code is `SUP-0008`.
+
+| Code | Name | Country | Category | ERP reference |
+|---|---|---|---|---|
+| SUP-0001 | Apex IT Services | LU | IT Services | ERP-VEND-10421 |
+| SUP-0002 | Orbit Logistics | BE | Logistics | ERP-VEND-10422 |
+| SUP-0003 | Vertex Software | DE | Software | ERP-VEND-10423 |
+| SUP-0004 | Northwind Cloud | FR | Cloud Hosting | ERP-VEND-10424 |
+| SUP-0005 | Meridian Facilities | LU | Facilities | ERP-VEND-10425 |
+| SUP-0006 | Helix Print | LU | Printing | ERP-VEND-10426 |
+| SUP-0007 | Lexis Partners LLP | LU | Legal Advisory | ERP-VEND-10427 |
 
 ### Contracts
 
-| Key | Ref | Title | Owner | Expiry | Notice (days) | Notice deadline | Days | Bucket | Status |
-|---|---|---|---|---|---|---|---|---|---|
-| C1 | NS-2026-0001 | Apex IT Services – Support Renewal | Kavya | 31 Mar 2027 | 60 | 30 Jan 2027 | 63 | Due soon | IN_REVIEW |
-| C2 | NS-2026-0002 | Orbit Logistics – Courier SLA | Tom | 31 Jan 2027 | 45 | 17 Dec 2026 | 19 | At risk | IN_REVIEW |
-| C3 | NS-2026-0003 | Vertex Software – Licence Renewal | Kavya | 21 May 2027 | 90 | 20 Feb 2027 | 84 | Due soon | IN_REVIEW |
-| C4 | NS-2026-0004 | Northwind Cloud – Hosting Services | Kavya | 4 Feb 2027 | 30 | 5 Jan 2027 | 38 | Due soon | IN_REVIEW |
-| C5 | NS-2026-0005 | Meridian Facilities – Cleaning Services | Tom | 30 Sep 2027 | 90 | 2 Jul 2027 | 216 | – | ACTIVE |
-| C6 | NS-2026-0006 | Helix Print – Office Printing | Tom | 15 Nov 2026 | 30 | 16 Oct 2026 | – | Expired | ACTIVE |
-| C7 | NS-2026-0007 | Lexis Partners – Legal Advisory Retainer (confidential) | Kavya | 30 Nov 2027 | 90 | 1 Sep 2027 | 277 | – | IN_REVIEW |
+The next generated reference is `NS-2026-0008`.
+
+| Key | Ref | Title | Owner | Category | Status | Expiry | Notice | Notice deadline | Days | Bucket | Confidential | Legacy link |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| C1 | NS-2026-0001 | Apex IT Services – Support Renewal | Kavya | IT_SERVICES | IN_REVIEW | 31 Mar 2027 | 60 | 30 Jan 2027 | 63 | Due soon | no | yes |
+| C2 | NS-2026-0002 | Orbit Logistics – Courier SLA | Tom | LOGISTICS | IN_REVIEW | 31 Jan 2027 | 45 | 17 Dec 2026 | 19 | At risk | no | yes |
+| C3 | NS-2026-0003 | Vertex Software – Licence Renewal | Kavya | SOFTWARE | IN_REVIEW | 21 May 2027 | 90 | 20 Feb 2027 | 84 | Due soon | no | yes |
+| C4 | NS-2026-0004 | Northwind Cloud – Hosting Services | Kavya | CLOUD_HOSTING | IN_REVIEW | 4 Feb 2027 | 30 | 5 Jan 2027 | 38 | Due soon | no | yes |
+| C5 | NS-2026-0005 | Meridian Facilities – Cleaning Services | Tom | FACILITIES | ACTIVE (effective 1 Oct 2025) | 30 Sep 2027 | 90 | 2 Jul 2027 | 216 | – | no | yes |
+| C6 | NS-2026-0006 | Helix Print – Office Printing | Tom | PRINTING | ACTIVE (effective 16 Nov 2024) | 15 Nov 2026 | 30 | 16 Oct 2026 | – | Expired | no | no |
+| C7 | NS-2026-0007 | Lexis Partners – Legal Advisory Retainer | Kavya | CONSULTING | IN_REVIEW | 30 Nov 2027 | 90 | 1 Sep 2027 | 277 | – | **yes** (created by Admin) | no |
 
 ### Next actions
 
@@ -204,15 +266,15 @@ EXISTS (SELECT 1 FROM contract_approvals a
 
 ### Approvals
 
-| Contract | Procurement (Meera) | Legal (Daniel) | Finance (Sofia) | Security (Lucas) |
+| Contract | Procurement (Meera) | Legal | Finance (Sofia) | Security (Lucas) |
 |---|---|---|---|---|
-| C1 | DONE | IN_REVIEW | PENDING | – |
-| C2 | PENDING | PENDING | – | – |
+| C1 | DONE | IN_REVIEW (Daniel) | PENDING | – |
+| C2 | PENDING | PENDING (Daniel) | – | – |
 | C3 | PENDING | – | – | PENDING |
 | C4 | DONE | – | PENDING | – |
 | C5 | DONE | – | DONE | – |
 | C6 | – | – | – | – |
-| C7 | – | PENDING (Nina) | – | – | – |
+| C7 | – | PENDING (Nina) | – | – |
 
 ### Versions
 
@@ -222,21 +284,12 @@ EXISTS (SELECT 1 FROM contract_approvals a
 | C2 | v1 APPROVED, v2 DRAFT – PDF |
 | C3 | v1 DRAFT – DOCX (no approved version → "Not approved" warning) |
 | C4 | v1 APPROVED – PDF |
-| C5 | v1 APPROVED (`is_signed = true`) – PDF |
+| C5 | v1 APPROVED, `is_signed = true` – PDF |
 | C6 | none (View source disabled) |
 | C7 | v1 DRAFT – PDF |
 
-### Resulting counts under VISIBILITY_MODE=SCOPED
+### Resulting counts
 
-`VISIBILITY_MODE=SCOPED` is enabled by default across the 7 seed contracts (`C1`–`C6` plus confidential `C7`). See `03-Acceptance-Criteria.md`.
-
-| User | Visible | Due soon | Awaiting me | At risk |
-|---|---|---|---|---|
-| Meera (Procurement) | C1–C6 (C7 hidden as confidential) | 3 (C1, C3, C4) | 2 (C2, C3) | 1 (C2) |
-| Daniel (Legal) | C1, C2 | 1 | 2 | 1 |
-| Sofia (Finance) | C1, C4, C5 | 2 | 2 | 0 |
-| Lucas (Security) | C3 | 1 | 1 | 0 |
-| Kavya (Owner) | C1, C3, C4, C7 | 3 | 0 | 0 |
-| Tom (Owner) | C2, C5, C6 | 0 | 0 | 1 |
-| Nina (Legal) | C7 | 0 | 1 | 0 |
-| Admin (Admin) | C1–C7 (all) | 3 | 0 | 1 |
+The expected tile counts per user under `SCOPED` (default) and `ALL` are in
+[03-Acceptance-Criteria.md §Test baseline](03-Acceptance-Criteria.md#test-baseline) and are asserted by
+`backend/tests/test_auth_and_visibility.py` and `backend/tests/test_workspace_and_search.py`.

@@ -1,73 +1,180 @@
 # API Specification – Northstar Contract Workspace MVP1
 
-The machine-readable contract is `openapi.yaml`. FastAPI also serves it at `/docs` (Swagger UI), and Postman can import it directly. This page is the readable summary.
+This page is the readable narrative. The machine-readable contract is [openapi.yaml](openapi.yaml), **generated
+from the code** by `backend/scripts/export_openapi.py` – never edit it by hand. FastAPI also serves the live spec at
+`/docs` (Swagger UI) and `/openapi.json`. Schemas, field types and validation limits are in `openapi.yaml`;
+this page covers what the schema cannot say: roles, visibility, error codes and concurrency rules.
 
-**Base URL:** `http://localhost:8000/api/v1`
-**Auth:** `Authorization: Bearer <JWT>` on everything except `POST /auth/login`
-**Write roles:** `PROCUREMENT`, `ADMIN`
-**Visibility (BR-7):** server setting `VISIBILITY_MODE` (**SCOPED** by default, or **ALL**). Under **SCOPED**, a user sees contracts they own, approve or hold the next action on; `PROCUREMENT` sees all non-confidential contracts; `ADMIN` sees all contracts including confidential ones. Any contract that is not visible returns **404**, never 403.
+| | |
+|---|---|
+| **Base URL** | `http://localhost:8000/api/v1` |
+| **Auth** | `Authorization: Bearer <JWT>` on everything except `POST /auth/login` and `GET /health`. Tokens last 15 minutes (`expires_in: 900`) |
+| **Write roles** | `PROCUREMENT`, `ADMIN` (dependency `require_role`); `/admin/users` is `ADMIN` only |
+| **Visibility** | `VISIBILITY_MODE` = `SCOPED` (default) or `ALL`, applied by `visibility_predicate` to every contract route ([ADR-0001](adr/0001-visibility-scoped-and-confidential.md)). A contract the caller cannot see returns **404 `CONTRACT_NOT_FOUND`**, never 403, and is audited as `PERMISSION_DENIED` |
+| **Error shape** | `{ "error": { "code": "UPPER_SNAKE", "message": "…", "details": [ { "field": "…", "issue": "…" } ] } }` for every 4xx/5xx |
 
-## 1. Endpoint catalogue
+## 1. Endpoints
 
-### Auth
+Roles: **any** = any signed-in user; **write** = `PROCUREMENT`, `ADMIN`; **visible** = any user who can see the contract.
+Headers: **IM** = `If-Match` required, **IM?** = `If-Match` optional, **IK** = `Idempotency-Key` accepted.
 
-| Method | Path | Purpose | Roles |
+### Auth and users
+
+| Method | Path | Purpose | Roles | Headers | Story |
+|---|---|---|---|---|---|
+| POST | `/auth/login` | Sign in → JWT; audited `LOGIN` | public | – | US-1 |
+| GET | `/auth/me` | Current user | any | – | US-1 |
+| GET | `/users?role=` | Active users, to pick owners and approvers | any | – | US-8, US-10 |
+| GET | `/admin/users?q=&role=&active=&page=&size=` | List / search users, including inactive | ADMIN | – | US-11 |
+| POST | `/admin/users` | Create user; audited `USER_CREATED` (no password logged) | ADMIN | IK | US-11 |
+| GET | `/admin/users/{user_id}` | One user | ADMIN | – | US-11 |
+| PATCH | `/admin/users/{user_id}` | Update profile, role, active state or password; audited `USER_UPDATED` | ADMIN | IM, IK | US-11 |
+
+### Workspace
+
+| Method | Path | Purpose | Roles | Headers | Story |
+|---|---|---|---|---|---|
+| GET | `/workspace/summary` | Tile counts `{as_of, due_soon, awaiting_me, at_risk}` | any (visible contracts only) | – | US-2 |
+| GET | `/contracts?q=&bucket=&page=&size=` | List / search visible contracts, nearest notice deadline first, expired last, 25 per page | any | – | US-3, US-4 |
+| GET | `/contracts/{contract_id}` | Detail incl. approvals, current version, `setup_incomplete` | visible | – | US-5 |
+| GET | `/contracts/{contract_id}/activity?limit=` | Recent audit events | visible | – | US-5 |
+| GET | `/contracts/{contract_id}/versions` | Version history, newest first | visible | – | US-6 |
+| GET | `/contracts/{contract_id}/versions/{version_id}/file` | Stream the document (inline PDF, attachment DOCX); audited `DOCUMENT_VIEWED` | visible | – | US-6 |
+
+### Suppliers and simulated ERP
+
+| Method | Path | Purpose | Roles | Headers | Story |
+|---|---|---|---|---|---|
+| GET | `/suppliers?q=&status=&page=&size=` | List / search suppliers | any | – | US-7 |
+| POST | `/suppliers` | Register supplier (`SUP-nnnn` generated); audited `SUPPLIER_CREATED` | write | IK | US-7 |
+| GET | `/suppliers/{supplier_id}` | One supplier, incl. `erp_verified` | any | – | US-7 |
+| PATCH | `/suppliers/{supplier_id}` | Update or deactivate (`status: INACTIVE`; no DELETE); audited `SUPPLIER_UPDATED` | write | IM, IK | US-7 |
+| GET | `/erp/suppliers?q=` | Search the **simulated** ERP supplier master; marks records already registered | write | – | US-7 |
+| GET | `/erp/suppliers/{erp_reference}` | One ERP record | write | – | US-7 |
+
+ERP rules ([ADR-0006](adr/0006-erp-optional-simulated-master.md)): `erp_reference` is optional; without it the
+supplier is `erp_verified: false` (*Unverified*). When given it must exist in ERP and name + country must match the
+ERP record. `ERP_MOCK_FAIL=true` simulates an outage.
+
+### Contracts, versions and approvers
+
+| Method | Path | Purpose | Roles | Headers | Story |
+|---|---|---|---|---|---|
+| GET | `/contracts/duplicate-check?supplier_id=&contract_type=&title=` | Warn-only: open, visible contracts with the same supplier and the same type or a similar title ([ADR-0005](adr/0005-duplicate-warning-not-block.md)) | write | – | US-8 |
+| POST | `/contracts` | Register contract (`DRAFT` or `IN_REVIEW`; `NS-YYYY-nnnn` generated); `duplicate_acknowledged` and `confidential` recorded in the `CONTRACT_CREATED` audit | write | IK | US-8 |
+| PATCH | `/contracts/{contract_id}` | Update fields under the edit rules ([ADR-0002](adr/0002-edit-rules-after-approval.md)); audited `CONTRACT_UPDATED` with `changed_fields`, `reset_approvals`, `confidential` | write + visible | IM, IK | US-8 |
+| POST | `/contracts/{contract_id}/versions` | Upload PDF/DOCX as `DRAFT`, or a signed copy (`is_signed=true`); multipart; audited `VERSION_UPLOADED` / `SIGNED_COPY_UPLOADED` | write + visible | IM, IK | US-9 |
+| GET | `/contracts/{contract_id}/approvers` | Approvers in sequence order | visible | – | US-10 |
+| PUT | `/contracts/{contract_id}/approvers` | Diff-update the approver list; decided approvers locked; audited `APPROVERS_ASSIGNED` with full before/after | write + visible | IM, IK | US-10 |
+| POST | `/contracts/{contract_id}/approvers/decision` | Signed-in approver records `DONE` or `RETURNED` (optional `note`, `expected_version_id`); all `DONE` promotes the latest draft to `APPROVED`; audited `APPROVAL_DECIDED` / `VERSION_APPROVED` | assigned approver | IM?, IK | US-10 |
+
+`GET /health` (no auth) returns `{"status": "ok"}`.
+
+## 2. Concurrency and retries
+
+Rules in [ADR-0008](adr/0008-optimistic-locking-and-idempotency.md); helpers in `backend/app/core/concurrency.py`.
+
+| Header | Direction | Rule |
+|---|---|---|
+| `ETag` | response | Strong ETag of the entity's integer `version`, e.g. `"3"`; also returned as `version` in the body. Exposed to the browser via CORS |
+| `If-Match` | request | Required on every update marked **IM** (`"3"` or `3`). Missing → `428 IF_MATCH_REQUIRED`; malformed → `422 INVALID_IF_MATCH`; stale → `409 STALE_CONTRACT_VERSION` / `STALE_SUPPLIER_VERSION` / `STALE_USER_VERSION` |
+| `Idempotency-Key` | request | Optional on mutating calls (**IK**), 1–128 characters. Stored per user + method + path for 24 h. Same key + same payload → stored response replayed; same key + different payload → `409 IDEMPOTENCY_KEY_REUSED` |
+| `Idempotency-Replayed: true` | response | The response is a replay of an earlier identical request |
+
+The decision endpoint accepts `If-Match` but does not require it; it uses `expected_version_id` instead
+(`409 DOCUMENT_CHANGED` if the document changed since the approver opened it).
+
+## 3. Error codes
+
+Every `AppError` raised in `backend/app`, plus the codes produced by the global handlers in
+`backend/app/core/exceptions.py`. Derived by searching the code (CC-02, 29 Nov 2026); update this table with every
+new code.
+
+### 401 / 403 / 404
+
+| HTTP | Code | Meaning | Raised in |
 |---|---|---|---|
-| POST | `/auth/login` | Sign in → JWT (15 min) | public |
-| GET | `/auth/me` | Current user | any |
-| GET | `/users?role=` | List active users (to pick owner / approver IDs) | any |
+| 401 | `UNAUTHORIZED` | Token missing, invalid or expired; account inactive; wrong email or password (same message for unknown email) | `auth/` |
+| 403 | `FORBIDDEN` | Role not allowed (write or ADMIN route); decision by a user who is not an assigned approver | `auth/dependencies.py`, `contracts/approver_service.py` |
+| 403 | `CONFIDENTIAL_UNSET_ADMIN_ONLY` | Non-Admin tried to remove the confidential flag; audited `PERMISSION_DENIED` ([ADR-0004](adr/0004-confidential-unset-admin-only.md)) | `contracts/service.py` |
+| 404 | `CONTRACT_NOT_FOUND` | Contract does not exist **or is not visible** to the caller | `contracts/` |
+| 404 | `SUPPLIER_NOT_FOUND` | Supplier ID not found | `suppliers/` |
+| 404 | `USER_NOT_FOUND` | `/admin/users/{id}` not found | `users/` |
+| 404 | `VERSION_NOT_FOUND` | Version ID not found on this contract | `contracts/version_service.py` |
+| 404 | `FILE_NOT_FOUND` | Version exists but its stored bytes are missing ("Document unavailable – contact Procurement") | `contracts/version_service.py` |
+| 404 | `ERP_REFERENCE_NOT_FOUND` | `GET /erp/suppliers/{ref}` – no such ERP record | `suppliers/erp_router.py` |
 
-### User Management (ADMIN only)
+### 409 Conflict
 
-| Method | Path | Purpose | Roles |
-|---|---|---|---|
-| GET | `/admin/users?q=&role=&active=&page=&size=` | List / search users (includes inactive accounts) | ADMIN |
-| POST | `/admin/users` | Create internal user account (`USER_CREATED` audit event) | ADMIN |
-| GET | `/admin/users/{id}` | Get user account details | ADMIN |
-| PATCH | `/admin/users/{id}` | Update user profile, role, active state, or reset password (`USER_UPDATED`) | ADMIN |
+| Code | Meaning | Raised in |
+|---|---|---|
+| `STALE_CONTRACT_VERSION`, `STALE_SUPPLIER_VERSION`, `STALE_USER_VERSION` | `If-Match` does not match the current version; reload and retry | `contracts/`, `suppliers/service.py`, `users/service.py` |
+| `IDEMPOTENCY_KEY_REUSED` | Same `Idempotency-Key` with a different payload | `core/concurrency.py` |
+| `DOCUMENT_CHANGED` | Decision sent for a document version that is no longer the latest (`expected_version_id`) | `contracts/approver_service.py` |
+| `DECIDED_APPROVER_LOCKED` | Tried to remove an approver who already decided (`DONE`/`RETURNED`) | `contracts/approver_service.py` |
+| `SUPPLIER_DUPLICATE` | Same supplier name (case-insensitive) in the same country | `suppliers/service.py` |
+| `ERP_REFERENCE_DUPLICATE` | ERP reference already assigned to another supplier | `suppliers/service.py` |
+| `USER_EMAIL_DUPLICATE` | User email already exists (case-insensitive) | `users/service.py` |
+| `SELF_DEACTIVATION_FORBIDDEN` | Admin tried to deactivate their own account | `users/service.py` |
+| `SELF_ROLE_CHANGE_FORBIDDEN` | Admin tried to remove their own `ADMIN` role | `users/service.py` |
 
-### Contract Workspace (used by the UI)
+### 413 / 415 / 428
 
-| Method | Path | Purpose | Story |
-|---|---|---|---|
-| GET | `/workspace/summary` | Tile counts `{due_soon, awaiting_me, at_risk}` | US-2 |
-| GET | `/contracts?q=&bucket=&page=&size=` | List / search visible contracts | US-3, US-4 |
-| GET | `/contracts/{id}` | Detail: owner, dates, status, next action, approvals, current version | US-5 |
-| GET | `/contracts/{id}/activity?limit=10` | Activity feed | US-5 |
-| GET | `/contracts/{id}/versions` | Version history | US-6 |
-| GET | `/contracts/{id}/versions/{vid}/file` | Stream the document (View source), audited | US-6 |
+| HTTP | Code | Meaning |
+|---|---|---|
+| 413 | `FILE_TOO_LARGE` | Upload over 20 MB |
+| 415 | `UNSUPPORTED_FILE_TYPE` | Not a valid PDF or DOCX (checked by content, not extension) |
+| 428 | `IF_MATCH_REQUIRED` | Update sent without `If-Match` |
 
-### Supplier Management (UI + API)
+### 422 Unprocessable
 
-| Method | Path | Purpose | Roles |
-|---|---|---|---|
-| POST | `/suppliers` | Register supplier | PROCUREMENT, ADMIN |
-| GET | `/suppliers?q=&status=` | List / search | any |
-| GET | `/suppliers/{id}` | Get one | any |
-| PATCH | `/suppliers/{id}` | Update / deactivate (`status: INACTIVE`) | PROCUREMENT, ADMIN |
-| GET | `/erp/suppliers?q=` | Search the **simulated** ERP supplier master; marks records already registered | PROCUREMENT, ADMIN |
-| GET | `/erp/suppliers/{erp_reference}` | One ERP record (`404 ERP_REFERENCE_NOT_FOUND`) | PROCUREMENT, ADMIN |
+| Code | Meaning |
+|---|---|
+| `VALIDATION_ERROR` | Schema or field error (Pydantic, `extra="forbid"`); also an invalid decision value |
+| `READ_ONLY_FIELD` | Client sent `notice_deadline`, `contract_ref` or `supplier_code` |
+| `INVALID_IF_MATCH` | `If-Match` is not a positive integer or ETag |
+| `INVALID_IDEMPOTENCY_KEY` | `Idempotency-Key` empty or longer than 128 characters |
+| `INVALID_DATE_RANGE` | `expiry_date` ≤ `start_date` |
+| `INVALID_EFFECTIVE_DATE` | `effective_date` ≥ `expiry_date` |
+| `NOTICE_BEFORE_START` | Calculated notice deadline is before `start_date` |
+| `SUPPLIER_NOT_FOUND` | Contract refers to a supplier that does not exist |
+| `SUPPLIER_INACTIVE` | Contract for an inactive supplier |
+| `OWNER_NOT_FOUND`, `USER_NOT_FOUND` | Referenced owner / next-action owner / approver user does not exist |
+| `AMENDMENT_REQUIRED` | Date or commercial field changed on an `APPROVED`/`SIGNED`/`ACTIVE`/`TERMINATED` contract ([ADR-0002](adr/0002-edit-rules-after-approval.md)) |
+| `SELF_APPROVAL_NOT_ALLOWED` | Owner in the approver list, owner deciding on their own contract, or new owner who is already an approver (BR-11) |
+| `DUPLICATE_APPROVER` | Same user twice in the approver list |
+| `APPROVAL_DECISION_NOT_ALLOWED` | `DONE`/`RETURNED` sent through `PUT /approvers` instead of the decision endpoint |
+| `APPROVALS_LOCKED` | Approvers changed on a `SIGNED`, `ACTIVE` or `TERMINATED` contract |
+| `NO_DOCUMENT_TO_APPROVE` | Decision `DONE` before any version exists |
+| `VERSION_APPROVAL_REQUIRES_REVIEW` | Version uploaded directly as `APPROVED` |
+| `SIGNED_COPY_REQUIRES_APPROVAL` | Signed copy uploaded before all reviews are `DONE` and a version is `APPROVED` |
+| `REVIEWS_INCOMPLETE` | Status `APPROVED`/`SIGNED`/`ACTIVE` before all reviews are `DONE` |
+| `APPROVED_VERSION_REQUIRED` | Status `APPROVED`/`SIGNED`/`ACTIVE` without an `APPROVED` version |
+| `SIGNED_COPY_REQUIRED` | Status `SIGNED`/`ACTIVE` without a signed copy |
+| `EFFECTIVE_DATE_REQUIRED` | Status `SIGNED`/`ACTIVE` without `effective_date` |
+| `EFFECTIVE_DATE_IN_FUTURE` | Status `ACTIVE` before `effective_date` |
+| `INVALID_STATUS_TRANSITION` | Transition not allowed (new contracts start in `DRAFT` or `IN_REVIEW`) |
+| `EMPTY_FILE` | 0-byte upload |
+| `ERP_REFERENCE_NOT_FOUND` | Supplier's `erp_reference` is not in the ERP master |
+| `ERP_DATA_MISMATCH` | Supplier name or country differs from ERP (ERP wins) |
 
-ERP rules: `erp_reference` is optional (no reference → `erp_verified: false`, shown as *Unverified*). When given on create/update it must exist in ERP (`422 ERP_REFERENCE_NOT_FOUND`) and name + country must match the ERP record (`422 ERP_DATA_MISMATCH`). `ERP_MOCK_FAIL=true` simulates an outage (`503 ERP_UNAVAILABLE`).
+### 5xx
 
-### Contract Creation (UI + API)
+| HTTP | Code | Meaning |
+|---|---|---|
+| 500 | `INTERNAL_ERROR` | Unexpected error (no details leaked) |
+| 503 | `ERP_UNAVAILABLE` | Simulated ERP outage (`ERP_MOCK_FAIL=true`) |
+| 503 | `STORAGE_UNAVAILABLE` | Document storage write failed; transaction rolled back |
 
-| Method | Path | Purpose | Roles |
-|---|---|---|---|
-| POST | `/contracts` | Register contract (`DRAFT` or `IN_REVIEW`); optional `duplicate_acknowledged` is recorded in the audit | PROCUREMENT, ADMIN |
-| GET | `/contracts/duplicate-check?supplier_id=&contract_type=&title=` | Warn-only: open, visible contracts with the same supplier and same type or similar title | PROCUREMENT, ADMIN |
-| PATCH | `/contracts/{id}` | Update contract fields (If-Match required). DRAFT/IN_REVIEW: date or commercial changes reset completed reviews. APPROVED+: dates and commercial terms → `422 AMENDMENT_REQUIRED`. Owner who is an approver → `422 SELF_APPROVAL_NOT_ALLOWED`. Confidential true → false by non-Admin → `403 CONFIDENTIAL_UNSET_ADMIN_ONLY` | PROCUREMENT, ADMIN |
-| POST | `/contracts/{id}/versions` | Upload PDF/DOCX `DRAFT` or signed copy (`is_signed=true`) | PROCUREMENT, ADMIN |
-| GET | `/contracts/{id}/approvers` | List approvers | visible |
-| PUT | `/contracts/{id}/approvers` | Replace approver list | PROCUREMENT, ADMIN |
-| POST | `/contracts/{id}/approvers/decision` | Submit assigned reviewer's `DONE` or `RETURNED` decision | assigned approver |
+Fallbacks for framework `HTTPException`s: `CONFLICT` (409), `HTTP_ERROR` (other statuses).
 
-## 2. Example payloads
+## 4. Example payloads
 
 ### Register supplier
 
 ```http
 POST /api/v1/suppliers
+Idempotency-Key: 6f1c…
 {
   "name": "Apex IT Services",
   "country": "LU",
@@ -76,13 +183,15 @@ POST /api/v1/suppliers
   "contact_name": "Marc Schmit",
   "contact_email": "contracts@apex-it.test"
 }
-→ 201 { "id": "…", "supplier_code": "SUP-0001", "status": "ACTIVE", … }
+→ 201  ETag: "1"
+{ "id": "…", "supplier_code": "SUP-0001", "status": "ACTIVE", "erp_verified": true, "version": 1, … }
 ```
 
 ### Register contract
 
 ```http
 POST /api/v1/contracts
+Idempotency-Key: 9b2e…
 {
   "title": "Apex IT Services – Support Renewal",
   "supplier_id": "<SUP-0001 id>",
@@ -97,45 +206,66 @@ POST /api/v1/contracts
   "next_action_owner_id": "<Sofia Marques id>",
   "next_action_due": "2026-12-15",
   "category": "IT_SERVICES",
-  "source_reference": "https://northstar.sharepoint.com/sites/procurement/contracts/NS-2026-0001"
+  "source_reference": "https://northstar.sharepoint.com/sites/procurement/contracts/NS-2026-0001",
+  "confidential": false,
+  "duplicate_acknowledged": false
 }
-→ 201 { "contract_ref": "NS-2026-0001", "notice_deadline": "2027-01-30", "bucket": "DUE_SOON", … }
+→ 201  ETag: "1"
+{ "contract_ref": "NS-2026-0008", "notice_deadline": "2027-01-30", "bucket": "DUE_SOON", "setup_incomplete": true, … }
+```
+
+### Edit an approved contract (refused)
+
+```http
+PATCH /api/v1/contracts/{C5 id}
+If-Match: "1"
+{ "value": 70000 }
+→ 422
+{ "error": { "code": "AMENDMENT_REQUIRED",
+  "message": "This contract is approved. Dates and commercial terms change through an amendment.",
+  "details": [ { "field": "value", "issue": "locked after approval" } ] } }
 ```
 
 ### Upload version
 
 ```http
 POST /api/v1/contracts/{id}/versions   (multipart/form-data)
-file=@Apex_Support_Renewal_v3.pdf
+If-Match: "4"
+file=@Apex_Support_Renewal_v4.pdf
 version_status=DRAFT
 is_signed=false
-→ 201 { "version_no": 3, "version_status": "DRAFT", "is_signed": false, "sha256": "…" }
-   (uploading a non-signed DRAFT resets prior DONE/RETURNED reviews to PENDING;
-    the latest DRAFT is promoted to APPROVED only when all assigned approvers submit DONE)
+→ 201 { "version_no": 4, "version_status": "DRAFT", "is_signed": false, "sha256": "…" }
+   (a non-signed DRAFT resets prior DONE/RETURNED reviews to PENDING; an APPROVED contract returns to IN_REVIEW)
 ```
 
-### Assign approvers
+### Manage approvers
 
 ```http
 PUT /api/v1/contracts/{id}/approvers
+If-Match: "5"
 { "approvers": [
   { "approver_user_id": "<Meera>",  "approver_role": "PROCUREMENT", "sequence": 1, "status": "IN_REVIEW" },
   { "approver_user_id": "<Daniel>", "approver_role": "LEGAL",       "sequence": 2, "status": "IN_REVIEW", "due_date": "2026-12-10" },
   { "approver_user_id": "<Sofia>",  "approver_role": "FINANCE",     "sequence": 3, "status": "PENDING",   "due_date": "2026-12-15" }
 ]}
 → 200 [ … ]
-   (diff-updates rows in place, preserves existing DONE/RETURNED decisions for retained approvers,
-    locks edits on SIGNED/ACTIVE/TERMINATED contracts, and records previous/current/added/removed/updated diff in audit)
 ```
 
 ### Submit approval decision
 
 ```http
 POST /api/v1/contracts/{id}/approvers/decision
-{ "decision": "DONE", "note": "Reviewed and approved" }
+Idempotency-Key: 2d7a…
+{ "decision": "DONE", "note": "Reviewed and approved", "expected_version_id": "<latest version id>" }
 → 200 [ … ]
-   (when all assigned approvers reach DONE, promotes the latest unsigned DRAFT to APPROVED,
-    marks any prior APPROVED version SUPERSEDED, and moves contract status to APPROVED)
+```
+
+### Duplicate check
+
+```http
+GET /api/v1/contracts/duplicate-check?supplier_id=<SUP-0001 id>&contract_type=SERVICES
+→ 200 [ { "id": "…", "contract_ref": "NS-2026-0001", "title": "Apex IT Services – Support Renewal",
+          "contract_type": "SERVICES", "status": "IN_REVIEW", "expiry_date": "2027-03-31" } ]
 ```
 
 ### Workspace summary
@@ -148,84 +278,26 @@ GET /api/v1/workspace/summary        (as Meera)
 ### User management (ADMIN only)
 
 ```http
-POST /api/v1/admin/users
-{
-  "full_name": "Priya Nair",
-  "email": "priya.nair@northstar.test",
-  "role": "FINANCE",
-  "department": "FP&A",
-  "password": "Northstar#User2026",
-  "active": true
-}
-→ 201 { "id": "…", "email": "priya.nair@northstar.test", "role": "FINANCE", "active": true, … }
-```
-
-```http
 PATCH /api/v1/admin/users/{id}
-{
-  "department": "Corporate Finance",
-  "active": false
-}
-→ 200 { "id": "…", "department": "Corporate Finance", "active": false, … }
+If-Match: "2"
+{ "department": "Corporate Finance", "active": false }
+→ 200 { "id": "…", "department": "Corporate Finance", "active": false, "version": 3, … }
 ```
 
-## 3. Error codes
+## 5. Postman collection
 
-All errors use the shape `{ "error": { "code", "message", "details": [ {field, issue} ] } }`.
+[`postman/Northstar-MVP1.postman_collection.json`](../postman/Northstar-MVP1.postman_collection.json) – folders
+Auth, Suppliers, Contracts, Versions, Approvers, Workspace. Every PATCH/PUT reads the current `ETag` in a
+pre-request script and sends `If-Match`. Run with Newman as described in [09-Test-Evidence.md](09-Test-Evidence.md).
 
-| HTTP | Code | When |
-|---|---|---|
-| 401 | `UNAUTHORIZED` | Token missing, invalid or expired; bad login |
-| 403 | `FORBIDDEN` | Role not allowed to write or access ADMIN endpoints |
-| 404 | `CONTRACT_NOT_FOUND` | Contract does not exist **or is not visible** |
-| 404 | `SUPPLIER_NOT_FOUND`, `VERSION_NOT_FOUND`, `FILE_NOT_FOUND`, `USER_NOT_FOUND` | Resource ID not found (`/admin/users/{id}` returns `USER_NOT_FOUND`) |
-| 409 | `SUPPLIER_DUPLICATE` | Same name (case-insensitive) and same country |
-| 409 | `ERP_REFERENCE_DUPLICATE` | ERP reference already used |
-| 409 | `USER_EMAIL_DUPLICATE` | User email already exists (case-insensitive) |
-| 409 | `SELF_DEACTIVATION_FORBIDDEN` | Admin attempted to deactivate their own account |
-| 409 | `SELF_ROLE_CHANGE_FORBIDDEN` | Admin attempted to remove their own `ADMIN` role |
-| 409 | `DECIDED_APPROVER_LOCKED` | Attempted to remove an approver who has already decided (`DONE` or `RETURNED`) |
-| 413 | `FILE_TOO_LARGE` | > 20 MB |
-| 415 | `UNSUPPORTED_FILE_TYPE` | Not PDF/DOCX (checked by content sniffing, not by extension) |
-| 422 | `VALIDATION_ERROR` | Schema / field errors |
-| 422 | `INVALID_DATE_RANGE` | expiry_date ≤ start_date |
-| 422 | `INVALID_EFFECTIVE_DATE` | effective_date ≥ expiry_date |
-| 422 | `NOTICE_BEFORE_START` | Calculated notice deadline < start_date |
-| 422 | `SUPPLIER_INACTIVE` | Contract linked to an inactive supplier |
-| 422 | `OWNER_NOT_FOUND`, `USER_NOT_FOUND` | Unknown user ID |
-| 422 | `READ_ONLY_FIELD` | Client sent `notice_deadline`, `contract_ref` or `supplier_code` |
-| 422 | `SELF_APPROVAL_NOT_ALLOWED` | Owner in approver list or attempted self-decision (BR-11) |
-| 422 | `DUPLICATE_APPROVER` | Same user twice |
-| 422 | `APPROVAL_DECISION_NOT_ALLOWED` | Attempted to set `DONE` or `RETURNED` via `PUT /approvers` |
-| 422 | `APPROVALS_LOCKED` | Attempted to modify approvers on a `SIGNED`, `ACTIVE`, or `TERMINATED` contract |
-| 422 | `NO_DOCUMENT_TO_APPROVE` | Reviewer submitted `DONE` before any version was uploaded |
-| 422 | `VERSION_APPROVAL_REQUIRES_REVIEW` | Attempted to upload a version directly as `APPROVED` |
-| 422 | `SIGNED_COPY_REQUIRES_APPROVAL` | Attempted to upload `is_signed=true` before all reviews are `DONE` and a version is `APPROVED` |
-| 422 | `REVIEWS_INCOMPLETE` | Attempted to set `APPROVED`/`SIGNED`/`ACTIVE` before all assigned reviews are `DONE` |
-| 422 | `APPROVED_VERSION_REQUIRED` | Attempted to set `APPROVED`/`SIGNED`/`ACTIVE` without an `APPROVED` version |
-| 422 | `SIGNED_COPY_REQUIRED` | Attempted to set `SIGNED` or `ACTIVE` without a signed version (`is_signed=true`) |
-| 422 | `EFFECTIVE_DATE_REQUIRED` | Attempted to set `SIGNED` or `ACTIVE` without `effective_date` |
-| 422 | `EFFECTIVE_DATE_IN_FUTURE` | Attempted to set `ACTIVE` when `effective_date > today` |
-| 422 | `INVALID_STATUS_TRANSITION` | Disallowed contract status transition |
-| 422 | `EMPTY_FILE` | 0-byte upload |
-| 503 | `STORAGE_UNAVAILABLE` | Document storage write failed (transaction rolled back) |
+## 6. Implementation notes (FastAPI)
 
-## 4. Postman collection outline
-
-Folders, run in order with collection variables `{{token_meera}}`, `{{token_daniel}}` and so on:
-
-1. **Auth** – log in as each seed user; bad password; no token.
-2. **Suppliers** – create; duplicate (409); missing field (422); Legal create (403); deactivate.
-3. **Contracts** – create; bad date range; notice before start; inactive supplier; send `notice_deadline` (422); Finance create (403).
-4. **Versions** – upload PDF/DOCX `DRAFT` versions; `.exe` (415); 21 MB (413); empty (422).
-5. **Approvers** – assign; self-approval (422); duplicate (422); Business owner (403).
-6. **Workspace** – summary per user matches the count table in `03-Acceptance-Criteria.md`; bucket filters; search; Daniel → C5 detail and file (200 under ALL; a separate SCOPED run expects 404).
-
-## 5. Implementation notes (FastAPI)
-
-- A single dependency, `get_current_user()`, plus a single repository function, `visible_contracts(user)`, which reads `settings.VISIBILITY_MODE` (ALL | SCOPED). It is used by the list, summary, detail, activity, versions and file routes.
-- `today()` comes from one helper using `zoneinfo("Europe/Luxembourg")`. Tests freeze it to 2026-11-28.
-- Uploads: stream to a temp file, check size and magic bytes, compute SHA-256, then write the `contract_versions` metadata row and `contract_version_files` BYTEA bytes in one DB transaction. Delete the temp file on completion or failure.
-- Pydantic models use `extra="forbid"`, so read-only and unknown fields are rejected.
-- All email fields (`LoginRequest.email`, `UserCreate.email`, `UserUpdate.email`, `SupplierCreate.contact_email`, `SupplierUpdate.contact_email`) validate RFC syntax (allowing `.test` domains), trim whitespace, enforce max length `254`, and surface clean `422 VALIDATION_ERROR` messages without Pydantic `"Value error, "` prefixes.
-- `SupplierCreate.country` and `SupplierUpdate.country` trim and uppercase input, validate against all 249 official ISO 3166-1 alpha-2 country codes (`countries.py`), and return `422 VALIDATION_ERROR` (`field: "country"`) with `"Country is mandatory."` for blank/`null` values or `"Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US)."` for invalid codes.
+- Code by domain: router → service → repository (`backend/app/<domain>/`). Routers hold no business logic.
+- `get_current_user()` and `require_role(...)` guard every route; `valid_visible_contract` is the dependency for
+  contract sub-resources; `visibility_predicate(user)` reads `VISIBILITY_MODE`.
+- `business_today()` uses `zoneinfo("Europe/Luxembourg")`; tests freeze it to 2026-11-28.
+- Uploads: size and magic-byte checks, SHA-256, then the `contract_versions` row and `contract_version_files` bytes in
+  one transaction.
+- Pydantic `StrictSchema` (`extra="forbid"`) rejects read-only and unknown fields. Email fields validate syntax
+  (allowing `.test`), trim and cap at 254 characters. Supplier `country` is uppercased and validated against the 249
+  ISO 3166-1 alpha-2 codes.
