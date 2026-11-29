@@ -19,6 +19,22 @@ class StartRenewalRequest(StrictSchema):
     reason: str = Field(..., min_length=1, max_length=2000)
 
 
+class RenewalReviewerIn(StrictSchema):
+    user_id: uuid.UUID
+    role: ApproverRole
+    sequence: int | None = Field(default=None, ge=1)
+
+
+class RenewalReviewersPutRequest(StrictSchema):
+    reviewers: list[RenewalReviewerIn] = Field(..., min_length=1)
+
+
+class RenewalReviewDecisionRequest(StrictSchema):
+    decision: ApprovalStatus
+    reason: str | None = Field(default=None, max_length=2000)
+    expected_version_id: uuid.UUID
+
+
 class RenewalReviewOut(StrictSchema):
     model_config = ConfigDict(from_attributes=True)
 

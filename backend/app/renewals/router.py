@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, Header, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, require_role
 from app.contracts.dependencies import valid_visible_contract
 from app.contracts.models import Contract
 from app.core.concurrency import (
@@ -13,13 +13,20 @@ from app.core.concurrency import (
     run_idempotent,
 )
 from app.core.database import get_db
+from app.core.enums import UserRole
 from app.renewals import service
 from app.renewals.dependencies import valid_visible_renewal_case
 from app.renewals.models import RenewalCase
-from app.renewals.schemas import RenewalCaseOut, StartRenewalRequest
+from app.renewals.schemas import (
+    RenewalCaseOut,
+    RenewalReviewDecisionRequest,
+    RenewalReviewersPutRequest,
+    StartRenewalRequest,
+)
 from app.users.models import User
 
 router = APIRouter(tags=["Renewals"])
+PROCUREMENT_ADMIN = require_role(UserRole.PROCUREMENT, UserRole.ADMIN)
 
 
 @router.post(
@@ -85,3 +92,121 @@ async def get_renewal_case(
     case, _ = resolved
     response.headers["ETag"] = format_etag(case.version)
     return RenewalCaseOut.model_validate(case)
+
+
+@router.put("/renewals/{renewal_id}/reviewers", response_model=RenewalCaseOut)
+async def put_renewal_reviewers(
+    payload: RenewalReviewersPutRequest,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    current_user: User = Depends(PROCUREMENT_ADMIN),
+    resolved: tuple[RenewalCase, Contract] = Depends(valid_visible_renewal_case),
+    db: AsyncSession = Depends(get_db),
+):
+    """Assign renewal reviewers (PROCUREMENT, ADMIN)."""
+    case, contract = resolved
+    expected_version = parse_if_match(if_match)
+
+    async def _exec():
+        updated = await service.assign_reviewers(
+            db,
+            case=case,
+            contract=contract,
+            reviewers=payload.reviewers,
+            actor=current_user,
+            expected_version=expected_version,
+            commit=False,
+        )
+        return RenewalCaseOut.model_validate(updated), {"ETag": format_etag(updated.version)}
+
+    return await run_idempotent(
+        db,
+        actor=current_user,
+        method="PUT",
+        path=f"/api/v1/renewals/{case.id}/reviewers",
+        idempotency_key=idempotency_key,
+        request_hash=compute_request_hash(
+            {"if_match": expected_version, "body": payload.model_dump(mode="json")}
+        ),
+        status_code=status.HTTP_200_OK,
+        execute=_exec,
+    )
+
+
+@router.post("/renewals/{renewal_id}/reviews/decision", response_model=RenewalCaseOut)
+async def post_renewal_review_decision(
+    payload: RenewalReviewDecisionRequest,
+    request: Request,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    current_user: User = Depends(get_current_user),
+    resolved: tuple[RenewalCase, Contract] = Depends(valid_visible_renewal_case),
+    db: AsyncSession = Depends(get_db),
+):
+    """Submit an assigned reviewer's DONE or RETURNED decision (T2, R2)."""
+    case, contract = resolved
+    expected_version = parse_if_match(if_match)
+
+    async def _exec():
+        updated = await service.submit_review_decision(
+            db,
+            case=case,
+            contract=contract,
+            decision=payload.decision,
+            reason=payload.reason,
+            expected_version_id=payload.expected_version_id,
+            actor=current_user,
+            expected_version=expected_version,
+            request_path=request.url.path,
+            request_method=request.method,
+            commit=False,
+        )
+        return RenewalCaseOut.model_validate(updated), {"ETag": format_etag(updated.version)}
+
+    return await run_idempotent(
+        db,
+        actor=current_user,
+        method="POST",
+        path=f"/api/v1/renewals/{case.id}/reviews/decision",
+        idempotency_key=idempotency_key,
+        request_hash=compute_request_hash(
+            {"if_match": expected_version, "body": payload.model_dump(mode="json")}
+        ),
+        status_code=status.HTTP_200_OK,
+        execute=_exec,
+    )
+
+
+@router.post("/renewals/{renewal_id}/resubmit", response_model=RenewalCaseOut)
+async def resubmit_renewal_case(
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    current_user: User = Depends(PROCUREMENT_ADMIN),
+    resolved: tuple[RenewalCase, Contract] = Depends(valid_visible_renewal_case),
+    db: AsyncSession = Depends(get_db),
+):
+    """Resubmit a returned renewal case on the current contract version (B2)."""
+    case, contract = resolved
+    expected_version = parse_if_match(if_match)
+
+    async def _exec():
+        updated = await service.resubmit_renewal(
+            db,
+            case=case,
+            contract=contract,
+            actor=current_user,
+            expected_version=expected_version,
+            commit=False,
+        )
+        return RenewalCaseOut.model_validate(updated), {"ETag": format_etag(updated.version)}
+
+    return await run_idempotent(
+        db,
+        actor=current_user,
+        method="POST",
+        path=f"/api/v1/renewals/{case.id}/resubmit",
+        idempotency_key=idempotency_key,
+        request_hash=compute_request_hash({"if_match": expected_version}),
+        status_code=status.HTTP_200_OK,
+        execute=_exec,
+    )

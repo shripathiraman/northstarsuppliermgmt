@@ -5,9 +5,10 @@ import uuid
 from sqlalchemy import select
 
 from app.auth.config import get_auth_settings
-from app.contracts.models import Contract
+from app.contracts.models import Contract, ContractVersion
 from app.core.audit import AuditEvent
 from app.core.enums import AuditAction
+from app.notifications.models import Notification
 from app.users.models import User
 
 
@@ -154,3 +155,234 @@ async def test_ac_13_3_start_renewal_eligibility_visibility_and_role_guards(
         headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{c7.version}"'},
     )
     assert hidden_resp.status_code == 404
+
+
+async def _start_c8_renewal(client, db_session, auth_headers, starter_email="kavya.rao@northstar.test"):
+    c8 = await _contract(db_session, "NS-2026-0008")
+    resp = await client.post(
+        f"/api/v1/contracts/{c8.id}/renewals",
+        json={"reason": "Pilot renewal review"},
+        headers={**auth_headers(starter_email), "If-Match": f'"{c8.version}"'},
+    )
+    assert resp.status_code == 201, resp.text
+    return c8, resp.json()
+
+
+async def test_ac_13_4_assign_reviewers_guards_and_notifications(
+    client, db_session, auth_headers
+):
+    """AC-13.4: Owner/starter cannot be reviewer; >=1 Finance/Legal required; notifies reviewers."""
+    c8, case = await _start_c8_renewal(client, db_session, auth_headers)
+    kavya = await _user(db_session, "kavya.rao@northstar.test")
+    daniel = await _user(db_session, "daniel.weber@northstar.test")  # LEGAL
+    sofia = await _user(db_session, "sofia.marques@northstar.test")  # FINANCE
+    lucas = await _user(db_session, "lucas.klein@northstar.test")  # SECURITY
+
+    # Owner cannot be reviewer
+    bad_owner = await client.put(
+        f"/api/v1/renewals/{case['id']}/reviewers",
+        json={"reviewers": [{"user_id": str(kavya.id), "role": "FINANCE"}]},
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{case["version"]}"'},
+    )
+    assert bad_owner.status_code == 422
+    assert bad_owner.json()["error"]["code"] == "REVIEWER_CONFLICT"
+
+    # At least one FINANCE or LEGAL required
+    bad_role = await client.put(
+        f"/api/v1/renewals/{case['id']}/reviewers",
+        json={"reviewers": [{"user_id": str(lucas.id), "role": "SECURITY"}]},
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{case["version"]}"'},
+    )
+    assert bad_role.status_code == 422
+    assert bad_role.json()["error"]["code"] == "REVIEWER_ROLE_REQUIRED"
+
+    # Valid assignment: Finance (Sofia) + Legal (Daniel)
+    ok = await client.put(
+        f"/api/v1/renewals/{case['id']}/reviewers",
+        json={
+            "reviewers": [
+                {"user_id": str(sofia.id), "role": "FINANCE", "sequence": 1},
+                {"user_id": str(daniel.id), "role": "LEGAL", "sequence": 2},
+            ]
+        },
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{case["version"]}"'},
+    )
+    assert ok.status_code == 200, ok.text
+    updated = ok.json()
+    assert updated["status"] == "IN_REVIEW"
+    assert len(updated["reviews"]) == 2
+    assert all(r["contract_version_id"] is not None for r in updated["reviews"])
+
+    # Notifications sent to Sofia and Daniel
+    for reviewer in (sofia, daniel):
+        note = await db_session.scalar(
+            select(Notification).where(
+                Notification.user_id == reviewer.id,
+                Notification.contract_id == c8.id,
+                Notification.event_type == "RENEWAL_REVIEW_ASSIGNED",
+            )
+        )
+        assert note is not None
+
+
+async def test_ac_13_5_review_decision_guards_and_version_binding(
+    client, db_session, auth_headers, monkeypatch
+):
+    """AC-13.5: Reviewer-only, RETURNED needs reason (R2), stale version -> 409, audit records version_no."""
+    monkeypatch.setattr(get_auth_settings(), "visibility_mode", "ALL")
+    c8, case = await _start_c8_renewal(client, db_session, auth_headers)
+    daniel = await _user(db_session, "daniel.weber@northstar.test")
+    sofia = await _user(db_session, "sofia.marques@northstar.test")
+    ver = await db_session.scalar(
+        select(ContractVersion).where(ContractVersion.contract_id == c8.id)
+    )
+    assert ver is not None
+
+    assigned = (
+        await client.put(
+            f"/api/v1/renewals/{case['id']}/reviewers",
+            json={
+                "reviewers": [
+                    {"user_id": str(sofia.id), "role": "FINANCE"},
+                    {"user_id": str(daniel.id), "role": "LEGAL"},
+                ]
+            },
+            headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{case["version"]}"'},
+        )
+    ).json()
+
+    # Non-reviewer gets 403 PERMISSION_DENIED
+    non_rev = await client.post(
+        f"/api/v1/renewals/{case['id']}/reviews/decision",
+        json={"decision": "DONE", "expected_version_id": str(ver.id)},
+        headers={**auth_headers("lucas.klein@northstar.test"), "If-Match": f'"{assigned["version"]}"'},
+    )
+    assert non_rev.status_code == 403
+    assert non_rev.json()["error"]["code"] == "PERMISSION_DENIED"
+
+    # RETURNED without reason -> 422 RETURN_REASON_REQUIRED
+    no_reason = await client.post(
+        f"/api/v1/renewals/{case['id']}/reviews/decision",
+        json={"decision": "RETURNED", "reason": "   ", "expected_version_id": str(ver.id)},
+        headers={**auth_headers("daniel.weber@northstar.test"), "If-Match": f'"{assigned["version"]}"'},
+    )
+    assert no_reason.status_code == 422
+    assert no_reason.json()["error"]["code"] == "RETURN_REASON_REQUIRED"
+
+    # Stale expected_version_id -> 409 DOCUMENT_CHANGED
+    stale = await client.post(
+        f"/api/v1/renewals/{case['id']}/reviews/decision",
+        json={"decision": "DONE", "expected_version_id": str(uuid.uuid4())},
+        headers={**auth_headers("daniel.weber@northstar.test"), "If-Match": f'"{assigned["version"]}"'},
+    )
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "DOCUMENT_CHANGED"
+
+    # Valid RETURNED moves case to OPEN
+    returned = await client.post(
+        f"/api/v1/renewals/{case['id']}/reviews/decision",
+        json={
+            "decision": "RETURNED",
+            "reason": "Clarify SLA penalty cap",
+            "expected_version_id": str(ver.id),
+        },
+        headers={**auth_headers("daniel.weber@northstar.test"), "If-Match": f'"{assigned["version"]}"'},
+    )
+    assert returned.status_code == 200, returned.text
+    assert returned.json()["status"] == "OPEN"
+
+    audit = await db_session.scalar(
+        select(AuditEvent).where(
+            AuditEvent.entity_id == uuid.UUID(case["id"]),
+            AuditEvent.action == AuditAction.RENEWAL_REVIEW_DECIDED,
+        )
+    )
+    assert audit is not None
+    assert audit.details["version_no"] == ver.version_no
+
+
+async def test_ac_13_6_resubmit_after_return_and_r2_on_contract_approvals(
+    client, db_session, auth_headers
+):
+    """AC-13.6: Resubmit (B2) resets reviews on current version; R2 enforced on contract approvals."""
+    c8, case = await _start_c8_renewal(client, db_session, auth_headers)
+    daniel = await _user(db_session, "daniel.weber@northstar.test")
+    sofia = await _user(db_session, "sofia.marques@northstar.test")
+    ver = await db_session.scalar(
+        select(ContractVersion).where(ContractVersion.contract_id == c8.id)
+    )
+    assert ver is not None
+
+    assigned = (
+        await client.put(
+            f"/api/v1/renewals/{case['id']}/reviewers",
+            json={
+                "reviewers": [
+                    {"user_id": str(sofia.id), "role": "FINANCE"},
+                    {"user_id": str(daniel.id), "role": "LEGAL"},
+                ]
+            },
+            headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{case["version"]}"'},
+        )
+    ).json()
+
+    # Cannot resubmit before a return (409)
+    premature = await client.post(
+        f"/api/v1/renewals/{case['id']}/resubmit",
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{assigned["version"]}"'},
+    )
+    assert premature.status_code == 409
+
+    # Daniel returns
+    returned = (
+        await client.post(
+            f"/api/v1/renewals/{case['id']}/reviews/decision",
+            json={
+                "decision": "RETURNED",
+                "reason": "Need updated pricing schedule",
+                "expected_version_id": str(ver.id),
+            },
+            headers={**auth_headers("daniel.weber@northstar.test"), "If-Match": f'"{assigned["version"]}"'},
+        )
+    ).json()
+
+    # Owner or reviewer cannot resubmit -> 403
+    for role_email in ("kavya.rao@northstar.test", "daniel.weber@northstar.test"):
+        forbidden = await client.post(
+            f"/api/v1/renewals/{case['id']}/resubmit",
+            headers={**auth_headers(role_email), "If-Match": f'"{returned["version"]}"'},
+        )
+        assert forbidden.status_code == 403
+
+    # Procurement resubmits -> IN_REVIEW, all reviews PENDING
+    resubmitted = await client.post(
+        f"/api/v1/renewals/{case['id']}/resubmit",
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{returned["version"]}"'},
+    )
+    assert resubmitted.status_code == 200, resubmitted.text
+    resub_body = resubmitted.json()
+    assert resub_body["status"] == "IN_REVIEW"
+    assert all(r["status"] == "PENDING" and r["decision_reason"] is None for r in resub_body["reviews"])
+
+    audit = await db_session.scalar(
+        select(AuditEvent).where(
+            AuditEvent.entity_id == uuid.UUID(case["id"]),
+            AuditEvent.action == AuditAction.RENEWAL_RESUBMITTED,
+        )
+    )
+    assert audit is not None
+    assert audit.details["previous_return_reasons"][0]["reason"] == "Need updated pricing schedule"
+
+    # R2 also enforced on POST /contracts/{id}/approvers/decision
+    c3 = await _contract(db_session, "NS-2026-0003")
+    c3_ver = await db_session.scalar(
+        select(ContractVersion).where(ContractVersion.contract_id == c3.id)
+    )
+    assert c3_ver is not None
+    r2_contract = await client.post(
+        f"/api/v1/contracts/{c3.id}/approvers/decision",
+        json={"decision": "RETURNED", "expected_version_id": str(c3_ver.id)},
+        headers={**auth_headers("lucas.klein@northstar.test"), "If-Match": f'"{c3.version}"'},
+    )
+    assert r2_contract.status_code == 422
+    assert r2_contract.json()["error"]["code"] == "RETURN_REASON_REQUIRED"

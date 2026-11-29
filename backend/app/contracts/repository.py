@@ -19,6 +19,7 @@ from app.core.audit import record_permission_denied
 from app.core.database import escape_like
 from app.core.enums import ContractStatus, UserRole
 from app.core.exceptions import AppError
+from app.renewals.models import RenewalCase, RenewalReview
 from app.suppliers.models import Supplier
 from app.users.models import User
 
@@ -50,6 +51,11 @@ def visibility_predicate(user: User, mode: str | None = None):
         Contract.created_by_user_id == user.id,
         Contract.id.in_(
             select(ContractApproval.contract_id).where(ContractApproval.approver_user_id == user.id)
+        ),
+        Contract.id.in_(
+            select(RenewalCase.contract_id)
+            .join(RenewalReview, RenewalReview.renewal_case_id == RenewalCase.id)
+            .where(RenewalReview.reviewer_user_id == user.id)
         ),
     )
 

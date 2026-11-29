@@ -2,12 +2,14 @@
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.contracts.models import ContractVersion
 from app.core.enums import RenewalCaseStatus
-from app.renewals.models import RenewalCase
+from app.renewals.models import RenewalCase, RenewalReview
+from app.users.models import User
 
 
 async def get_renewal_case_by_id(
@@ -17,6 +19,7 @@ async def get_renewal_case_by_id(
         select(RenewalCase)
         .options(selectinload(RenewalCase.reviews))
         .where(RenewalCase.id == renewal_id)
+        .execution_options(populate_existing=True)
     )
     return await db.scalar(stmt)
 
@@ -47,3 +50,38 @@ async def list_cases_for_contract(
         .order_by(RenewalCase.started_at.desc())
     )
     return list((await db.scalars(stmt)).all())
+
+
+async def get_current_contract_version(
+    db: AsyncSession, contract_id: uuid.UUID
+) -> ContractVersion | None:
+    stmt = (
+        select(ContractVersion)
+        .where(ContractVersion.contract_id == contract_id)
+        .order_by(ContractVersion.version_no.desc())
+        .limit(1)
+    )
+    return await db.scalar(stmt)
+
+
+async def get_active_users_by_ids(
+    db: AsyncSession, user_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, User]:
+    if not user_ids:
+        return {}
+    rows = (
+        await db.scalars(
+            select(User).where(User.id.in_(user_ids), User.active.is_(True))
+        )
+    ).all()
+    return {u.id: u for u in rows}
+
+
+async def replace_case_reviews(
+    db: AsyncSession,
+    case_id: uuid.UUID,
+    new_reviews: list[RenewalReview],
+) -> None:
+    await db.execute(delete(RenewalReview).where(RenewalReview.renewal_case_id == case_id))
+    db.add_all(new_reviews)
+    await db.flush()

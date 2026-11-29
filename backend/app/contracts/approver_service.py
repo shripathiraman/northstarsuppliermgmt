@@ -435,6 +435,23 @@ async def _apply_returned_decision(
     await notification_service.notify_contract_returned(db, contract, my_approval, actor, note)
 
 
+def _validate_decision_input(decision: ApprovalStatus, note: str | None) -> None:
+    if decision not in (ApprovalStatus.DONE, ApprovalStatus.RETURNED):
+        raise AppError(
+            422,
+            "VALIDATION_ERROR",
+            "Approval decision must be DONE or RETURNED.",
+            details=[{"field": "decision", "issue": "must be DONE or RETURNED"}],
+        )
+    if decision == ApprovalStatus.RETURNED and (note is None or not note.strip()):
+        raise AppError(
+            422,
+            "RETURN_REASON_REQUIRED",
+            "A reason is required when returning a contract.",
+            details=[{"field": "note", "issue": "required when decision is RETURNED"}],
+        )
+
+
 async def submit_decision(
     db: AsyncSession,
     *,
@@ -447,13 +464,7 @@ async def submit_decision(
     commit: bool = True,
 ) -> list[ContractApproval]:
     """Record the signed-in approver's DONE/RETURNED decision and promote version when complete."""
-    if decision not in (ApprovalStatus.DONE, ApprovalStatus.RETURNED):
-        raise AppError(
-            422,
-            "VALIDATION_ERROR",
-            "Approval decision must be DONE or RETURNED.",
-            details=[{"field": "decision", "issue": "must be DONE or RETURNED"}],
-        )
+    _validate_decision_input(decision, note)
 
     path = f"/api/v1/contracts/{contract_id}/approvers/decision"
     contract = await db.scalar(

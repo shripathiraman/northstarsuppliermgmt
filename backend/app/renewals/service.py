@@ -1,15 +1,26 @@
 """Business logic for the contract renewal workflow (CC-04)."""
 
+from datetime import UTC, datetime
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.buckets import business_today
 from app.contracts.models import Contract
 from app.core.audit import record_audit_event, record_permission_denied
 from app.core.concurrency import check_expected_version
-from app.core.enums import AuditAction, ContractStatus, RenewalCaseStatus, UserRole
+from app.core.enums import (
+    ApprovalStatus,
+    ApproverRole,
+    AuditAction,
+    ContractStatus,
+    RenewalCaseStatus,
+    UserRole,
+)
 from app.core.exceptions import AppError
+from app.notifications import service as notification_service
 from app.renewals import repository
-from app.renewals.models import RenewalCase
+from app.renewals.models import RenewalCase, RenewalReview
+from app.renewals.schemas import RenewalReviewerIn
 from app.users.models import User
 
 ELIGIBLE_CONTRACT_STATUSES = {
@@ -133,3 +144,302 @@ async def list_contract_renewals(
 ) -> list[RenewalCase]:
     """Return all renewal cases for a visible contract, newest first."""
     return await repository.list_cases_for_contract(db, contract.id)
+
+
+async def _notify_user_ids(
+    db: AsyncSession,
+    user_ids: list,
+    *,
+    contract: Contract,
+    event_type: str,
+    title: str,
+    body: str,
+    dedupe_prefix: str,
+) -> None:
+    users = await repository.get_active_users_by_ids(db, user_ids)
+    for uid in dict.fromkeys(user_ids):
+        user = users.get(uid)
+        if user is None:
+            continue
+        await notification_service.notify(
+            db,
+            user,
+            contract=contract,
+            event_type=event_type,
+            title=title,
+            body=body,
+            dedupe_key=f"{dedupe_prefix}:{uid}",
+        )
+
+
+async def assign_reviewers(
+    db: AsyncSession,
+    *,
+    case: RenewalCase,
+    contract: Contract,
+    reviewers: list[RenewalReviewerIn],
+    actor: User,
+    expected_version: int,
+    commit: bool = True,
+) -> RenewalCase:
+    """Assign renewal reviewers (PROCUREMENT/ADMIN, T2)."""
+    check_expected_version(case.version, expected_version, entity_label="RenewalCase")
+    if case.status not in (RenewalCaseStatus.OPEN.value, RenewalCaseStatus.IN_REVIEW.value):
+        raise AppError(
+            409,
+            "INVALID_STATUS",
+            f"Cannot assign reviewers when renewal case is {case.status}",
+        )
+
+    user_ids = [r.user_id for r in reviewers]
+    if len(set(user_ids)) != len(user_ids):
+        raise AppError(422, "VALIDATION_ERROR", "Duplicate reviewer user_id is not allowed")
+
+    if contract.owner_user_id in user_ids or case.started_by in user_ids:
+        raise AppError(
+            422,
+            "REVIEWER_CONFLICT",
+            "Contract owner and renewal starter cannot be assigned as reviewers",
+        )
+
+    if not any(r.role in (ApproverRole.FINANCE, ApproverRole.LEGAL) for r in reviewers):
+        raise AppError(
+            422,
+            "REVIEWER_ROLE_REQUIRED",
+            "At least one FINANCE or LEGAL reviewer is required",
+        )
+
+    active_users = await repository.get_active_users_by_ids(db, user_ids)
+    if len(active_users) != len(user_ids):
+        raise AppError(422, "VALIDATION_ERROR", "One or more reviewers were not found or inactive")
+
+    current_ver = await repository.get_current_contract_version(db, contract.id)
+    new_reviews = [
+        RenewalReview(
+            renewal_case_id=case.id,
+            reviewer_user_id=r.user_id,
+            reviewer_role=r.role,
+            sequence=r.sequence if r.sequence is not None else idx,
+            status=ApprovalStatus.PENDING,
+            contract_version_id=current_ver.id if current_ver else None,
+        )
+        for idx, r in enumerate(reviewers, start=1)
+    ]
+    await repository.replace_case_reviews(db, case.id, new_reviews)
+
+    case.status = RenewalCaseStatus.IN_REVIEW.value
+    case.version += 1
+
+    record_audit_event(
+        db,
+        entity_type="RENEWAL_CASE",
+        entity_id=case.id,
+        contract_id=contract.id,
+        action=AuditAction.RENEWAL_REVIEWERS_ASSIGNED,
+        actor_user_id=actor.id,
+        details={
+            "reviewers": [
+                {"user_id": str(r.user_id), "role": r.role.value} for r in reviewers
+            ],
+            "contract_version_id": str(current_ver.id) if current_ver else None,
+        },
+    )
+
+    await _notify_user_ids(
+        db,
+        user_ids,
+        contract=contract,
+        event_type="RENEWAL_REVIEW_ASSIGNED",
+        title=f"Renewal review assigned: {contract.contract_ref}",
+        body=f"You have been assigned to review the renewal for {contract.title}.",
+        dedupe_prefix=f"RENEWAL_REVIEW_ASSIGNED:{case.id}:v{case.version}",
+    )
+
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    loaded = await repository.get_renewal_case_by_id(db, case.id)
+    return loaded or case
+
+
+async def submit_review_decision(
+    db: AsyncSession,
+    *,
+    case: RenewalCase,
+    contract: Contract,
+    decision: ApprovalStatus,
+    reason: str | None,
+    expected_version_id,
+    actor: User,
+    expected_version: int,
+    request_path: str,
+    request_method: str,
+    commit: bool = True,
+) -> RenewalCase:
+    """Record an assigned reviewer's DONE or RETURNED decision (T2, R2)."""
+    if decision not in (ApprovalStatus.DONE, ApprovalStatus.RETURNED):
+        raise AppError(422, "VALIDATION_ERROR", "Review decision must be DONE or RETURNED")
+    if decision == ApprovalStatus.RETURNED and (reason is None or not reason.strip()):
+        raise AppError(
+            422,
+            "RETURN_REASON_REQUIRED",
+            "A reason is required when returning a renewal review",
+        )
+
+    my_review = next((r for r in case.reviews if r.reviewer_user_id == actor.id), None)
+    if my_review is None:
+        await record_permission_denied(
+            db,
+            actor=actor,
+            method=request_method,
+            path=request_path,
+            status_code=403,
+            error_code="PERMISSION_DENIED",
+            reason="Only an assigned renewal reviewer can submit a review decision",
+            entity_type="RENEWAL_CASE",
+            entity_id=case.id,
+            contract_id=contract.id,
+        )
+        raise AppError(
+            403,
+            "PERMISSION_DENIED",
+            "Only an assigned renewal reviewer can submit a review decision",
+        )
+
+    check_expected_version(case.version, expected_version, entity_label="RenewalCase")
+    if case.status != RenewalCaseStatus.IN_REVIEW.value:
+        raise AppError(
+            409,
+            "INVALID_STATUS",
+            f"Renewal case is {case.status} and cannot accept review decisions",
+        )
+
+    current_ver = await repository.get_current_contract_version(db, contract.id)
+    if (
+        current_ver is None
+        or current_ver.id != expected_version_id
+        or (my_review.contract_version_id is not None and my_review.contract_version_id != current_ver.id)
+    ):
+        raise AppError(
+            409,
+            "DOCUMENT_CHANGED",
+            "The contract document version changed; reload and review the latest version",
+        )
+
+    cleaned_reason = reason.strip() if reason else None
+    my_review.status = decision
+    my_review.decision_reason = cleaned_reason
+    my_review.contract_version_id = current_ver.id
+    my_review.decided_at = datetime.now(UTC)
+
+    case.version += 1
+    if decision == ApprovalStatus.RETURNED:
+        case.status = RenewalCaseStatus.OPEN.value
+        await _notify_user_ids(
+            db,
+            [contract.owner_user_id, case.started_by],
+            contract=contract,
+            event_type="RENEWAL_REVIEW_RETURNED",
+            title=f"Renewal review returned: {contract.contract_ref}",
+            body=f"Returned by {actor.full_name}: {cleaned_reason}",
+            dedupe_prefix=f"RENEWAL_REVIEW_RETURNED:{case.id}:v{case.version}",
+        )
+    elif all(r.status == ApprovalStatus.DONE for r in case.reviews):
+        await _notify_user_ids(
+            db,
+            [contract.owner_user_id],
+            contract=contract,
+            event_type="RENEWAL_REVIEWS_DONE",
+            title=f"All renewal reviews complete: {contract.contract_ref}",
+            body=f"All assigned reviewers approved renewal for {contract.title}. Ready for owner recommendation.",
+            dedupe_prefix=f"RENEWAL_REVIEWS_DONE:{case.id}:v{case.version}",
+        )
+
+    record_audit_event(
+        db,
+        entity_type="RENEWAL_CASE",
+        entity_id=case.id,
+        contract_id=contract.id,
+        action=AuditAction.RENEWAL_REVIEW_DECIDED,
+        actor_user_id=actor.id,
+        details={
+            "decision": decision.value,
+            "reason": cleaned_reason,
+            "version_no": current_ver.version_no,
+            "contract_version_id": str(current_ver.id),
+        },
+    )
+
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    loaded = await repository.get_renewal_case_by_id(db, case.id)
+    return loaded or case
+
+
+async def resubmit_renewal(
+    db: AsyncSession,
+    *,
+    case: RenewalCase,
+    contract: Contract,
+    actor: User,
+    expected_version: int,
+    commit: bool = True,
+) -> RenewalCase:
+    """Resubmit a returned renewal case after fixes (B2, PROCUREMENT/ADMIN)."""
+    check_expected_version(case.version, expected_version, entity_label="RenewalCase")
+    has_return = any(r.status == ApprovalStatus.RETURNED for r in case.reviews)
+    if case.status != RenewalCaseStatus.OPEN.value or not has_return:
+        raise AppError(
+            409,
+            "INVALID_STATUS",
+            "Resubmit is only allowed when the renewal case is OPEN after a returned review",
+        )
+
+    previous_reasons = [
+        {"reviewer_user_id": str(r.reviewer_user_id), "reason": r.decision_reason}
+        for r in case.reviews
+        if r.status == ApprovalStatus.RETURNED
+    ]
+    current_ver = await repository.get_current_contract_version(db, contract.id)
+
+    for review in case.reviews:
+        review.status = ApprovalStatus.PENDING
+        review.decision_reason = None
+        review.decided_at = None
+        review.contract_version_id = current_ver.id if current_ver else None
+
+    case.status = RenewalCaseStatus.IN_REVIEW.value
+    case.version += 1
+
+    record_audit_event(
+        db,
+        entity_type="RENEWAL_CASE",
+        entity_id=case.id,
+        contract_id=contract.id,
+        action=AuditAction.RENEWAL_RESUBMITTED,
+        actor_user_id=actor.id,
+        details={
+            "previous_return_reasons": previous_reasons,
+            "version_no": current_ver.version_no if current_ver else None,
+        },
+    )
+
+    await _notify_user_ids(
+        db,
+        [r.reviewer_user_id for r in case.reviews],
+        contract=contract,
+        event_type="RENEWAL_REVIEW_ASSIGNED",
+        title=f"Renewal resubmitted for review: {contract.contract_ref}",
+        body=f"The renewal for {contract.title} has been resubmitted for review.",
+        dedupe_prefix=f"RENEWAL_RESUBMITTED:{case.id}:v{case.version}",
+    )
+
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    loaded = await repository.get_renewal_case_by_id(db, case.id)
+    return loaded or case
