@@ -56,10 +56,10 @@ flowchart LR
 | | `ContractList` | Paged list sorted by notice deadline, bucket badges |
 | | `ContractDetail` | Owner, dates, status, next action, View source, greyed-out Review contract |
 | | `ApprovalsPanel`, `ActivityFeed` | Approvals with status; last 10 audit events |
-| | `DocumentViewer` | PDF inline, DOCX download, version selector, Superseded banner |
-| | `CreateContractWizard`, `SuppliersView`, `QuickSupplierModal` | 3-step contract creation wizard and supplier directory with create/edit/deactivate modals (`PROCUREMENT`/`ADMIN`), searchable 249-country ISO alpha-2 dropdown, and inline country/email validation |
+| | `DocumentViewer` | PDF inline, DOCX inline preview (`mammoth` + sanitized HTML) & download, version selector, Superseded banner |
+| | `CreateContractWizard`, `SuppliersView`, `QuickSupplierModal` | Modular 3-step contract creation wizard (`CreateContractWizard/`) and supplier directory with create/edit/deactivate modals (`PROCUREMENT`/`ADMIN`), searchable 249-country ISO alpha-2 dropdown, and inline country/email validation |
 | | `UsersView`, `UserModal` | `ADMIN`-only user search, role/status filtering, create/edit/password reset, and self-lockout protection |
-| | API client, `countries.ts` & `validation.ts` | One fetch wrapper (adds token, 401 redirect, React Query caching), ISO 3166-1 alpha-2 country list/filtering/validation, and shared `validateEmailFormat` |
+| | API client, `utils/` & Design System | Fetch wrapper (JWT, 401 redirect, React Query cache), `concurrency.ts` (`Idempotency-Key` / `If-Match`), `countries.ts`, `docxPreview.ts`, `validation.ts`, and `design-system/northstar/MASTER.md` CSS tokens (`index.css`) |
 | **Backend** (FastAPI) | Routers | HTTP only: validate input (Pydantic, `extra="forbid"`), call a service, shape the response |
 | | Security layer | `get_current_user()` (JWT); `require_role(PROCUREMENT, ADMIN)` on writes; `require_role(ADMIN)` on `/admin/users`; `visible_contracts(user)` applies `VISIBILITY_MODE` |
 | | `bucket_service` | BR-1 to BR-6, BR-12: notice deadline, days to notice, bucket, awaiting_me; one `today()` in Europe/Luxembourg |
@@ -157,15 +157,27 @@ northstar/
 │   ├── alembic/                 # migrations (0001..0005)
 │   ├── seed.py                  # demo data (today = 28 Nov 2026)
 │   └── tests/                   # pytest: AC-n, Q49/Q61/Q65 & Admin Users tests, freezegun clock
+├── design-system/
+│   └── northstar/
+│       ├── MASTER.md            # Global design tokens, typography (Plus Jakarta Sans), component specs
+│       └── pages/               # Page-specific overrides (workspace.md, login.md)
 ├── frontend/
+│   ├── index.html               # App shell + Google Fonts (Plus Jakarta Sans)
 │   └── src/
+│       ├── index.css            # Tailwind v4 + MASTER.md CSS variables (--color-*, --space-*, --shadow-*)
 │       ├── api/                 # client.ts, auth.ts, contracts.ts, suppliers.ts, users.ts
 │       ├── pages/               # LoginPage, WorkspacePage
-│       ├── utils/               # format.ts, validation.ts
-│       └── components/          # Sidebar, StatusTiles, SearchBar, ContractList, ContractDetail,
-│                                # ApprovalsPanel, ActivityFeed, DocumentViewer,
-│                                # CreateContractWizard, SuppliersView, QuickSupplierModal,
-│                                # UsersView, UserModal
+│       ├── utils/               # concurrency.ts, countries.ts, docxPreview.ts, format.ts,
+│       │                        # navigation.ts, useDebouncedValue.ts, validation.ts
+│       ├── test/                # Vitest + Testing Library UI suites (9 files, 41 tests)
+│       └── components/
+│           ├── common/          # FieldError, PaginationBar, SearchBar, SearchableSelect, StatusTiles
+│           ├── contracts/       # ActivityFeed, ApprovalsPanel, ContractDetail, ContractList,
+│           │                    # CreateContractWizard/ (index, types, WizardHeader, Step2VersionUpload, Step3ApproversReview),
+│           │                    # DocumentViewer
+│           ├── layout/          # ProfileMenu, Sidebar
+│           ├── suppliers/       # QuickSupplierModal, SuppliersView
+│           └── users/           # UserModal, UsersView
 ├── postman/                     # Northstar-MVP1.postman_collection.json
 └── docs/                        # this design set
 ```
