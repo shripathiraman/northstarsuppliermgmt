@@ -83,6 +83,21 @@ approver (`PUT …/approvers`) and a `RETURNED` decision write the notification 
 transaction as the change, so an idempotent replay never sends twice. `run-reminders` takes no body and no
 `Idempotency-Key`; repeating it on the same day or ISO week adds nothing.
 
+### Renewals (CC-04)
+
+| Method | Path | Purpose | Roles | Headers | Story |
+|---|---|---|---|---|---|
+| POST | `/contracts/{contract_id}/renewals` | Start a renewal case on an eligible contract (R3, B4); audited `RENEWAL_STARTED` | write or owner | IM, IK | US-13 |
+| GET | `/contracts/{contract_id}/renewals` | List renewal cases for a visible contract | visible | – | US-13 |
+| GET | `/renewals/due?days=90` | List visible contracts with notice deadline within N days and renewal state (`none`/`open`/`decided`) | any (visible) | – | US-13 |
+| GET | `/renewals/{renewal_id}` | Fetch one renewal case (`ETag` = case `version`) | visible | – | US-13 |
+| PUT | `/renewals/{renewal_id}/reviewers` | Assign renewal reviewers (excludes owner/starter; ≥1 `FINANCE`/`LEGAL`); audited `RENEWAL_REVIEWERS_ASSIGNED` | write | IM, IK | US-13 |
+| POST | `/renewals/{renewal_id}/reviews/decision` | Assigned reviewer submits `DONE` or `RETURNED` (reason mandatory on `RETURNED`, `expected_version_id` required); audited `RENEWAL_REVIEW_DECIDED` | assigned reviewer | IM, IK | US-13 |
+| POST | `/renewals/{renewal_id}/resubmit` | Resubmit `OPEN` case after return on current version (B2); audited `RENEWAL_RESUBMITTED` | write | IM, IK | US-13 |
+| POST | `/renewals/{renewal_id}/recommendation` | Contract owner recommends `RENEW`/`RENEGOTIATE`/`TERMINATE` after all reviews `DONE`; audited `RENEWAL_RECOMMENDED` | owner | IM, IK | US-13 |
+| POST | `/renewals/{renewal_id}/decision` | Authorised final decision (R1/B3, excludes recommender & reviewers); updates expiry on `RENEW`; audited `RENEWAL_DECIDED` | write (non-reviewer/recommender) | IM, IK | US-13 |
+| POST | `/renewals/{renewal_id}/notice` | Record notice-sent proof (`sent_at`, `method`, `reference`); transitions `TERMINATE` to `TERMINATED`; audited `RENEWAL_NOTICE_RECORDED` | write or owner | IM, IK | US-13 |
+
 `GET /health` (no auth) returns `{"status": "ok"}`.
 
 ## 2. Concurrency and retries
@@ -173,6 +188,17 @@ new code.
 | `EMPTY_FILE` | 0-byte upload |
 | `ERP_REFERENCE_NOT_FOUND` | Supplier's `erp_reference` is not in the ERP master |
 | `ERP_DATA_MISMATCH` | Supplier name or country differs from ERP (ERP wins) |
+| `RENEWAL_ALREADY_OPEN` | 409 – An `OPEN` or `IN_REVIEW` renewal case already exists for this contract |
+| `RENEWAL_NOT_ELIGIBLE` | Contract is not `APPROVED`/`SIGNED`/`ACTIVE` or is already expired |
+| `RENEWAL_WINDOW_NOT_OPEN` | Notice deadline is more than 120 days away |
+| `REVIEWER_CONFLICT` | Contract owner or renewal starter cannot be assigned as a reviewer |
+| `REVIEWER_ROLE_REQUIRED` | Renewal reviewers must include at least one `FINANCE` or `LEGAL` user |
+| `RETURN_REASON_REQUIRED` | `RETURNED` decision submitted without a non-empty reason (R2) |
+| `DOCUMENT_CHANGED` | 409 – `expected_version_id` does not match the contract's current version |
+| `REVIEWS_NOT_COMPLETE` | 409 – All renewal reviews must be `DONE` before recommendation or final decision |
+| `SELF_DECISION_NOT_ALLOWED` | 403 – Recommending owner or renewal reviewers cannot record the final decision |
+| `RENEWAL_ALREADY_DECIDED` | 409 – Final renewal decision has already been recorded |
+| `NOTICE_ALREADY_RECORDED` | 409 – Notice-sent proof has already been recorded for this renewal case |
 
 ### 5xx
 

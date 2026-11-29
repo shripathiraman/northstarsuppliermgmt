@@ -1,30 +1,87 @@
 {
   "info": {
-    "name": "Northstar Contract Workspace – MVP1",
+    "name": "Northstar Contract Workspace \u2013 MVP1",
     "_postman_id": "a7b6c5d4-1122-4433-9988-northstarmvp1",
     "description": "End-to-end functional, negative, and RBAC test collection for Northstar Contract Management MVP1 API.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://127.0.0.1:8000/api/v1" },
-    { "key": "seedPassword", "value": "Northstar#2026" },
-    { "key": "token_meera", "value": "" },
-    { "key": "token_daniel", "value": "" },
-    { "key": "token_sofia", "value": "" },
-    { "key": "token_kavya", "value": "" },
-    { "key": "token_nina", "value": "" },
-    { "key": "kavya_id", "value": "" },
-    { "key": "daniel_id", "value": "" },
-    { "key": "sofia_id", "value": "" },
-    { "key": "supplier_id", "value": "" },
-    { "key": "contract_id", "value": "" },
-    { "key": "c1_id", "value": "" },
-    { "key": "c5_id", "value": "" },
-    { "key": "c5_ver_id", "value": "" },
-    { "key": "version_id", "value": "" },
-    { "key": "current_etag", "value": "" },
-    { "key": "notification_id", "value": "" },
-    { "key": "notification_etag", "value": "" }
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000/api/v1"
+    },
+    {
+      "key": "seedPassword",
+      "value": "Northstar#2026"
+    },
+    {
+      "key": "token_meera",
+      "value": ""
+    },
+    {
+      "key": "token_daniel",
+      "value": ""
+    },
+    {
+      "key": "token_sofia",
+      "value": ""
+    },
+    {
+      "key": "token_kavya",
+      "value": ""
+    },
+    {
+      "key": "token_nina",
+      "value": ""
+    },
+    {
+      "key": "kavya_id",
+      "value": ""
+    },
+    {
+      "key": "daniel_id",
+      "value": ""
+    },
+    {
+      "key": "sofia_id",
+      "value": ""
+    },
+    {
+      "key": "supplier_id",
+      "value": ""
+    },
+    {
+      "key": "contract_id",
+      "value": ""
+    },
+    {
+      "key": "c1_id",
+      "value": ""
+    },
+    {
+      "key": "c5_id",
+      "value": ""
+    },
+    {
+      "key": "c5_ver_id",
+      "value": ""
+    },
+    {
+      "key": "version_id",
+      "value": ""
+    },
+    {
+      "key": "current_etag",
+      "value": ""
+    },
+    {
+      "key": "notification_id",
+      "value": ""
+    },
+    {
+      "key": "notification_etag",
+      "value": ""
+    }
   ],
   "item": [
     {
@@ -51,7 +108,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"meera.iyer@northstar.test\", \"password\": \"{{seedPassword}}\"}"
@@ -79,7 +141,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"daniel.weber@northstar.test\", \"password\": \"{{seedPassword}}\"}"
@@ -107,7 +174,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"sofia.marques@northstar.test\", \"password\": \"{{seedPassword}}\"}"
@@ -135,7 +207,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"kavya.rao@northstar.test\", \"password\": \"{{seedPassword}}\"}"
@@ -161,7 +238,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"meera.iyer@northstar.test\", \"password\": \"wrong-password\"}"
@@ -216,8 +298,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -245,8 +333,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -274,8 +368,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -305,8 +405,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -336,8 +442,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -365,8 +477,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_daniel}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_daniel}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -410,9 +528,18 @@
           "request": {
             "method": "PATCH",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "If-Match", "value": "{{current_etag}}" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{current_etag}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -456,9 +583,18 @@
           "request": {
             "method": "PATCH",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "If-Match", "value": "{{current_etag}}" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{current_etag}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -558,8 +694,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -615,8 +757,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -644,8 +792,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -689,9 +843,18 @@
           "request": {
             "method": "PATCH",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "If-Match", "value": "{{current_etag}}" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{current_etag}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -719,8 +882,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_sofia}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_sofia}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -754,13 +923,30 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token_meera}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "file", "type": "file", "src": "" },
-                { "key": "version_status", "value": "APPROVED", "type": "text" },
-                { "key": "note", "value": "Uploaded from Postman", "type": "text" }
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                },
+                {
+                  "key": "version_status",
+                  "value": "APPROVED",
+                  "type": "text"
+                },
+                {
+                  "key": "note",
+                  "value": "Uploaded from Postman",
+                  "type": "text"
+                }
               ]
             },
             "url": "{{baseUrl}}/contracts/{{contract_id}}/versions"
@@ -770,7 +956,12 @@
           "name": "List contract versions",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token_meera}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
             "url": "{{baseUrl}}/contracts/{{contract_id}}/versions"
           }
         }
@@ -814,9 +1005,18 @@
           "request": {
             "method": "PUT",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "If-Match", "value": "{{current_etag}}" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{current_etag}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -860,9 +1060,18 @@
           "request": {
             "method": "PUT",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "If-Match", "value": "{{current_etag}}" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{current_etag}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -906,9 +1115,18 @@
           "request": {
             "method": "PUT",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "If-Match", "value": "{{current_etag}}" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{current_etag}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -952,9 +1170,18 @@
           "request": {
             "method": "PUT",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_kavya}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "If-Match", "value": "{{current_etag}}" }
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_kavya}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{current_etag}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -989,7 +1216,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token_meera}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
             "url": "{{baseUrl}}/workspace/summary"
           }
         },
@@ -1013,7 +1245,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token_meera}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
             "url": "{{baseUrl}}/contracts?page=1&size=25"
           }
         },
@@ -1036,7 +1273,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token_meera}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
             "url": "{{baseUrl}}/contracts?bucket=AT_RISK&q=orbit"
           }
         },
@@ -1057,7 +1299,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token_daniel}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_daniel}}"
+              }
+            ],
             "url": "{{baseUrl}}/contracts/{{c5_id}}"
           }
         },
@@ -1355,6 +1602,311 @@
               }
             ],
             "url": "{{baseUrl}}/email-log?page=1&size=25"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Renewals (CC-04)",
+      "item": [
+        {
+          "name": "List due renewals",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/renewals/due?days=90",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "renewals",
+                "due"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Start renewal on contract",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{etag}}\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/contracts/{{contract_id}}/renewals",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "contracts",
+                "{{contract_id}}",
+                "renewals"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"60-day notice window approaching\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get renewal case",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/renewals/{{renewal_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "renewals",
+                "{{renewal_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Assign renewal reviewers",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{etag}}\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/renewals/{{renewal_id}}/reviewers",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "renewals",
+                "{{renewal_id}}",
+                "reviewers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reviewers\": [\n    {\n      \"user_id\": \"{{finance_user_id}}\",\n      \"role\": \"FINANCE\"\n    },\n    {\n      \"user_id\": \"{{legal_user_id}}\",\n      \"role\": \"LEGAL\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Submit renewal review decision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{etag}}\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/renewals/{{renewal_id}}/reviews/decision",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "renewals",
+                "{{renewal_id}}",
+                "reviews",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"DONE\",\n  \"expected_version_id\": \"{{version_id}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Resubmit returned renewal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{etag}}\""
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/renewals/{{renewal_id}}/resubmit",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "renewals",
+                "{{renewal_id}}",
+                "resubmit"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Submit owner recommendation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{etag}}\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/renewals/{{renewal_id}}/recommendation",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "renewals",
+                "{{renewal_id}}",
+                "recommendation"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recommendation\": \"RENEW\",\n  \"reason\": \"Extend 12 months\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Record final renewal decision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{etag}}\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/renewals/{{renewal_id}}/decision",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "renewals",
+                "{{renewal_id}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"RENEW\",\n  \"reason\": \"Approved 12-month renewal\",\n  \"new_expiry_date\": \"2028-01-31\",\n  \"new_notice_period_days\": 60\n}"
+            }
+          }
+        },
+        {
+          "name": "Record notice-sent proof",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{etag}}\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/renewals/{{renewal_id}}/notice",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "renewals",
+                "{{renewal_id}}",
+                "notice"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sent_at\": \"2026-11-30T10:00:00Z\",\n  \"method\": \"EMAIL\",\n  \"reference\": \"REN-C8-001\"\n}"
+            }
           }
         }
       ]

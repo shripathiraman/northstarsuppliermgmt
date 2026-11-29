@@ -323,3 +323,21 @@ flowchart TD
     R5 --> UI
     UI["Header bell: unread badge, list,<br/>open contract, Mark as read (If-Match), Mark all as read<br/>Email log page: own emails / Admin all visible"]
 ```
+
+## F13. Renewal workflow and version-bound review (CC-04)
+
+```mermaid
+flowchart TD
+    A[Reminder / At-risk contract C8] --> B[POST /contracts/id/renewals<br/>Owner, Procurement, or Admin -> OPEN]
+    B --> C[PUT /renewals/id/reviewers<br/>Procurement/Admin assigns >=1 Finance/Legal -> IN_REVIEW]
+    C --> D[Reviewer opens Review panel<br/>expected_version_id + If-Match]
+    D -->|RETURNED + mandatory reason R2| E[Case moves to OPEN<br/>Owner + starter notified]
+    E --> F[POST /renewals/id/resubmit B2<br/>Rebinds current version -> IN_REVIEW]
+    F --> D
+    D -->|All reviews DONE| G[POST /renewals/id/recommendation<br/>Contract owner recommends]
+    G --> H[POST /renewals/id/decision R1/B3<br/>Procurement/Admin non-reviewer/non-recommender -> DECIDED]
+    H -->|RENEW| I[expiry_date + notice_period updated]
+    H -->|RENEGOTIATE| J[Case closed; next action upload new draft]
+    H -->|TERMINATE| K[Next action Send termination notice]
+    K --> L[POST /renewals/id/notice<br/>On-time/Late flag -> contract TERMINATED]
+```

@@ -4,6 +4,29 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
+## [Unreleased] – CC-04 renewal workflow and review UI – 2026-11-29
+
+Spec: [docs/specs/CC-04-renewal-workflow-and-review-ui.md](docs/specs/CC-04-renewal-workflow-and-review-ui.md) · Decision:
+[ADR-0011](docs/adr/0011-renewal-workflow-model.md) · Closes OD-3 (mandatory return reason).
+
+### Added
+- Migration `0010_renewal_cases_and_reviews`: tables `renewal_cases` (partial unique index on `OPEN`/`IN_REVIEW`) and
+  `renewal_reviews`, renewal audit actions (`RENEWAL_*`), renewal notification event types, and idempotent pilot
+  contract **C8** (`NS-2026-0008`, Apex IT Services – Managed Support 2025, `ACTIVE`, expiry `2027-01-31`, notice 60d).
+- `backend/app/renewals/` (`models`, `schemas`, `repository`, `service`, `router`, `dependencies`):
+  - `POST /contracts/{id}/renewals`, `GET /contracts/{id}/renewals`, `GET /renewals/{id}`, `GET /renewals/due?days=90`
+  - `PUT /renewals/{id}/reviewers`, `POST /renewals/{id}/reviews/decision` (`409 DOCUMENT_CHANGED`, `422 RETURN_REASON_REQUIRED`),
+    `POST /renewals/{id}/resubmit` (B2)
+  - `POST /renewals/{id}/recommendation`, `POST /renewals/{id}/decision` (`RENEW`/`RENEGOTIATE`/`TERMINATE`, R1/B3/R4)
+  - `POST /renewals/{id}/notice` (`notice_on_time`, `TERMINATE` → `TERMINATED`, `409 NOTICE_ALREADY_RECORDED`)
+- Enforced `422 RETURN_REASON_REQUIRED` (R2) on `POST /contracts/{id}/approvers/decision` and included pending renewal
+  reviews in `AWAITING_ME` and `visibility_predicate`.
+- Frontend Review contract panel (`ReviewPanelModal.tsx`) for both contract approvals and renewal reviews, `RenewalSection.tsx`
+  and `RenewalDialogs.tsx` (`design-system/northstar/pages/renewal.md`), `"Renewal open"` list badge, and `If-Match` fix
+  on `submitApprovalDecision`.
+- US-13 with AC-13.1–13.15; 11 pytest tests (`test_renewals.py`) and 4 Vitest tests (`RenewalAndReview.test.tsx`);
+  Postman folder `"8. Renewals (CC-04)"`; flow F13; updated `docs/03`–`10` and regenerated `docs/openapi.yaml`.
+
 ## [Unreleased] – CC-03 in-app notifications and simulated email log – 2026-11-29
 
 Spec: [docs/specs/CC-03-notifications.md](docs/specs/CC-03-notifications.md) · Decision:

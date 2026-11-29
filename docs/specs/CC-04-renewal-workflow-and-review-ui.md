@@ -29,15 +29,15 @@
 
 | ID | Status | Commit | Notes |
 |---|---|---|---|
-| T0 | Pending | — | Migration + models: `renewal_cases`, `renewal_reviews`, audit actions, demo seed contract |
-| T1 | Pending | — | Start renewal (one open case per contract) |
-| T2 | Pending | — | Assign renewal reviewers + review decisions (version-bound, reason on return) |
-| T3 | Pending | — | Owner recommendation + authorised final decision (renew / renegotiate / terminate) |
-| T4 | Pending | — | Notice-sent proof + due-renewals list endpoint |
-| T5 | Pending | — | Review UI: "Review contract" panel for contract approvals and renewal reviews |
-| T6 | Pending | — | Renewal UI: start, progress, recommendation, decision, notice |
-| T7 | Pending | — | Workspace wiring: reminder → start renewal, Awaiting me → review, `submitApprovalDecision` If-Match fix |
-| T8 | Pending | — | Docs, ADR-0011, ACs, Postman, test evidence |
+| T0 | Done | `a594814` | Migration + models: `renewal_cases`, `renewal_reviews`, audit actions, demo seed contract |
+| T1 | Done | `7c2e514` | Start renewal (one open case per contract) |
+| T2 | Done | `542ae3e` | Assign renewal reviewers + review decisions (version-bound, reason on return) |
+| T3 | Done | `1d2d6e4` | Owner recommendation + authorised final decision (renew / renegotiate / terminate) |
+| T4 | Done | `0bb7cf1` | Notice-sent proof + due-renewals list endpoint |
+| T5 | Done | `c2e6bd8` | Review UI: "Review contract" panel for contract approvals and renewal reviews |
+| T6 | Done | `f78f520` | Renewal UI: start, progress, recommendation, decision, notice |
+| T7 | Done | `b58ad95` | Workspace wiring: reminder → start renewal, Awaiting me → review, `submitApprovalDecision` If-Match fix |
+| T8 | Done | (this commit) | Docs, ADR-0011, ACs, Postman, test evidence |
 
 **Scope (B1):** build T0–T8 in full, including T4 notice proof and RENEGOTIATE. If time runs short, cut T8
 documentation polish last – never T4, because TERMINATE only reaches status TERMINATED through the notice step.

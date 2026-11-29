@@ -31,7 +31,7 @@ nothstarsuppliermgmt/
 │   │   └── core/           # audit, concurrency (If-Match / Idempotency-Key), database, enums, errors, storage
 │   ├── data/erp_suppliers.json # Simulated ERP supplier master
 │   ├── scripts/export_openapi.py # Generates docs/openapi.yaml from the code
-│   ├── tests/              # Pytest suite (78 tests)
+│   ├── tests/              # Pytest suite (90 tests)
 │   ├── .env.example        # Environment variable template
 │   ├── pyproject.toml      # Ruff & Pytest configuration
 │   ├── requirements.txt
@@ -47,9 +47,9 @@ nothstarsuppliermgmt/
 │       │   ├── suppliers/  # ErpLookupPanel, QuickSupplierModal, SuppliersView
 │       │   └── users/      # UserModal, UsersView
 │       ├── pages/          # LoginPage, WorkspacePage
-│       ├── test/           # Vitest + Testing Library (13 files, 90 tests)
+│       ├── test/           # Vitest + Testing Library (14 files, 94 tests)
 │       └── utils/          # concurrency, countries, docxPreview, format, navigation, useDebouncedValue, validation
-├── postman/                # Northstar-MVP1.postman_collection.json (6 API test folders)
+├── postman/                # Northstar-MVP1.postman_collection.json (8 API test folders)
 └── docs/                   # Documentation set – index in docs/README.md
 ```
 
@@ -122,7 +122,7 @@ cd backend
 ..\.venv\Scripts\python.exe seed.py
 ```
 
-Seeds `8` users (`Northstar#2026`), `7` suppliers (`SUP-0001`–`SUP-0007`), `7` contracts (`NS-2026-0001`–`NS-2026-0007`, including confidential `C7`), `12` approvals, `9` synthetic PDF/DOCX versions in `northstar.contract_version_files`, and initial `audit_events`.
+Seeds `8` users (`Northstar#2026`), `8` suppliers (`SUP-0001`–`SUP-0008`), `8` contracts (`NS-2026-0001`–`NS-2026-0008`, including confidential `C7` and pilot renewal `C8`), `13` approvals, `10` synthetic PDF/DOCX versions in `northstar.contract_version_files`, and initial `audit_events`.
 
 ### 5. Run API Server & Swagger UI
 
@@ -145,7 +145,7 @@ cd backend
 ..\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Latest run (29 Nov 2026, CC-03): **78 passed**. Details and AC traceability: [docs/09-Test-Evidence.md](docs/09-Test-Evidence.md).
+Latest run (29 Nov 2026, CC-04): **90 passed**. Details and AC traceability: [docs/09-Test-Evidence.md](docs/09-Test-Evidence.md).
 
 ---
 
@@ -171,7 +171,7 @@ npm run typecheck  # Runs tsc --noEmit
 npm run build      # Runs tsc -b && vite build
 ```
 
-Latest run (29 Nov 2026, CC-03): **90 passed** in 13 files; typecheck and lint clean.
+Latest run (29 Nov 2026, CC-04): **94 passed** in 14 files; typecheck and lint clean.
 
 ---
 
@@ -199,9 +199,10 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 7. **Maintain an existing contract (Procurement/Admin):** In the detail panel use **Edit** (only changed fields are saved with `If-Match`; on an approved contract dates and commercial terms are locked with `422 AMENDMENT_REQUIRED`; changing dates while in review asks to confirm that completed reviews reset; only Admin can untick **Confidential**), **Upload new version** (warns before resetting completed reviews; hidden on signed/active/terminated contracts) and **Manage approvers** in the Approvals panel (decided approvers are locked, the owner is never offered).
 8. **Resume, duplicate warning and ERP lookup (Procurement/Admin):** Start a contract in **Contract Creation** and leave after step 1 – the list shows **Setup incomplete** and the detail panel offers **Continue setup**, which reopens the wizard at the missing step (within one wizard session, step 2 → 1 **Back** updates the same contract and never creates a second one). Choose *Apex IT Services* with type *Services* to see the **Possible duplicate** warning (acknowledgement is recorded in the audit). In **Suppliers → Register new supplier** use **Look up in ERP (simulated)** to fill the form from the mock ERP master; suppliers saved without an ERP reference show **Unverified**. Set `ERP_MOCK_FAIL=true` in `backend/.env` to demo the ERP outage and Retry.
 9. **User Management (`ADMIN` only):** Sign in with `admin@northstar.test` / `Northstar#2026`, open the **Users** sidebar tab, and verify user search, role/status filters, creating a new user, editing profile/role/password, and activating/deactivating accounts (with self-deactivation and self-demotion guardrails).
-10. **Verify Tests:**
-   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`78` tests from 77 functions, one parametrised)
-   - Frontend: `npm test` inside `frontend/` (`90` tests across `13` files)
+10. **Pilot Renewal Workflow (CC-04, `C8`):** Sign in as Kavya (`kavya.rao@northstar.test`) or Meera (`meera.iyer@northstar.test`), select **NS-2026-0008** (*Apex IT Services – Managed Support 2025*, At risk), click **Start renewal**, assign Finance (Sofia) + Legal (Daniel) reviewers, review via **Review contract** (try returning with a reason, then resubmit and approve), submit owner recommendation, record the final `RENEW` / `TERMINATE` decision as Procurement/Admin, and record notice proof.
+11. **Verify Tests:**
+   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`90` tests)
+   - Frontend: `npm test` inside `frontend/` (`94` tests across `14` files)
    - Evidence and the four pass/fail checks: [docs/09-Test-Evidence.md](docs/09-Test-Evidence.md)
 
 ---

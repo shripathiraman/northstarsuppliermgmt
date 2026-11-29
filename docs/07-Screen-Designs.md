@@ -32,6 +32,8 @@ unless stated.
 - [ ] `13-users.png` – Users screen, signed in as **Admin**.
 - [ ] `14-notifications.png` – bell panel open as **Tom** after Admin ran reminders (30-day reminder for NS-2026-0002).
 - [ ] `15-email-log.png` – Simulated Email Log as **Admin** with the Run reminders summary shown.
+- [ ] `16-review-panel.png` – Review contract modal open on a pending contract approval or renewal review showing version + View source, Approve, and Return.
+- [ ] `17-renewal-section.png` – C8 (`NS-2026-0008`) detail showing Renewal section progress, decision, and On time notice badge.
 
 ## Screens
 

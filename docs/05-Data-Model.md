@@ -156,6 +156,40 @@ erDiagram
         string dedupe_key
         datetime created_at
     }
+    renewal_cases {
+        uuid id PK
+        uuid contract_id FK
+        string status "OPEN | IN_REVIEW | DECIDED | CANCELLED"
+        uuid started_by FK
+        datetime started_at
+        text reason
+        string recommendation "nullable"
+        text recommendation_reason "nullable"
+        uuid recommended_by FK "nullable"
+        datetime recommended_at "nullable"
+        string decision "nullable"
+        text decision_reason "nullable"
+        uuid decided_by FK "nullable"
+        datetime decided_at "nullable"
+        date new_expiry_date "nullable"
+        integer new_notice_period_days "nullable"
+        datetime notice_sent_at "nullable"
+        string notice_method "nullable"
+        string notice_reference "nullable"
+        boolean notice_on_time "nullable"
+        integer version
+    }
+    renewal_reviews {
+        uuid id PK
+        uuid renewal_case_id FK
+        uuid reviewer_user_id FK
+        approver_role reviewer_role
+        integer sequence
+        approval_status status
+        text decision_reason "nullable"
+        uuid contract_version_id FK "nullable"
+        datetime decided_at "nullable"
+    }
 ```
 
 ### Columns added after the initial schema
@@ -167,6 +201,7 @@ erDiagram
 | `contracts.category`, `contracts.source_reference` | `0007_contract_category_and_source_reference` | Fixed category list; legacy SharePoint link ([ADR-0009](adr/0009-legacy-sharepoint-link-reference-only.md)) |
 | `contracts.confidential`, `contracts.created_by_user_id` | `0008_contract_confidential_and_created_by` | Confidential contracts; creator counts as assigned ([ADR-0001](adr/0001-visibility-scoped-and-confidential.md)) |
 | Tables `notifications`, `email_log`; audit actions `REMINDERS_RUN`, `NOTIFICATION_READ` | `0009_notifications_and_email_log` | In-app notifications and simulated email log ([ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md), CC-03) |
+| Tables `renewal_cases`, `renewal_reviews`; renewal audit actions & event types | `0010_renewal_cases_and_reviews` | Renewal workflow & version-bound reviews ([ADR-0011](adr/0011-renewal-workflow-model.md), CC-04) |
 
 ## Enumerations
 
@@ -283,6 +318,7 @@ The next generated reference is `NS-2026-0008`.
 | C5 | NS-2026-0005 | Meridian Facilities – Cleaning Services | Tom | FACILITIES | ACTIVE (effective 1 Oct 2025) | 30 Sep 2027 | 90 | 2 Jul 2027 | 216 | – | no | yes |
 | C6 | NS-2026-0006 | Helix Print – Office Printing | Tom | PRINTING | ACTIVE (effective 16 Nov 2024) | 15 Nov 2026 | 30 | 16 Oct 2026 | – | Expired | no | no |
 | C7 | NS-2026-0007 | Lexis Partners – Legal Advisory Retainer | Kavya | CONSULTING | IN_REVIEW | 30 Nov 2027 | 90 | 1 Sep 2027 | 277 | – | **yes** (created by Admin) | no |
+| C8 | NS-2026-0008 | Apex IT Services – Managed Support 2025 | Kavya | IT_SERVICES | ACTIVE (effective 1 Feb 2025) | 31 Jan 2027 | 60 | 2 Dec 2026 | 4 | At risk | no | yes |
 
 ### Next actions
 
@@ -295,6 +331,7 @@ The next generated reference is `NS-2026-0008`.
 | C5 | – (not set) | – | – |
 | C6 | – (not set) | – | – |
 | C7 | Legal partner review of advisory scope | Nina Patel | 15 Dec 2026 |
+| C8 | Renewal decision due before notice deadline | Kavya Rao | 2 Dec 2026 |
 
 ### Approvals
 

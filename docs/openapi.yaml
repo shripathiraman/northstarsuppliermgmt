@@ -1228,6 +1228,461 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/contracts/{contract_id}/renewals:
+    post:
+      tags:
+      - Renewals
+      summary: Start Contract Renewal
+      description: Start a renewal case on an eligible contract (T1, R3, B4).
+      operationId: start_contract_renewal_api_v1_contracts__contract_id__renewals_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: contract_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Contract Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRenewalRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenewalCaseOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - Renewals
+      summary: List Contract Renewals
+      description: List renewal cases for a visible contract.
+      operationId: list_contract_renewals_api_v1_contracts__contract_id__renewals_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: contract_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Contract Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RenewalCaseOut'
+                title: Response List Contract Renewals Api V1 Contracts  Contract Id  Renewals Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/renewals/due:
+    get:
+      tags:
+      - Renewals
+      summary: Get Due Renewals
+      description: List visible contracts with notice deadline within N days and renewal state (T4).
+      operationId: get_due_renewals_api_v1_renewals_due_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 365
+          minimum: 1
+          default: 90
+          title: Days
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DueRenewalItemOut'
+                title: Response Get Due Renewals Api V1 Renewals Due Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/renewals/{renewal_id}:
+    get:
+      tags:
+      - Renewals
+      summary: Get Renewal Case
+      description: Fetch a single renewal case (if its parent contract is visible).
+      operationId: get_renewal_case_api_v1_renewals__renewal_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: renewal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Renewal Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenewalCaseOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/renewals/{renewal_id}/reviewers:
+    put:
+      tags:
+      - Renewals
+      summary: Put Renewal Reviewers
+      description: Assign renewal reviewers (PROCUREMENT, ADMIN).
+      operationId: put_renewal_reviewers_api_v1_renewals__renewal_id__reviewers_put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: renewal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Renewal Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenewalReviewersPutRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenewalCaseOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/renewals/{renewal_id}/reviews/decision:
+    post:
+      tags:
+      - Renewals
+      summary: Post Renewal Review Decision
+      description: Submit an assigned reviewer's DONE or RETURNED decision (T2, R2).
+      operationId: post_renewal_review_decision_api_v1_renewals__renewal_id__reviews_decision_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: renewal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Renewal Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenewalReviewDecisionRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenewalCaseOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/renewals/{renewal_id}/resubmit:
+    post:
+      tags:
+      - Renewals
+      summary: Resubmit Renewal Case
+      description: Resubmit a returned renewal case on the current contract version (B2).
+      operationId: resubmit_renewal_case_api_v1_renewals__renewal_id__resubmit_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: renewal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Renewal Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenewalCaseOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/renewals/{renewal_id}/recommendation:
+    post:
+      tags:
+      - Renewals
+      summary: Post Renewal Recommendation
+      description: Record contract owner's recommendation after all reviews are DONE (T3).
+      operationId: post_renewal_recommendation_api_v1_renewals__renewal_id__recommendation_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: renewal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Renewal Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenewalRecommendationRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenewalCaseOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/renewals/{renewal_id}/decision:
+    post:
+      tags:
+      - Renewals
+      summary: Post Renewal Decision
+      description: Record authorised final renewal decision (R1, R4, B3).
+      operationId: post_renewal_decision_api_v1_renewals__renewal_id__decision_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: renewal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Renewal Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenewalFinalDecisionRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenewalCaseOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/renewals/{renewal_id}/notice:
+    post:
+      tags:
+      - Renewals
+      summary: Post Renewal Notice
+      description: Record notice-sent proof for a decided renewal case (T4).
+      operationId: post_renewal_notice_api_v1_renewals__renewal_id__notice_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: renewal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Renewal Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenewalNoticeRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenewalCaseOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
     ActivityEventOut:
@@ -1871,6 +2326,57 @@ components:
       - uploaded_by
       - uploaded_at
       title: ContractVersionOut
+    DueRenewalItemOut:
+      properties:
+        contract_id:
+          type: string
+          format: uuid
+          title: Contract Id
+        contract_ref:
+          type: string
+          title: Contract Ref
+        title:
+          type: string
+          title: Title
+        supplier_name:
+          type: string
+          title: Supplier Name
+        status:
+          type: string
+          title: Status
+        expiry_date:
+          type: string
+          format: date
+          title: Expiry Date
+        notice_deadline:
+          type: string
+          format: date
+          title: Notice Deadline
+        days_to_notice:
+          type: integer
+          title: Days To Notice
+        renewal_state:
+          type: string
+          title: Renewal State
+        renewal_case_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Renewal Case Id
+      additionalProperties: false
+      type: object
+      required:
+      - contract_id
+      - contract_ref
+      - title
+      - supplier_name
+      - status
+      - expiry_date
+      - notice_deadline
+      - days_to_notice
+      - renewal_state
+      title: DueRenewalItemOut
     DuplicateCandidateOut:
       properties:
         id:
@@ -2066,6 +2572,13 @@ components:
       required:
       - text
       title: NextActionOut
+    NoticeMethod:
+      type: string
+      enum:
+      - EMAIL
+      - LETTER
+      - PORTAL
+      title: NoticeMethod
     NotificationListOut:
       properties:
         items:
@@ -2284,6 +2797,321 @@ components:
       - emails_logged
       - duplicates_skipped
       title: ReminderRunOut
+    RenewalCaseOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        contract_id:
+          type: string
+          format: uuid
+          title: Contract Id
+        status:
+          $ref: '#/components/schemas/RenewalCaseStatus'
+        started_by:
+          type: string
+          format: uuid
+          title: Started By
+        started_at:
+          type: string
+          format: date-time
+          title: Started At
+        reason:
+          type: string
+          title: Reason
+        recommendation:
+          anyOf:
+          - $ref: '#/components/schemas/RenewalDecision'
+          - type: 'null'
+        recommendation_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Recommendation Reason
+        recommended_by:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Recommended By
+        recommended_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Recommended At
+        decision:
+          anyOf:
+          - $ref: '#/components/schemas/RenewalDecision'
+          - type: 'null'
+        decision_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Decision Reason
+        decided_by:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Decided By
+        decided_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Decided At
+        new_expiry_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: New Expiry Date
+        new_notice_period_days:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: New Notice Period Days
+        notice_sent_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Notice Sent At
+        notice_method:
+          anyOf:
+          - $ref: '#/components/schemas/NoticeMethod'
+          - type: 'null'
+        notice_reference:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notice Reference
+        notice_on_time:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Notice On Time
+        version:
+          type: integer
+          title: Version
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        reviews:
+          items:
+            $ref: '#/components/schemas/RenewalReviewOut'
+          type: array
+          title: Reviews
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - contract_id
+      - status
+      - started_by
+      - started_at
+      - reason
+      - version
+      - created_at
+      - updated_at
+      title: RenewalCaseOut
+    RenewalCaseStatus:
+      type: string
+      enum:
+      - OPEN
+      - IN_REVIEW
+      - DECIDED
+      - CANCELLED
+      title: RenewalCaseStatus
+    RenewalDecision:
+      type: string
+      enum:
+      - RENEW
+      - RENEGOTIATE
+      - TERMINATE
+      title: RenewalDecision
+    RenewalFinalDecisionRequest:
+      properties:
+        decision:
+          $ref: '#/components/schemas/RenewalDecision'
+        reason:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Reason
+        new_expiry_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: New Expiry Date
+        new_notice_period_days:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: New Notice Period Days
+      additionalProperties: false
+      type: object
+      required:
+      - decision
+      - reason
+      title: RenewalFinalDecisionRequest
+    RenewalNoticeRequest:
+      properties:
+        sent_at:
+          type: string
+          format: date-time
+          title: Sent At
+        method:
+          $ref: '#/components/schemas/NoticeMethod'
+        reference:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Reference
+      additionalProperties: false
+      type: object
+      required:
+      - sent_at
+      - method
+      - reference
+      title: RenewalNoticeRequest
+    RenewalRecommendationRequest:
+      properties:
+        recommendation:
+          $ref: '#/components/schemas/RenewalDecision'
+        reason:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - recommendation
+      - reason
+      title: RenewalRecommendationRequest
+    RenewalReviewDecisionRequest:
+      properties:
+        decision:
+          $ref: '#/components/schemas/ApprovalStatus'
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Reason
+        expected_version_id:
+          type: string
+          format: uuid
+          title: Expected Version Id
+      additionalProperties: false
+      type: object
+      required:
+      - decision
+      - expected_version_id
+      title: RenewalReviewDecisionRequest
+    RenewalReviewOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        renewal_case_id:
+          type: string
+          format: uuid
+          title: Renewal Case Id
+        reviewer_user_id:
+          type: string
+          format: uuid
+          title: Reviewer User Id
+        reviewer_role:
+          $ref: '#/components/schemas/ApproverRole'
+        sequence:
+          type: integer
+          title: Sequence
+        status:
+          $ref: '#/components/schemas/ApprovalStatus'
+        decision_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Decision Reason
+        contract_version_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Version Id
+        decided_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Decided At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - renewal_case_id
+      - reviewer_user_id
+      - reviewer_role
+      - sequence
+      - status
+      title: RenewalReviewOut
+    RenewalReviewerIn:
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+        role:
+          $ref: '#/components/schemas/ApproverRole'
+        sequence:
+          anyOf:
+          - type: integer
+            minimum: 1.0
+          - type: 'null'
+          title: Sequence
+      additionalProperties: false
+      type: object
+      required:
+      - user_id
+      - role
+      title: RenewalReviewerIn
+    RenewalReviewersPutRequest:
+      properties:
+        reviewers:
+          items:
+            $ref: '#/components/schemas/RenewalReviewerIn'
+          type: array
+          minItems: 1
+          title: Reviewers
+      additionalProperties: false
+      type: object
+      required:
+      - reviewers
+      title: RenewalReviewersPutRequest
+    StartRenewalRequest:
+      properties:
+        reason:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - reason
+      title: StartRenewalRequest
     SupplierCreate:
       properties:
         name:

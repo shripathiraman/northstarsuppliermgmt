@@ -7,16 +7,16 @@ Acceptance criteria are in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md
 
 ## 1. Latest run
 
-Run on **29 Nov 2026, 15:05** (CC-03, branch `feature_shri_imp_be_best_practice`), local PostgreSQL with the seed data and migration `0009`.
+Run on **29 Nov 2026, 16:05** (CC-04, branch `feature_shri_imp_be_best_practice`), local PostgreSQL with the seed data and migration `0010`.
 
 | Suite | Command | Result |
 |---|---|---|
 | Backend lint | `..\.venv\Scripts\ruff.exe check app tests seed.py scripts` | ✅ All checks passed |
-| Backend tests | `..\.venv\Scripts\python.exe -m pytest -v` | ✅ **78 passed**, 0 failed (10 files) |
+| Backend tests | `..\.venv\Scripts\python.exe -m pytest -v` | ✅ **90 passed**, 0 failed (11 files) |
 | Frontend typecheck | `npm run typecheck` | ✅ clean |
 | Frontend lint | `npm run lint` | ✅ clean |
-| Frontend tests | `npm test` | ✅ **90 passed**, 0 failed (13 files) |
-| Postman / Newman | see §2 | ⏳ not run in CC-02 / CC-03 – it writes to the local dev database; run it before the demo (folder 7 covers notifications) |
+| Frontend tests | `npm test` | ✅ **94 passed**, 0 failed (14 files) |
+| Postman / Newman | see §2 | ⏳ not run in CC-02..CC-04 – it writes to the local dev database; run it before the demo (folders 7 & 8 cover notifications & renewals) |
 
 ## 2. How to run the tests
 
@@ -143,6 +143,21 @@ Generated on 29 Nov 2026 from the test reports by searching test names for `test
 | AC-12.8 | `frontend/src/test/notifications.test.tsx` › "AC-12.8 admin sees all emails and can run reminders" | UI (Vitest) | pass |
 | AC-12.8 | `frontend/src/test/notifications.test.tsx` › "AC-12.8 shows an empty state" | UI (Vitest) | pass |
 | AC-12.8 | `frontend/src/test/notifications.test.tsx` › "AC-12.8 the sidebar Email log entry opens the page for every role" | UI (Vitest) | pass |
+| AC-13.1 | `backend/tests/test_renewals.py::test_ac_13_1_start_renewal_on_active_c8_and_idempotency` | API (pytest) | pass |
+| AC-13.2 | `backend/tests/test_renewals.py::test_ac_13_2_second_open_renewal_rejected_with_409` | API (pytest) | pass |
+| AC-13.3 | `backend/tests/test_renewals.py::test_ac_13_3_start_renewal_eligibility_visibility_and_role_guards` | API (pytest) | pass |
+| AC-13.4 | `backend/tests/test_renewals.py::test_ac_13_4_assign_reviewers_guards_and_notifications` | API (pytest) | pass |
+| AC-13.5 | `backend/tests/test_renewals.py::test_ac_13_5_review_decision_guards_and_version_binding` | API (pytest) | pass |
+| AC-13.6 | `backend/tests/test_renewals.py::test_ac_13_6_resubmit_after_return_and_r2_on_contract_approvals` | API (pytest) | pass |
+| AC-13.7 | `backend/tests/test_renewals.py::test_ac_13_7_recommendation_owner_and_reviews_done_guards` | API (pytest) | pass |
+| AC-13.8 | `backend/tests/test_renewals.py::test_ac_13_8_final_decision_r1_b3_renew_and_double_decision_guard` | API (pytest) | pass |
+| AC-13.9 | `backend/tests/test_renewals.py::test_ac_13_9_renegotiate_and_terminate_decisions` | API (pytest) | pass |
+| AC-13.10 | `backend/tests/test_renewals.py::test_ac_13_10_notice_proof_on_time_late_terminate_and_duplicate_409` | API (pytest) | pass |
+| AC-13.11 | `backend/tests/test_renewals.py::test_ac_13_11_due_renewals_list_respects_visibility_and_state` | API (pytest) | pass |
+| AC-13.12 | `frontend/src/test/RenewalAndReview.test.tsx` › "AC-13.12 Review panel requires reason on Return, sends If-Match on Approve, and shows recorded outcome" | UI (Vitest) | pass |
+| AC-13.13 | `frontend/src/test/RenewalAndReview.test.tsx` › "AC-13.13 Review panel shows stale-version warning when renewal review version differs" | UI (Vitest) | pass |
+| AC-13.14 | `frontend/src/test/RenewalAndReview.test.tsx` › "AC-13.14 RenewalSection gates actions by role and renders On time notice badge" | UI (Vitest) | pass |
+| AC-13.15 | `frontend/src/test/RenewalAndReview.test.tsx` › "AC-13.15 ContractList shows Renewal open badge and submitApprovalDecision sends If-Match" | UI (Vitest) | pass |
 
 ## 5. Not yet traced
 

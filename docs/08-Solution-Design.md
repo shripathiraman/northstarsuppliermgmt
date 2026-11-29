@@ -245,8 +245,9 @@ lists `{items, page, size, total}`, one error envelope, `ETag` on every entity r
   file, clause and version (Q66–Q69).
 - **MCP:** tools such as `list_due_renewals`, `get_contract`, `create_review_task` calling the same services through
   the same dependencies; a person confirms sensitive actions (Week 8 brief slide 7, Q72, Q73).
-- **Review UI and renewal workflow (MVP2):** UI behind **Review contract**, renewal/exit decision records. (In-app alerts and a simulated email log arrived with CC-03.)
 - **Real ERP adapter** replacing `MockErpAdapter` (OD-5).
 - **Real email / Teams delivery and a scheduler** behind the `notifications` service boundary (V2 of CC-03).
+
+*(Review UI and renewal workflow were implemented in CC-04 via `backend/app/renewals/`, `ReviewPanelModal`, `RenewalSection`, and `RenewalDialogs`.)*
 
 See [10-Real-Simulated-Backlog.md](10-Real-Simulated-Backlog.md) for the full list.

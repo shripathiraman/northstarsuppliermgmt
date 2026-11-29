@@ -27,8 +27,9 @@ These criteria define "done" for the MVP1 stories in `02-User-Stories.md` plus U
 | US-10 | Approver assignment and approval controls (wizard step 3 + API) |
 | US-11 | Admin user management and email validation |
 | US-12 | In-app notifications, 90/60/30 reminders, Monday escalation and simulated email log (CC-03) |
+| US-13 | Renewal workflow and version-bound review UI (CC-04) |
 
-**Scope boundary.** MVP1 has **no approve / return / sign buttons in the UI**. The approval decision API and the status guards in US-10 exist so the controls in discovery answers Q49 ("no self-approval", "no signature before the required reviews", "no hidden change to an approved document") and Q65 ("what must be complete before Approved or Active") are enforced on the server from day one. Renewal workflow, RAG and MCP are out of scope for this document. Notifications and renewal alerts were added by CC-03 (US-12).
+**Scope boundary.** MVP1 had no approve / return / sign buttons in the UI; **CC-04 adds the Review contract panel and the full renewal workflow UI (US-13)**. RAG and MCP remain out of scope for this document (CC-05). Notifications and renewal alerts were added by CC-03 (US-12).
 
 **This file is the only source of acceptance criteria.** The headline criteria in `02-User-Stories.md` are summaries and must link here rather than define their own IDs.
 
@@ -2478,19 +2479,38 @@ Every notification below is written twice in one transaction: an in-app row in `
 | US-10 Approvers & controls | 10.1–10.6, 10.14–10.16, 10.25, 10.30 | 10.7–10.10, 10.13, 10.19, 10.29 | 10.20, 10.31 | 10.11, 10.12, 10.17, 10.18, 10.21–10.24, 10.26–10.28 | – |
 | US-11 Admin users | 11.1–11.7 | 11.8, 11.9, 11.12, 11.13 | – | 11.10, 11.11, 11.14, 11.15 | – |
 | US-12 Notifications & email log | 12.1–12.5, 12.7, 12.8 | – | 12.3 (dedupe), 12.4 (ISO week) | 12.6, 12.8, 12.9 | – |
+| US-13 Renewal workflow & review UI | 13.1, 13.4, 13.7, 13.8, 13.9, 13.12, 13.14, 13.15 | 13.3, 13.4, 13.5, 13.12 | 13.2, 13.5, 13.6, 13.8, 13.10, 13.13 | 13.3, 13.5, 13.6, 13.7, 13.8, 13.11 | – |
 | US-X Cross-cutting | – | X.3, X.4 | X.1, X.2, X.5 | – | X.6–X.10 |
+
+## US-13 Renewal workflow and review UI (CC-04)
+
+- **AC-13.1 [API] (P)** Owner, Procurement, or Admin can start a renewal on an eligible `APPROVED` / `SIGNED` / `ACTIVE` contract (C8 `NS-2026-0008`); sets next action to `"Renewal review"`, audits `RENEWAL_STARTED`, and replays idempotently via `Idempotency-Key`.
+- **AC-13.2 [API] (E)** Starting a second open renewal case on the same contract returns `409 RENEWAL_ALREADY_OPEN`.
+- **AC-13.3 [API] (N/S)** `IN_REVIEW`/`DRAFT` contracts return `422 RENEWAL_NOT_ELIGIBLE`, >120d notice window returns `422 RENEWAL_WINDOW_NOT_OPEN`, invisible/confidential contracts return `404`, and unauthorized roles return `403 FORBIDDEN` + `PERMISSION_DENIED`.
+- **AC-13.4 [API] (P/N)** `PUT /renewals/{id}/reviewers` rejects contract owner/starter (`422 REVIEWER_CONFLICT`), requires at least one `FINANCE` or `LEGAL` (`422 REVIEWER_ROLE_REQUIRED`), sets `IN_REVIEW`, binds `contract_version_id`, and notifies reviewers.
+- **AC-13.5 [API] (N/E/S)** Only an assigned reviewer may decide (`403 PERMISSION_DENIED`); `RETURNED` without reason returns `422 RETURN_REASON_REQUIRED` (R2); stale `expected_version_id` returns `409 DOCUMENT_CHANGED`; `DONE`/`RETURNED` records `version_no` in `RENEWAL_REVIEW_DECIDED` audit.
+- **AC-13.6 [API] (E/S)** `POST /renewals/{id}/resubmit` (B2) is allowed only for `PROCUREMENT`/`ADMIN` when `OPEN` after a return (`409` otherwise, `403` for other roles); resets reviews to `PENDING` on the current version and audits `RENEWAL_RESUBMITTED`. R2 (`422 RETURN_REASON_REQUIRED`) is also enforced on `POST /contracts/{id}/approvers/decision`.
+- **AC-13.7 [API] (P/S)** `POST /renewals/{id}/recommendation` is allowed only for the contract owner and only after all reviews are `DONE` (`409 REVIEWS_NOT_COMPLETE` otherwise).
+- **AC-13.8 [API] (P/E/S)** `POST /renewals/{id}/decision` allows `PROCUREMENT`/`ADMIN` (including the starter per B3) who is not the recommender or a reviewer (`403 SELF_DECISION_NOT_ALLOWED` otherwise); `RENEW` updates `expiry_date` and `notice_period_days`; a second decision returns `409 RENEWAL_ALREADY_DECIDED`.
+- **AC-13.9 [API] (P)** `RENEGOTIATE` closes the case (`DECIDED`) with next action `"Renegotiate terms - upload new draft"`; `TERMINATE` sets next action `"Send termination notice"` while keeping status `ACTIVE` until notice is recorded.
+- **AC-13.10 [API] (E)** `POST /renewals/{id}/notice` records `sent_at`, `method`, `reference`, sets `notice_on_time`, transitions `TERMINATE` contracts to `TERMINATED`, and rejects a second notice with `409 NOTICE_ALREADY_RECORDED`.
+- **AC-13.11 [API] (S)** `GET /renewals/due?days=90` respects `visibility_predicate` and returns due contracts with `renewal_state` (`none` / `open` / `decided`).
+- **AC-13.12 [UI] (P/N)** Review panel displays supplier, amount, due date, version + View source, requires reason on Return, sends `If-Match` + `expected_version_id` on Approve, and shows the recorded outcome.
+- **AC-13.13 [UI] (E)** Review panel displays a stale-version warning when `contract_version_id` differs from `current_version.id`.
+- **AC-13.14 [UI] (P)** `RenewalSection` gates actions by role and renders the notice-sent proof with an **On time** / **Late** badge.
+- **AC-13.15 [UI] (P)** `ContractList` renders the `"Renewal open"` badge for open renewal cases, and `submitApprovalDecision` sends `If-Match`.
 
 ## Notes
 
 **Assumptions**
 
-- Expected values assume today = 28 Nov 2026 and a freshly seeded database. Tests that create data (AC-7.1, AC-8.1) assume they run first on that database; otherwise SUP and NS numbers shift by the number of records created.
-- AC-2.6 to AC-2.10, AC-3.4, AC-4.6 and the 1,200-contract performance criteria use dedicated fixtures, not the 7 seed contracts.
+- Expected values assume today = 28 Nov 2026 and a freshly seeded database (8 contracts C1–C8, including C8 `NS-2026-0008` added by R5/CC-04). Tests that create data (AC-7.1, AC-8.1) assume they run first on that database; otherwise SUP and NS numbers shift by the number of records created.
+- AC-2.6 to AC-2.10, AC-3.4, AC-4.6 and the 1,200-contract performance criteria use dedicated fixtures, not the 8 seed contracts.
 - Performance thresholds are for the local demo environment only.
 
 **Open questions (to confirm with the business owner before MVP2)**
 
-- **Return without a reason.** Q48 says the rejection reason must be kept, but the decision API accepts `RETURNED` with no note today. Should a note be mandatory on RETURNED?
+- ~~**Return without a reason.**~~ Closed in CC-04 (R2 / OD-3): `422 RETURN_REASON_REQUIRED` is enforced on both contract approvals and renewal reviews.
 - **Supplier code and ERP reference in contract search** (AC-4.9 currently asserts they do *not* match). Q75 asks to find a contract "by supplier or ID" in under a minute.
 - **Visibility mode.** `VISIBILITY_MODE=SCOPED` is now the default, and the `confidential` contract flag is implemented (Q58, Q59). Both `SCOPED` and `ALL` modes are tested.
 

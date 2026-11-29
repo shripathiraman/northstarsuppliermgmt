@@ -26,8 +26,9 @@ State as of 29 Nov 2026 (CC-02). Update this page whenever something moves betwe
 | Resume unfinished setup | Setup incomplete badge, Continue setup, Back without second create | Q64 | AC-8.50–8.62 |
 | Role-based access | Procurement/Admin write; Admin-only user management | Q60, Q57 | AC-11.x, AC-1.x |
 | In-app notifications and renewal alerts (CC-03) | Header bell with unread badge; notifications on approver assignment and RETURNED; 90/60/30-day notice reminders once per threshold; Monday escalation of At-risk / overdue reviews to Procurement & Admin; deduplicated; visibility-scoped | Q76, OD-6 | AC-12.1–12.9, [ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md) |
-| Workspace | Tiles, list, search, detail, View source | Q75, Q71 ("what is waiting for me") | AC-2.x–6.x |
-| Tests | 78 backend + 90 frontend automated tests, Postman collection | Q81 | [09](09-Test-Evidence.md) |
+| Renewal workflow and Review UI (CC-04) | Start renewal on eligible contracts (R3, B4), assign Finance/Legal reviewers, version-bound Review contract panel (approvals & renewal reviews) with mandatory return reason (R2), resubmit after return (B2), owner recommendation, authorised final decision (`RENEW`/`RENEGOTIATE`/`TERMINATE`, R1/B3/R4), notice proof with On-time/Late flag, and `GET /renewals/due` | Q26, Q27, Q48, Q70, Q78, Q80 | AC-13.1–13.15, [ADR-0011](adr/0011-renewal-workflow-model.md) |
+| Workspace | Tiles, list, search, detail, View source, "Renewal open" badge | Q75, Q71 ("what is waiting for me") | AC-2.x–6.x, AC-13.15 |
+| Tests | 90 backend + 94 frontend automated tests, Postman collection | Q81 | [09](09-Test-Evidence.md) |
 
 ## Simulated – stands in for a real system
 
@@ -51,8 +52,6 @@ State as of 29 Nov 2026 (CC-02). Update this page whenever something moves betwe
 
 | Item | Notes | Source |
 |---|---|---|
-| Renewal workflow (renew / renegotiate / exit decision) | The pilot workflow named by the business owner; human decision recorded | Q78, Q26, Q27, Week 8 brief slides 3 and 6 |
-| Review UI (approve / return) | API exists; UI "Review contract" greyed out ("Coming in MVP2") | Q75, Q77 |
 | Notification preferences, mute and digests | Deferred to V2 of CC-03 | Q76 |
 | RAG – clause search with citations | Must filter by `visibility_predicate`; cite file, clause and version | Q66–Q69, Q80, Q81, learner brief §4 |
 | MCP tools (e.g. `list_due_renewals`, `get_contract`, `create_review_task`) | Same authorization layer; person confirms sensitive actions | Q71–Q73, Q81, Week 8 brief slide 7 |

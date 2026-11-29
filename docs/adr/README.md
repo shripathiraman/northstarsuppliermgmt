@@ -12,5 +12,6 @@
 | [0008](0008-optimistic-locking-and-idempotency.md) | `If-Match` required on updates; `Idempotency-Key` on creates | Accepted |
 | [0009](0009-legacy-sharepoint-link-reference-only.md) | Legacy SharePoint link is a labelled reference, not the controlled copy | Accepted |
 | [0010](0010-notifications-in-app-and-simulated-email.md) | In-app notifications + simulated email log; 90/60/30 reminders once, Monday escalation to Procurement & Admin | Accepted |
+| [0011](0011-renewal-workflow-model.md) | Separate `renewal_cases`/`renewal_reviews` tables; version-bound reviews, mandatory return reason (R2), and controlled `RENEW` expiry update | Accepted |
 
 New ADR: copy [0000-template.md](0000-template.md).
