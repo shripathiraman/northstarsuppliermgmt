@@ -4,7 +4,7 @@ version: "2.0"
 created: 2026-11-28
 updated: 2026-11-29 (v2.1: contract category and source location)
 status: draft – rewrite for review
-supersedes: "1.1 (kept as 03-Acceptance-Criteria.v1.1.bak.md)"
+supersedes: "1.1 (in git history)"
 ---
 
 # Acceptance Criteria: Northstar Contract Workspace – MVP1
@@ -2384,4 +2384,4 @@ Edit rules (decision A, 29 Nov 2026): while a contract is DRAFT or IN_REVIEW eve
 
 - Update `02-User-Stories.md` so each story links to its section here instead of carrying its own headline AC IDs.
 - Rename pytest and Vitest tests so each test name carries the AC ID it proves (for example `test_ac_4_16_api_rejects_one_char_search`).
-- Version 1.1 of this file is kept as `03-Acceptance-Criteria.v1.1.bak.md`.
+- Version 1.1 of this file is kept in git history (removed in CC-02).

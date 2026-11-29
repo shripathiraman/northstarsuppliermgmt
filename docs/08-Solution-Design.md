@@ -59,7 +59,7 @@ flowchart LR
 | | `DocumentViewer` | PDF inline, DOCX inline preview (`mammoth` + sanitized HTML) & download, version selector, Superseded banner |
 | | `CreateContractWizard`, `SuppliersView`, `QuickSupplierModal` | Modular 3-step contract creation wizard (`CreateContractWizard/`) and supplier directory with create/edit/deactivate modals (`PROCUREMENT`/`ADMIN`), searchable 249-country ISO alpha-2 dropdown, and inline country/email validation |
 | | `UsersView`, `UserModal` | `ADMIN`-only user search, role/status filtering, create/edit/password reset, and self-lockout protection |
-| | API client, `utils/` & Design System | Fetch wrapper (JWT, 401 redirect, React Query cache), `concurrency.ts` (`Idempotency-Key` / `If-Match`), `countries.ts`, `docxPreview.ts`, `validation.ts`, and `docs/specs/design-system/northstar/MASTER.md` CSS tokens (`index.css`) |
+| | API client, `utils/` & Design System | Fetch wrapper (JWT, 401 redirect, React Query cache), `concurrency.ts` (`Idempotency-Key` / `If-Match`), `countries.ts`, `docxPreview.ts`, `validation.ts`, and `design-system/northstar/MASTER.md` CSS tokens (`index.css`) |
 | **Backend** (FastAPI) | Routers | HTTP only: validate input (Pydantic, `extra="forbid"`), call a service, shape the response |
 | | Security layer | `get_current_user()` (JWT); `require_role(PROCUREMENT, ADMIN)` on writes; `require_role(ADMIN)` on `/admin/users`; `visible_contracts(user)` applies `VISIBILITY_MODE` |
 | | `bucket_service` | BR-1 to BR-6, BR-12: notice deadline, days to notice, bucket, awaiting_me; one `today()` in Europe/Luxembourg |

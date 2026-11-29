@@ -217,4 +217,4 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 - [06-Flows.md](docs/06-Flows.md) — System and user flows
 - [07-Screen-Designs.md](docs/07-Screen-Designs.md) — Screen designs (`S1`–`S5`)
 - [08-Solution-Design.md](docs/08-Solution-Design.md) — Architecture and solution design
-- [MASTER.md](docs/specs/design-system/northstar/MASTER.md) — UI/UX design system tokens, typography, and component specs (`pages/` for [workspace.md](docs/specs/design-system/northstar/pages/workspace.md) & [login.md](docs/specs/design-system/northstar/pages/login.md))
+- [MASTER.md](design-system/northstar/MASTER.md) — UI/UX design system tokens, typography, and component specs (`pages/` for [workspace.md](design-system/northstar/pages/workspace.md) & [login.md](design-system/northstar/pages/login.md))

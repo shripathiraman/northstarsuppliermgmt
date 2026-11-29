@@ -1,6 +1,6 @@
 # Screen Designs – Northstar Contract Workspace MVP1
 
-These are mockups for business owner approval. They use the seed data (today = 28 Nov 2026, signed in as Meera Iyer, Procurement). The source is `design/screens.html`; open it in a browser to see it at full size.
+These are mockups for business owner approval. They use the seed data (today = 28 Nov 2026, signed in as Meera Iyer, Procurement). The source is [`archive/mockups-2026-11-28/screens.html`](archive/mockups-2026-11-28/screens.html); open it in a browser to see it at full size.
 
 | Screen | Purpose | Stories | Key ACs |
 |---|---|---|---|
@@ -11,10 +11,10 @@ These are mockups for business owner approval. They use the seed data (today = 2
 | S5 States board | Empty, no match, not found, draft-only, no document, errors | all | see labels |
 
 ## S1 · Sign in
-![S1](img/S1.png)
+![S1](archive/mockups-2026-11-28/S1.png)
 
 ## S2 · Contract Workspace – default
-![S2](img/S2.png)
+![S2](archive/mockups-2026-11-28/S2.png)
 
 **Layout:**
 
@@ -24,13 +24,13 @@ These are mockups for business owner approval. They use the seed data (today = 2
 - **Right:** approvals and activity.
 
 ## S3 · Workspace – At risk filter + search
-![S3](img/S3.png)
+![S3](archive/mockups-2026-11-28/S3.png)
 
 ## S4 · View source
-![S4](img/S4.png)
+![S4](archive/mockups-2026-11-28/S4.png)
 
 ## S5 · States board
-![S5](img/S5.png)
+![S5](archive/mockups-2026-11-28/S5.png)
 
 ## UI decisions (business owner, 28 Nov 2026)
 

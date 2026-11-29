@@ -17,5 +17,4 @@ frontend/.vite/
 
 # Agent skills
 .agents/
-.claude/
-skills-lock.json
+.claude/settings.local.json
