@@ -248,6 +248,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           <CreateContractWizard
             onCancel={() => handleSelectView("workspace")}
             onComplete={handleContractCreated}
+            canSetConfidential={canWrite}
           />
         ) : activeView === "suppliers" ? (
           <SuppliersView canWrite={canWrite} />

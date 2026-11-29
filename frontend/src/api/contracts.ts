@@ -65,6 +65,7 @@ export interface ContractListItem {
   bucket: Bucket;
   awaiting_me: boolean;
   status: ContractStatus;
+  confidential?: boolean;
 }
 
 export interface NextAction {
@@ -203,6 +204,7 @@ export interface ContractCreateRequest {
   next_action_due?: string;
   category: ContractCategory;
   source_reference?: string;
+  confidential?: boolean;
 }
 
 export interface ApprovalInput {

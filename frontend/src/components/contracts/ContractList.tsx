@@ -1,4 +1,4 @@
-import { AlertCircle, AlertTriangle, Clock, FileText } from "lucide-react";
+import { AlertCircle, AlertTriangle, Clock, FileText, Lock } from "lucide-react";
 import type { BucketFilter, ContractListItem } from "../../api";
 import { formatDate } from "../../utils/format";
 
@@ -148,8 +148,19 @@ export function ContractList({
                     } ${isExpired ? "opacity-75" : ""}`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-[var(--color-foreground)]">
-                        {item.supplier_name}
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-sm font-semibold text-[var(--color-foreground)]">
+                          {item.supplier_name}
+                        </span>
+                        {item.confidential && (
+                          <span
+                            className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-warning-fg)]"
+                            title="Confidential contract"
+                          >
+                            <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                            Confidential
+                          </span>
+                        )}
                       </div>
                       <div className="mt-0.5 truncate text-xs text-[var(--color-muted-foreground)]">
                         {item.title} · {item.contract_ref}

@@ -5,14 +5,16 @@ from datetime import date, timedelta
 
 from sqlalchemy import select
 
+from app.auth.config import get_auth_settings
 from app.contracts.models import Contract
 from app.core.enums import ContractType
 from app.suppliers.models import Supplier
 from app.users.models import User
 
 
-async def test_workspace_summary_counts_under_all(client, auth_headers):
+async def test_workspace_summary_counts_under_all(client, auth_headers, monkeypatch):
     """AC-2.1, AC-2.2, AC-2.12, AC-2.14: Summary counts match list totals for every user."""
+    monkeypatch.setattr(get_auth_settings(), "visibility_mode", "ALL")
     expected_awaiting = {
         "meera.iyer@northstar.test": 2,
         "daniel.weber@northstar.test": 2,
@@ -20,7 +22,7 @@ async def test_workspace_summary_counts_under_all(client, auth_headers):
         "lucas.klein@northstar.test": 1,
         "kavya.rao@northstar.test": 0,
         "tom.becker@northstar.test": 0,
-        "nina.patel@northstar.test": 0,
+        "nina.patel@northstar.test": 1,
     }
     for email, exp_awaiting in expected_awaiting.items():
         hdr = auth_headers(email)

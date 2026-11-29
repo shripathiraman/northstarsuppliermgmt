@@ -573,9 +573,10 @@ async def test_failed_permission_attempts_403_and_404_are_audited(
 
 
 async def test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval(
-    client, db_session, auth_headers
+    client, db_session, auth_headers, monkeypatch
 ):
     """Q49: Unassigned reviewers cannot decide, new draft resets stale reviews, signed copy requires approval."""
+    monkeypatch.setattr(get_auth_settings(), "visibility_mode", "ALL")
     meera_hdr = auth_headers("meera.iyer@northstar.test")
     daniel_hdr = auth_headers("daniel.weber@northstar.test")
     sofia_hdr = auth_headers("sofia.marques@northstar.test")

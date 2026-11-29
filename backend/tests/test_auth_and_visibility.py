@@ -67,15 +67,20 @@ async def test_missing_token_rejected(client):
         assert resp.json()["error"]["code"] == "UNAUTHORIZED"
 
 
-async def test_visibility_mode_all_shows_all_contracts(client, db_session, auth_headers):
-    """AC-1.8: Under VISIBILITY_MODE=ALL, Daniel and Nina see all 6 contracts including C5."""
+async def test_visibility_mode_all_shows_all_contracts(client, db_session, auth_headers, monkeypatch):
+    """AC-1.8: Under VISIBILITY_MODE=ALL, users see all non-confidential contracts (plus assigned confidential)."""
+    monkeypatch.setattr(get_auth_settings(), "visibility_mode", "ALL")
     c5 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0005"))
     assert c5 is not None
 
-    for email in ("daniel.weber@northstar.test", "nina.patel@northstar.test"):
+    expected_totals = {
+        "daniel.weber@northstar.test": 6,
+        "nina.patel@northstar.test": 7,
+    }
+    for email, exp_total in expected_totals.items():
         listed = await client.get("/api/v1/contracts", headers=auth_headers(email))
         assert listed.status_code == 200
-        assert listed.json()["total"] == 6
+        assert listed.json()["total"] == exp_total
 
         detail = await client.get(f"/api/v1/contracts/{c5.id}", headers=auth_headers(email))
         assert detail.status_code == 200
@@ -94,9 +99,10 @@ async def test_visibility_mode_scoped_counts_and_404(client, db_session, auth_he
         "daniel.weber@northstar.test": (2, 1, 2, 1),
         "sofia.marques@northstar.test": (3, 2, 2, 0),
         "lucas.klein@northstar.test": (1, 1, 1, 0),
-        "kavya.rao@northstar.test": (3, 3, 0, 0),
+        "kavya.rao@northstar.test": (4, 3, 0, 0),
         "tom.becker@northstar.test": (3, 0, 0, 1),
-        "nina.patel@northstar.test": (0, 0, 0, 0),
+        "nina.patel@northstar.test": (1, 0, 1, 0),
+        "admin@northstar.test": (7, 3, 0, 1),
     }
 
     for email, (vis, due, await_me, risk) in expected.items():

@@ -95,11 +95,11 @@ async def get_contract(
 
 @router.patch("/{contract_id}", response_model=ContractDetailOut)
 async def update_contract(
-    contract_id: uuid.UUID,
     payload: ContractUpdate,
     if_match: str | None = Header(default=None, alias="If-Match"),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(WRITE_ROLES),
+    contract: Contract = Depends(valid_visible_contract),
     db: AsyncSession = Depends(get_db),
 ):
     """Partially update a contract (PROCUREMENT, ADMIN)."""
@@ -108,7 +108,7 @@ async def update_contract(
     async def _exec():
         detail = await contract_service.update_contract(
             db,
-            contract_id,
+            contract.id,
             payload,
             current_user,
             expected_version=expected_version,
@@ -120,7 +120,7 @@ async def update_contract(
         db,
         actor=current_user,
         method="PATCH",
-        path=f"/api/v1/contracts/{contract_id}",
+        path=f"/api/v1/contracts/{contract.id}",
         idempotency_key=idempotency_key,
         request_hash=compute_request_hash(
             {

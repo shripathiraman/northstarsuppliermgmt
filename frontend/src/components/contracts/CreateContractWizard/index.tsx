@@ -52,6 +52,7 @@ import { WizardHeader } from "./WizardHeader";
 export function CreateContractWizard({
   onCancel,
   onComplete,
+  canSetConfidential = true,
 }: CreateContractWizardProps) {
   const queryClient = useQueryClient();
   const [step, setStep] = useState<Step>(1);
@@ -76,6 +77,7 @@ export function CreateContractWizard({
   const [categoryTouched, setCategoryTouched] = useState(false);
   const [sourceReference, setSourceReference] = useState("");
   const [sourceReferenceError, setSourceReferenceError] = useState<string | null>(null);
+  const [confidential, setConfidential] = useState(false);
   const [status, setStatus] = useState<ContractStatus | "">("DRAFT");
   const [statusError, setStatusError] = useState<string | null>(null);
   const [startDate, setStartDate] = useState("");
@@ -306,6 +308,7 @@ export function CreateContractWizard({
         next_action_due: nextActionDue || undefined,
         category,
         source_reference: sourceReference.trim() || undefined,
+        ...(canSetConfidential && confidential ? { confidential: true } : {}),
       };
       const idempotencyKey = step1Idempotency.getKeyFor(payload);
       const contract = await withRequestConcurrency({ idempotencyKey }, () =>
@@ -768,6 +771,28 @@ export function CreateContractWizard({
                   </p>
                 )}
               </div>
+
+              {canSetConfidential && (
+                <div className="sm:col-span-2">
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3 py-2.5">
+                    <input
+                      id="c-confidential"
+                      type="checkbox"
+                      checked={confidential}
+                      onChange={(e) => setConfidential(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-[var(--color-border)] accent-[var(--color-accent)]"
+                    />
+                    <span className="text-xs">
+                      <span className="block font-semibold text-[var(--color-foreground)]">
+                        Confidential
+                      </span>
+                      <span className="mt-0.5 block text-[var(--color-muted-foreground)]">
+                        Restrict access to the owner, creator, assigned approvers, and Admin.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              )}
 
               <div>
                 <label

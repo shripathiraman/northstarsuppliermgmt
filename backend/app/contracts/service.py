@@ -11,7 +11,7 @@ from sqlalchemy.orm import joinedload
 from app.auth.schemas import UserSummary
 from app.contracts.buckets import business_today, compute_contract_bucket
 from app.contracts.models import Contract, ContractApproval, ContractVersion
-from app.contracts.repository import get_visible_contract
+from app.contracts.repository import get_visible_contract, visibility_predicate
 from app.contracts.schemas import (
     ActivityEventOut,
     ApprovalOut,
@@ -294,6 +294,7 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
         bucket=bucket,
         awaiting_me=awaiting_me,
         status=contract.status,
+        confidential=contract.confidential,
         supplier=SupplierOut.model_validate(contract.supplier),
         owner=UserSummary.model_validate(contract.owner),
         contract_type=contract.contract_type,
@@ -383,6 +384,8 @@ async def create_contract(
         next_action_due=payload.next_action_due,
         category=payload.category,
         source_reference=payload.source_reference,
+        confidential=payload.confidential,
+        created_by_user_id=actor.id,
     )
     db.add(contract)
     await db.flush()
@@ -394,7 +397,11 @@ async def create_contract(
         contract_id=contract.id,
         action=AuditAction.CONTRACT_CREATED,
         actor_user_id=actor.id,
-        details={"contract_ref": contract.contract_ref, "title": contract.title},
+        details={
+            "contract_ref": contract.contract_ref,
+            "title": contract.title,
+            "confidential": contract.confidential,
+        },
     )
     await db.flush()
     if commit:
@@ -430,7 +437,9 @@ async def update_contract(
 ) -> ContractDetailOut:
     """Partially update a contract; notice_deadline is recalculated by PostgreSQL."""
     contract = await db.scalar(
-        select(Contract).where(Contract.id == contract_id).with_for_update()
+        select(Contract)
+        .where(Contract.id == contract_id, visibility_predicate(actor))
+        .with_for_update()
     )
     if contract is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
@@ -464,6 +473,9 @@ async def update_contract(
         changed_fields = _apply_contract_updates(contract, updates)
         if changed_fields:
             contract.version += 1
+            audit_details: dict = {"changed_fields": changed_fields}
+            if "confidential" in changed_fields:
+                audit_details["confidential"] = contract.confidential
             record_audit_event(
                 db,
                 entity_type="CONTRACT",
@@ -471,7 +483,7 @@ async def update_contract(
                 contract_id=contract.id,
                 action=AuditAction.CONTRACT_UPDATED,
                 actor_user_id=actor.id,
-                details={"changed_fields": changed_fields},
+                details=audit_details,
             )
         await db.flush()
         if commit:

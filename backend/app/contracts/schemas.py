@@ -43,6 +43,7 @@ class ContractListItemOut(OrmSchema):
     bucket: BucketType = None
     awaiting_me: bool
     status: ContractStatus
+    confidential: bool = False
 
 
 class NextActionOut(OrmSchema):
@@ -134,6 +135,7 @@ class ContractCreate(StrictSchema):
     source_reference: str | None = Field(
         default=None, max_length=500, pattern=SOURCE_REFERENCE_PATTERN
     )
+    confidential: bool = False
 
 
 class ContractUpdate(StrictSchema):
@@ -154,12 +156,15 @@ class ContractUpdate(StrictSchema):
     source_reference: str | None = Field(
         default=None, max_length=500, pattern=SOURCE_REFERENCE_PATTERN
     )
+    confidential: bool | None = None
 
     @model_validator(mode="after")
     def reject_null_category(self) -> "ContractUpdate":
-        """Category may be changed but not cleared; source_reference may be cleared with null."""
+        """Category and confidential may be changed but not cleared; source_reference may be cleared with null."""
         if "category" in self.model_fields_set and self.category is None:
             raise ValueError("category cannot be null.")
+        if "confidential" in self.model_fields_set and self.confidential is None:
+            raise ValueError("confidential cannot be null.")
         return self
 
 

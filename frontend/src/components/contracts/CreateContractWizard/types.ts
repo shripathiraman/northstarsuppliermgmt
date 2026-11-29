@@ -49,6 +49,7 @@ export const APPROVER_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
 export interface CreateContractWizardProps {
   onCancel: () => void;
   onComplete: (contractId: string) => void;
+  canSetConfidential?: boolean;
 }
 
 export type Step = 1 | 2 | 3;

@@ -56,6 +56,7 @@ class Contract(Base):
         ),
         Index("ix_contracts_notice_deadline", "notice_deadline"),
         Index("ix_contracts_owner_user_id", "owner_user_id"),
+        Index("ix_contracts_created_by_user_id", "created_by_user_id"),
         Index(
             "ix_contracts_title_trgm",
             "title",
@@ -110,6 +111,12 @@ class Contract(Base):
         nullable=True,
     )
     source_reference: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    confidential: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("northstar.users.id", ondelete="RESTRICT"), nullable=True
+    )
     version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")
     )
@@ -122,6 +129,7 @@ class Contract(Base):
 
     supplier = relationship("Supplier", back_populates="contracts")
     owner = relationship("User", foreign_keys=[owner_user_id])
+    created_by = relationship("User", foreign_keys=[created_by_user_id])
     next_action_owner = relationship("User", foreign_keys=[next_action_owner_id])
     versions = relationship(
         "ContractVersion", back_populates="contract", order_by="ContractVersion.version_no.desc()"

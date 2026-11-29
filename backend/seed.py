@@ -120,7 +120,13 @@ def seed_database() -> None:
     with Session(engine) as db:
         existing_users = db.scalar(select(func.count(User.id))) or 0
         if existing_users > 0:
-            print(f"Seed skipped: {existing_users} user(s) already exist in northstar.users.")
+            existing_c7 = db.scalar(
+                select(Contract).where(Contract.contract_ref == "NS-2026-0007")
+            )
+            if existing_c7 is not None:
+                print(f"Seed skipped: {existing_users} user(s) already exist in northstar.users.")
+                return
+            _ensure_confidential_seed(db)
             return
 
         if not settings.seed_user_password:
@@ -251,6 +257,16 @@ def seed_database() -> None:
                 contact_email="support@helix-print.test",
                 status=SupplierStatus.ACTIVE,
             ),
+            "S7": Supplier(
+                supplier_code="SUP-0007",
+                name="Lexis Partners LLP",
+                country="LU",
+                category="Legal Advisory",
+                erp_reference="ERP-VEND-10427",
+                contact_name="Claire Laurent",
+                contact_email="retainer@lexis-partners.test",
+                status=SupplierStatus.ACTIVE,
+            ),
         }
         db.add_all(suppliers_spec.values())
         db.flush()
@@ -360,6 +376,25 @@ def seed_database() -> None:
                 value=Decimal("28000.00"),
                 currency="EUR",
             ),
+            "C7": Contract(
+                contract_ref="NS-2026-0007",
+                category=ContractCategory.CONSULTING,
+                title="Lexis Partners – Legal Advisory Retainer",
+                supplier_id=suppliers_spec["S7"].id,
+                owner_user_id=users_spec["U5"].id,
+                created_by_user_id=users_spec["U7"].id,
+                confidential=True,
+                contract_type=ContractType.SERVICES,
+                status=ContractStatus.IN_REVIEW,
+                start_date=date(2026, 11, 1),
+                expiry_date=date(2027, 11, 30),
+                notice_period_days=90,
+                value=Decimal("75000.00"),
+                currency="EUR",
+                next_action_text="Legal partner review of advisory scope",
+                next_action_owner_id=users_spec["U8"].id,
+                next_action_due=date(2026, 12, 15),
+            ),
         }
 
         db.add_all(contracts_spec.values())
@@ -456,6 +491,15 @@ def seed_database() -> None:
                 sequence=2,
                 status=ApprovalStatus.DONE,
             ),
+            # C7 (confidential: Nina is Legal reviewer; Meera is NOT assigned)
+            ContractApproval(
+                contract_id=contracts_spec["C7"].id,
+                approver_user_id=users_spec["U8"].id,
+                approver_role=ApproverRole.LEGAL,
+                sequence=1,
+                status=ApprovalStatus.PENDING,
+                due_date=date(2026, 12, 15),
+            ),
         ]
         db.add_all(approvals)
 
@@ -533,6 +577,15 @@ def seed_database() -> None:
                 datetime(2025, 9, 25, 15, 0, tzinfo=UTC),
                 "Executed facilities cleaning agreement.",
             ),
+            (
+                "C7",
+                1,
+                VersionStatus.DRAFT,
+                "Lexis_Legal_Retainer_v1.pdf",
+                PDF_MIME,
+                datetime(2026, 11, 20, 10, 0, tzinfo=UTC),
+                "Confidential legal advisory retainer draft.",
+            ),
         ]
 
         meera_id = users_spec["U1"].id
@@ -561,9 +614,13 @@ def seed_database() -> None:
                     entity_id=con.id,
                     contract_id=con.id,
                     action=AuditAction.CONTRACT_CREATED,
-                    actor_user_id=meera_id,
+                    actor_user_id=con.created_by_user_id or meera_id,
                     occurred_at=datetime(2026, 9, 1, 10, 0, tzinfo=UTC),
-                    details={"contract_ref": con.contract_ref, "title": con.title},
+                    details={
+                        "contract_ref": con.contract_ref,
+                        "title": con.title,
+                        "confidential": con.confidential,
+                    },
                 )
             )
 
@@ -632,7 +689,7 @@ def seed_database() -> None:
                 )
             )
 
-        for ckey in ("C1", "C2", "C3", "C4", "C5"):
+        for ckey in ("C1", "C2", "C3", "C4", "C5", "C7"):
             con = contracts_spec[ckey]
             audit_rows.append(
                 AuditEvent(
@@ -640,7 +697,7 @@ def seed_database() -> None:
                     entity_id=con.id,
                     contract_id=con.id,
                     action=AuditAction.APPROVERS_ASSIGNED,
-                    actor_user_id=meera_id,
+                    actor_user_id=con.created_by_user_id or meera_id,
                     occurred_at=datetime(2026, 11, 19, 10, 0, tzinfo=UTC),
                     details={"contract_ref": con.contract_ref},
                 )
@@ -651,12 +708,116 @@ def seed_database() -> None:
         db.add_all(version_file_rows)
         db.add_all(audit_rows)
 
-        # Advance sequences so next generated references start at SUP-0007 / NS-2026-0007
-        db.execute(text("SELECT setval('northstar.supplier_code_seq', 6, true)"))
-        db.execute(text("SELECT setval('northstar.contract_ref_seq', 6, true)"))
+        # Advance sequences so next generated references start at SUP-0008 / NS-2026-0008
+        db.execute(text("SELECT setval('northstar.supplier_code_seq', 7, true)"))
+        db.execute(text("SELECT setval('northstar.contract_ref_seq', 7, true)"))
 
         db.commit()
-        print("Seeded 8 users, 6 suppliers, 6 contracts, 11 approvals, 8 versions, and audit events.")
+        print("Seeded 8 users, 7 suppliers, 7 contracts, 12 approvals, 9 versions, and audit events.")
+
+
+def _ensure_confidential_seed(db: Session) -> None:
+    """Idempotently add the S7/C7 confidential seed contract to an already-seeded DB."""
+    admin = db.scalar(select(User).where(User.email == "admin@northstar.test"))
+    kavya = db.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    nina = db.scalar(select(User).where(User.email == "nina.patel@northstar.test"))
+    if not (admin and kavya and nina):
+        print("Seed skipped: required seed users missing.")
+        return
+
+    s7 = db.scalar(select(Supplier).where(Supplier.supplier_code == "SUP-0007"))
+    if s7 is None:
+        s7 = Supplier(
+            supplier_code="SUP-0007",
+            name="Lexis Partners LLP",
+            country="LU",
+            category="Legal Advisory",
+            erp_reference="ERP-VEND-10427",
+            contact_name="Claire Laurent",
+            contact_email="retainer@lexis-partners.test",
+            status=SupplierStatus.ACTIVE,
+        )
+        db.add(s7)
+        db.flush()
+
+    c7 = Contract(
+        contract_ref="NS-2026-0007",
+        category=ContractCategory.CONSULTING,
+        title="Lexis Partners – Legal Advisory Retainer",
+        supplier_id=s7.id,
+        owner_user_id=kavya.id,
+        created_by_user_id=admin.id,
+        confidential=True,
+        contract_type=ContractType.SERVICES,
+        status=ContractStatus.IN_REVIEW,
+        start_date=date(2026, 11, 1),
+        expiry_date=date(2027, 11, 30),
+        notice_period_days=90,
+        value=Decimal("75000.00"),
+        currency="EUR",
+        next_action_text="Legal partner review of advisory scope",
+        next_action_owner_id=nina.id,
+        next_action_due=date(2026, 12, 15),
+    )
+    db.add(c7)
+    db.flush()
+
+    db.add(
+        ContractApproval(
+            contract_id=c7.id,
+            approver_user_id=nina.id,
+            approver_role=ApproverRole.LEGAL,
+            sequence=1,
+            status=ApprovalStatus.PENDING,
+            due_date=date(2026, 12, 15),
+        )
+    )
+
+    uploaded_at = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
+    payload = build_synthetic_pdf(
+        c7.title,
+        f"{c7.contract_ref} · Version 1 (DRAFT)",
+        [
+            f"Contract Ref: {c7.contract_ref}",
+            f"Supplier: {s7.name}",
+            "Version: v1 (DRAFT)",
+            "Note: Confidential legal advisory retainer draft.",
+        ],
+    )
+    ver_id = uuid.uuid4()
+    db.add(
+        ContractVersion(
+            id=ver_id,
+            contract_id=c7.id,
+            version_no=1,
+            version_status=VersionStatus.DRAFT,
+            is_signed=False,
+            file_name="Lexis_Legal_Retainer_v1.pdf",
+            mime_type=PDF_MIME,
+            size_bytes=len(payload),
+            sha256=hashlib.sha256(payload).hexdigest(),
+            note="Confidential legal advisory retainer draft.",
+            uploaded_by=admin.id,
+            uploaded_at=uploaded_at,
+        )
+    )
+    db.flush()
+    db.add(ContractVersionFile(version_id=ver_id, content=payload, created_at=uploaded_at))
+    db.add(
+        AuditEvent(
+            entity_type="CONTRACT",
+            entity_id=c7.id,
+            contract_id=c7.id,
+            action=AuditAction.CONTRACT_CREATED,
+            actor_user_id=admin.id,
+            occurred_at=uploaded_at,
+            details={"contract_ref": c7.contract_ref, "title": c7.title, "confidential": True},
+        )
+    )
+    db.execute(text("SELECT setval('northstar.supplier_code_seq', GREATEST(7, (SELECT last_value FROM northstar.supplier_code_seq)), true)"))
+    db.execute(text("SELECT setval('northstar.contract_ref_seq', GREATEST(7, (SELECT last_value FROM northstar.contract_ref_seq)), true)"))
+    db.commit()
+    print("Added confidential seed contract NS-2026-0007 (Lexis Partners – Legal Advisory Retainer).")
 
 
 if __name__ == "__main__":

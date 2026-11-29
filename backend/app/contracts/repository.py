@@ -24,20 +24,32 @@ from app.users.models import User
 
 
 def visibility_predicate(user: User, mode: str | None = None):
-    """Single SQL visibility predicate implementing BR-7 (ALL vs SCOPED)."""
-    active_mode = mode or get_auth_settings().visibility_mode
-    if active_mode == "ALL" or user.role in (UserRole.PROCUREMENT, UserRole.ADMIN):
+    """Single SQL visibility predicate implementing BR-7 (ALL vs SCOPED) and confidential access.
+
+    ADMIN sees all contracts.
+    Confidential contracts are otherwise visible only to owner, next-action owner,
+    assigned approvers, and the creator — in both ALL and SCOPED modes (PROCUREMENT
+    does not bypass confidential).
+    """
+    if user.role == UserRole.ADMIN:
         return true()
 
-    return or_(
+    assigned_or_creator = or_(
         Contract.owner_user_id == user.id,
         Contract.next_action_owner_id == user.id,
+        Contract.created_by_user_id == user.id,
         Contract.id.in_(
             select(ContractApproval.contract_id).where(
                 ContractApproval.approver_user_id == user.id
             )
         ),
     )
+
+    active_mode = mode or get_auth_settings().visibility_mode
+    if active_mode == "ALL" or user.role == UserRole.PROCUREMENT:
+        return or_(Contract.confidential.is_(False), assigned_or_creator)
+
+    return assigned_or_creator
 
 
 async def get_workspace_summary(db: AsyncSession, user: User, today: date) -> dict[str, int]:
@@ -116,6 +128,7 @@ async def list_visible_contracts(
             bucket_col,
             awaiting_col,
             Contract.status,
+            Contract.confidential,
         )
         .select_from(Contract)
         .join(Supplier, Contract.supplier_id == Supplier.id)

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
+  Lock,
   Pencil,
 } from "lucide-react";
 import type { ContractDetail as ContractDetailModel } from "../../api";
@@ -121,23 +122,31 @@ export function ContractDetail({
           </p>
         </div>
 
-        {currentVersion ? (
-          contract.current_version_is_approved ? (
-            <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-success-border)] bg-[var(--color-success-bg)] px-3 py-1 text-xs font-semibold text-[var(--color-success-fg)]">
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />v
-              {currentVersion.version_no} · Approved version
-            </span>
-          ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {contract.confidential && (
             <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-3 py-1 text-xs font-semibold text-[var(--color-warning-fg)]">
-              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />v
-              {currentVersion.version_no} · Draft – not approved
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              Confidential
             </span>
-          )
-        ) : (
-          <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-1 text-xs font-semibold text-[var(--color-muted-foreground)]">
-            No document uploaded
-          </span>
-        )}
+          )}
+          {currentVersion ? (
+            contract.current_version_is_approved ? (
+              <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-success-border)] bg-[var(--color-success-bg)] px-3 py-1 text-xs font-semibold text-[var(--color-success-fg)]">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />v
+                {currentVersion.version_no} · Approved version
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-3 py-1 text-xs font-semibold text-[var(--color-warning-fg)]">
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />v
+                {currentVersion.version_no} · Draft – not approved
+              </span>
+            )
+          ) : (
+            <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-1 text-xs font-semibold text-[var(--color-muted-foreground)]">
+              No document uploaded
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
