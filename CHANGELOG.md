@@ -1,0 +1,109 @@
+# Changelog
+
+All notable changes to this project are recorded here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
+so each entry is named after the change set (spec or review item) and dated from `git log`.
+
+## [Unreleased] – CC-02 documentation maintenance – 2026-11-29
+
+Spec: [docs/specs/CC-02-documentation-maintenance.md](docs/specs/CC-02-documentation-maintenance.md).
+
+### Added
+- `CLAUDE.md` with workflow, backend/frontend rules and the docs definition of done.
+- Claude Code skills committed in `.claude/skills/` (13 skills) with `skills-lock.json`; added
+  `documentation-and-adrs`, `code-review-and-quality`, `git-workflow-and-versioning`.
+- `docs/README.md` (docs index), `docs/specs/README.md` (spec template and lifecycle), this changelog.
+- `docs/00-Discovery-and-Problem.md`, ADRs in `docs/adr/`, `docs/09-Test-Evidence.md`,
+  `docs/10-Real-Simulated-Backlog.md`, design-system page rules for contract creation, suppliers, users and dialogs.
+- `backend/scripts/export_openapi.py`; `docs/openapi.yaml` is now generated from the code.
+
+### Changed
+- PRD, user stories, API spec, data model (Mermaid ER), flows (F7–F11), screen designs and solution design
+  brought in line with the code.
+- Postman: older PATCH/PUT requests send `If-Match`.
+
+### Moved
+- Design system to `design-system/northstar/`; discovery answers to `docs/discovery/`; brief PDFs to
+  `docs/reference/`; pre-build mockups to `docs/archive/mockups-2026-11-28/`.
+
+### Removed
+- `docs/03-Acceptance-Criteria.v1.1.bak.md` and `pdf/Northstar-MVP1-Solution-Design.pdf` (stale; kept in git history).
+
+## [CC-01 backlog] – resume, duplicate warning, simulated ERP – 2026-11-29
+
+Commit `85d8a59`. ACs AC-7.22–7.31, AC-8.50–8.64.
+
+### Added
+- **Resume unfinished contract**: `setup_incomplete` on list and detail, "Setup incomplete" badge,
+  **Continue setup** reopens the wizard at the missing step; **Back** buttons (step 3→2, 2→1) re-save with PATCH.
+- **Duplicate warning (warn, not block)**: `GET /api/v1/contracts/duplicate-check`, wizard banner with
+  "This is not a duplicate", `duplicate_acknowledged` in the `CONTRACT_CREATED` audit ([ADR-0005](docs/adr/0005-duplicate-warning-not-block.md)).
+- **Simulated ERP supplier lookup**: mock adapter over `backend/data/erp_suppliers.json`, `GET /api/v1/erp/suppliers`
+  and `/erp/suppliers/{ref}`, `ERP_MOCK_FAIL` outage switch, "Unverified" badge, ERP lookup panel with Retry
+  ([ADR-0006](docs/adr/0006-erp-optional-simulated-master.md)).
+
+## [CC-01] – contract maintenance – 2026-11-29
+
+Commit `4150743`. ACs AC-8.35–8.49, AC-9.17–9.20, AC-10.27–10.31.
+
+### Added
+- **Edit contract** dialog and edit rules: after approval only working details change, otherwise
+  `422 AMENDMENT_REQUIRED`; date/commercial edits before approval reset completed reviews
+  ([ADR-0002](docs/adr/0002-edit-rules-after-approval.md), [ADR-0003](docs/adr/0003-effective-date-editable-after-approval.md)).
+- **Upload new version** dialog with review-reset warning.
+- **Manage approvers** dialog; decided approvers locked.
+- Shared `ModalShell` dialog component; shared review-reset function `backend/app/contracts/reviews.py`.
+
+### Fixed
+- Changing the owner to an assigned approver now returns `422 SELF_APPROVAL_NOT_ALLOWED`.
+
+### Security
+- Only Admin may remove the confidential flag (`403 CONFIDENTIAL_UNSET_ADMIN_ONLY`, audited as
+  `PERMISSION_DENIED`) ([ADR-0004](docs/adr/0004-confidential-unset-admin-only.md)).
+
+## [D5] – confidential contracts – 2026-11-29
+
+Commit `8bd9fd1`, migration `0008_contract_confidential_and_created_by`.
+
+### Added
+- `contracts.confidential` and `contracts.created_by_user_id`; seed contract C7 (Lexis Partners, confidential).
+- `VISIBILITY_MODE=SCOPED` as the configured default (`backend/.env.example`).
+
+### Security
+- Confidential contracts hidden from unassigned users, including Procurement, in both visibility modes; Admin sees all;
+  denied access returns 404 and is audited ([ADR-0001](docs/adr/0001-visibility-scoped-and-confidential.md)).
+
+## [Item 7] – contract category and legacy SharePoint link – 2026-11-29
+
+Commit `f1c42ae`, migration `0007_contract_category_and_source_reference`.
+
+### Added
+- Contract `category` (fixed list, pre-filled from the supplier) and `source_reference` (https link to the legacy
+  SharePoint location, reference only) ([ADR-0009](docs/adr/0009-legacy-sharepoint-link-reference-only.md)).
+
+## [D-series review fixes] – workflow guards, concurrency, audit – 2026-11-28
+
+Commits `835a786`…`04f0158` (28 Nov, 21:38–22:30), migrations `0004`–`0006`. The repo names D2, D4 and D7
+explicitly; the remaining review items are described by what they changed.
+
+### Added
+- `PERMISSION_DENIED` audit action for failed 403 / SCOPED-404 attempts (migration `0004`).
+- Review decisions (`POST /contracts/{id}/approvers/decision`), signed-copy flag and `effective_date`, status
+  transition guards for APPROVED / SIGNED / ACTIVE (D4, migration `0005`).
+- Approver diff update that keeps existing rows; decided approvers cannot be removed (D2, `409 DECIDED_APPROVER_LOCKED`).
+- Optimistic locking (`version` columns, `If-Match` required → `428` / `409`) and `Idempotency-Key` on creates with
+  the `idempotency_keys` table (D7, migration `0006`) ([ADR-0008](docs/adr/0008-optimistic-locking-and-idempotency.md)).
+
+## [MVP1 base] – Contract Workspace – 2026-11-28
+
+Commits `c9ce178`…`f2300ca` and the user-management commits `b4f6765`…`03de2f6`; migrations `0001`–`0003`.
+
+### Added
+- PostgreSQL schema `northstar`, Alembic migrations, idempotent seed (8 users, 7 suppliers, contracts C1–C6).
+- JWT sign-in (15 minutes), role-based write permissions, append-only audit.
+- Workspace: Due soon / Awaiting me / At risk tiles, list, search, detail, View source with version history
+  (documents stored in PostgreSQL).
+- Supplier management (UI + API) with ISO 3166 country validation.
+- 3-step Contract Creation wizard (details, document, approvers).
+- Admin user management (UI + API).
+- Vitest UI suite, pytest suite, Postman collection and README demo walkthrough.

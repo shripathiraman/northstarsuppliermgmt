@@ -1,0 +1,65 @@
+# Change specs
+
+Every change to behaviour, data or documentation structure starts as a spec in this folder
+(skill: **spec-driven-development**). Code starts only after the product owner approves the spec.
+
+## Naming
+
+`CC-<nn>-<slug>.md` – two-digit running number, short kebab-case slug.
+Examples: [CC-01-contract-maintenance.md](CC-01-contract-maintenance.md),
+[CC-02-documentation-maintenance.md](CC-02-documentation-maintenance.md).
+
+## Lifecycle
+
+| Status | Meaning | Who moves it |
+|---|---|---|
+| **Draft** | Being written; may change freely | Author |
+| **Approved** | Product owner agreed scope and decisions; build may start. Record the date in the header | Procurement product owner |
+| **Built** | All tasks committed; Delivery status filled in | Engineering |
+| **Verified** | Tests green, docs updated per the definition of done, review done | Engineering, checked by the product owner |
+
+After **Approved**, only the **Delivery status** section is edited. A change of scope is a new spec
+(or an explicit, dated amendment approved by the product owner).
+
+## Required sections
+
+| Section | Content |
+|---|---|
+| **Why** | The problem, with discovery answers (`Qnn`) or brief references |
+| **Scope** | Table of task / item IDs, in or out of scope; explicit out-of-scope list |
+| **Decisions** | Business decisions made by the product owner (each becomes or cites an ADR in [../adr/](../adr/)) |
+| **Tasks** | `T0…Tn`, each small and independently testable (skill: planning-and-task-breakdown); one commit per task |
+| **ACs** | New acceptance criteria with IDs to add to [../03-Acceptance-Criteria.md](../03-Acceptance-Criteria.md) – ACs live only there |
+| **Tests / DoD** | Commands that must pass; test names carry the AC ID; docs to update (see [../README.md](../README.md#change--docs-to-update)) |
+| **Guardrails** | What must not change; when to stop and ask |
+| **Delivery status** | Per-task status, commit hash, deviations, verification results – filled in at the end |
+
+## Template
+
+```markdown
+# CC-<nn> – <title>
+
+> **Status:** Draft | Approved by <owner> on <date> | Built | Verified
+
+## 0. Delivery status
+| ID | Status | Commit | Notes |
+|---|---|---|---|
+
+**Deviations from this spec** – …
+**Verification** – ruff, pytest, typecheck, lint, vitest results with counts.
+
+## 1. Why
+## 2. Scope
+## 3. Decisions
+## 4. Tasks
+## 5. Acceptance criteria to add
+## 6. Tests and definition of done
+## 7. Guardrails
+```
+
+## Example
+
+[CC-01-contract-maintenance.md](CC-01-contract-maintenance.md) is the reference example: Delivery status at the
+top (§0) with deviations and verification, Why with `Qnn` citations, decisions A–B in §3
+(recorded as [ADR-0002](../adr/0002-edit-rules-after-approval.md),
+[ADR-0004](../adr/0004-confidential-unset-admin-only.md)), task list T0–T3, AC ranges, tests and guardrails.
