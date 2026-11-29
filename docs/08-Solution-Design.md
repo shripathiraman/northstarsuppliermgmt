@@ -26,24 +26,28 @@ flowchart LR
         P2 --> AC
         P3 --> AC
     end
-    PM["Postman / Swagger UI<br/>(data registration – API only)"]
+    PM["Postman / Swagger UI<br/>(local/staging API docs)"]
     subgraph API["FastAPI – Python"]
         direction TB
-        R["Routers<br/>auth · workspace · contracts<br/>versions · approvers · suppliers"]
-        SEC["Security layer<br/>JWT check · role check (writes)<br/>VISIBILITY_MODE filter (reads)"]
-        SVC["Services<br/>bucket · contract · version<br/>supplier · approver · audit"]
-        REPO["Repositories<br/>SQLAlchemy"]
-        STO["Storage adapter<br/>local file store"]
-        R --> SEC --> SVC
-        SVC --> REPO
-        SVC --> STO
+        APP["app/main.py<br/>FastAPI setup + router registration"]
+        R["app/routers<br/>auth · health · API router composition"]
+        SEC["app/auth<br/>JWT · role guard · visibility predicate"]
+        SCH["app/schemas<br/>Pydantic request / response models"]
+        SVC["Planned domain modules<br/>workspace · contracts · suppliers · versions · audit"]
+        DBL["app/database.py<br/>async SQLAlchemy sessions"]
+        APP --> R
+        R --> SEC
+        R --> SCH
+        R -. "when domain endpoints are implemented" .-> SVC
+        SVC -. "planned" .-> DBL
+        R --> DBL
     end
-    DB[("PostgreSQL<br/>users · suppliers · contracts<br/>contract_versions · contract_approvals<br/>audit_events")]
-    FS[("File store<br/>PDF / DOCX versions")]
+    DB[("PostgreSQL<br/>users · suppliers · contracts · contract_approvals<br/>initial migration; remaining tables planned")]
+    FS[("Planned file store<br/>PDF / DOCX versions")]
     AC -- "HTTPS JSON /api/v1" --> R
     PM -- "HTTPS JSON + multipart" --> R
-    REPO --> DB
-    STO --> FS
+    DBL --> DB
+    SVC -. "planned file operations" .-> FS
 ```
 
 ### 1.2 Key components
@@ -59,20 +63,24 @@ flowchart LR
 | | `ApprovalsPanel`, `ActivityFeed` | Approvals with status; last 10 audit events |
 | | `DocumentViewer` | PDF inline, DOCX download, version selector, Superseded banner |
 | | API client | One fetch wrapper: adds the token; on 401, back to login; React Query caching |
-| **Backend** (FastAPI) | Routers | HTTP only: validate input (Pydantic, `extra="forbid"`), call a service, shape the response |
-| | Security layer | `get_current_user()` (JWT); `require_role(PROCUREMENT, ADMIN)` on writes; `visible_contracts(user)` applies `VISIBILITY_MODE` (ALL in MVP1) on every read |
-| | `bucket_service` | BR-1 to BR-6, BR-12: notice deadline, days to notice, bucket, awaiting_me; one `today()` in Europe/Luxembourg |
-| | `contract_service`, `supplier_service`, `approver_service` | Business validation: dates, duplicates, no self-approval |
-| | `version_service` | Type/size checks, SHA-256, next version number, supersede the previous approved version |
-| | `audit_service` | Writes an append-only event for every create/update/document view |
-| | Repositories | SQLAlchemy queries; the only layer that touches the DB |
-| | Storage adapter | `save()`/`open()` for files; local disk now, object storage later |
+| **Backend** (FastAPI) | `app/main.py`, `app/routers/` | Implemented app initialization, shared error handlers, health endpoint, auth endpoints, and `/api/v1` router composition |
+| | `app/auth/` | Implemented JWT authentication, role dependency, password hashing, and `visible_contracts()` predicate |
+| | `app/schemas/` | Pydantic request/response models; request models reject unknown fields |
+| | `app/models/` | SQLAlchemy declarative base and User ORM model |
+| | `app/database.py` | Async SQLAlchemy engine/session dependency and PostgreSQL connection settings |
+| | `app/config.py` | Pydantic settings loaded from environment / project `.env`; validates schema, visibility mode, and token expiry |
+| | `app/errors.py` | Shared API error response and exception handlers |
+| | Domain services and repositories | Planned as contract, supplier, workspace, version, approval, and audit features are implemented; not present in the current backend yet |
+| | Storage adapter | Planned; local disk first, object storage later |
 | **Data** | PostgreSQL | Business records (§2) |
-| | File store | Document bytes, addressed by `storage_key` |
-| **Tooling** | Swagger UI (`/docs`), Postman | Supplier and contract registration in MVP1 (no UI) |
-| | Alembic, `seed.py` | Schema migrations; the demo seed data set |
+| | File store | Planned document bytes, addressed by `storage_key` |
+| **Tooling** | Swagger UI (`/docs`), ReDoc (`/redoc`) | Enabled for local/staging; disabled in production |
+| | Alembic | Async migration environment and reversible initial schema revision; future schema changes require migrations |
+| | Ruff, `httpx`, unittest | Ruff lint/format, HTTPX ASGI test client, and current backend foundation tests |
 
 ### 1.3 Key interactions
+
+The sequences below describe the target workflows. The current backend implements authentication, health, and basic user-list endpoints; workspace, contract, supplier, document, approval, and audit workflows are planned.
 
 **A. Workspace load (the MVP story)**
 
@@ -140,37 +148,60 @@ sequenceDiagram
 4. **Reads are open, writes are restricted.** In MVP1 anyone can read any contract; only Procurement and Admin can write.
 5. **Simple to run.** Everything runs locally: `uvicorn`, `vite` and Postgres in Docker. No deployment is needed.
 
-### 1.5 Suggested repository layout
+### 1.5 Backend package layout
+
+The first tree records the backend currently in the repository. The API and database features described elsewhere in this document remain the target design; domain features marked **planned** are not implemented yet.
 
 ```
-northstar/
+repository-root/
 ├── backend/
+│   ├── alembic/
+│   │   ├── env.py
+│   │   └── versions/
+│   │       └── 2026-11-29_1004_initial_schema.py
 │   ├── app/
-│   │   ├── main.py              # FastAPI app, routers, error handler
-│   │   ├── config.py            # VISIBILITY_MODE, JWT secret, TZ, storage path
-│   │   ├── auth/                # JWT, get_current_user, require_role
-│   │   ├── routers/             # auth, workspace, contracts, versions, approvers, suppliers
-│   │   ├── services/            # bucket, contract, version, supplier, approver, audit
-│   │   ├── repositories/        # SQLAlchemy queries (visibility predicate here)
-│   │   ├── models/              # SQLAlchemy ORM models
-│   │   ├── schemas/             # Pydantic request/response models
-│   │   └── storage/             # LocalFileStorage
-│   ├── alembic/                 # migrations
-│   ├── seed.py                  # demo data (today = 28 Nov 2026)
-│   └── tests/                   # pytest: AC-n test cases, freezegun clock
-├── frontend/
-│   └── src/
-│       ├── api/                 # client.ts, contracts.ts, auth.ts
-│       ├── pages/               # LoginPage, WorkspacePage
-│       └── components/          # StatusTiles, SearchBar, ContractList, ContractDetail,
-│                                # ApprovalsPanel, ActivityFeed, DocumentViewer
-├── postman/                     # Northstar-MVP1.postman_collection.json
-└── docs/                        # this design set
+│   │   ├── main.py
+│   │   ├── config.py
+│   │   ├── database.py
+│   │   ├── errors.py
+│   │   ├── auth/                # tokens, passwords, dependencies, visibility
+│   │   ├── models/              # Base and User
+│   │   ├── routers/             # API composition, auth, health
+│   │   └── schemas/             # common, auth, errors
+│   └── tests/
+│       └── test_app_foundation.py
+├── SQL/                         # reference SQL definitions
+├── docs/
+├── .env.example
+├── alembic.ini
+├── pyproject.toml               # Ruff configuration
+└── requirements.txt
 ```
+
+As domain functionality grows, organize new backend code by feature instead of expanding shared global `routers/`, `schemas/`, and `models/` folders. Keep shared infrastructure (settings, database session, common errors and base models) under `app/`; let each feature own its API and business logic:
+
+```
+backend/app/
+├── auth/                        # shared authentication and authorization
+├── contracts/                   # planned: router, schemas, service, repository, models
+├── suppliers/                   # planned: router, schemas, service, repository, models
+├── workspace/                   # planned: summary and bucket queries
+├── versions/                    # planned: upload, metadata and storage integration
+├── approvals/                   # planned: assignment and approval workflow
+├── audit/                       # planned: append-only audit operations
+├── config.py
+├── database.py
+├── errors.py
+└── main.py
+```
+
+Feature modules should use explicit imports from other modules and should reuse shared database, authentication, and error-handling code rather than duplicating it.
 
 ---
 
 ## 2. Database Design
+
+This section describes the target logical data model. The initial Alembic revision is the current schema baseline; version history and audit-event tables are planned additions.
 
 ### 2.1 ER diagram
 
@@ -292,7 +323,9 @@ The app's DB role may only INSERT and SELECT on this table.
 
 ## 3. API Design
 
-**Base:** `http://localhost:8000/api/v1` · JSON · `Authorization: Bearer <JWT>` on all endpoints except login · full spec in `openapi.yaml` (served at `/docs`).
+**Base:** `http://localhost:8000/api/v1` · JSON · `Authorization: Bearer <JWT>` on protected endpoints · full target spec in `openapi.yaml`. Interactive `/docs` and `/redoc` are available in local/staging environments and disabled in production.
+
+The currently implemented API surface is `/health`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, and `GET /api/v1/users`. The remaining endpoints below describe the target API and will be implemented with their domain modules.
 
 ### 3.1 Endpoints
 
