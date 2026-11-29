@@ -29,7 +29,7 @@ async def test_workspace_summary_counts_under_all(client, auth_headers, monkeypa
         summary = (await client.get("/api/v1/workspace/summary", headers=hdr)).json()
         assert summary["as_of"] == "2026-11-28"
         assert summary["due_soon"] == 3
-        assert summary["at_risk"] == 1
+        assert summary["at_risk"] == 2
         assert summary["awaiting_me"] == exp_awaiting
 
         # AC-2.14: tile counts equal list totals
@@ -48,6 +48,7 @@ async def test_list_sort_order_and_expired_last(client, auth_headers):
     assert resp.status_code == 200
     refs = [item["contract_ref"] for item in resp.json()["items"]]
     assert refs == [
+        "NS-2026-0008",  # C8: 2026-12-02
         "NS-2026-0002",  # C2: 2026-12-17
         "NS-2026-0004",  # C4: 2027-01-05
         "NS-2026-0001",  # C1: 2027-01-30
@@ -108,7 +109,7 @@ async def test_search_matching_combined_filter_and_special_chars(client, auth_he
     """AC-4.1..AC-4.7: Search by supplier/ref/title, AND with bucket, <2 chars rejected, special chars safe."""
     hdr = auth_headers("meera.iyer@northstar.test")
 
-    assert [i["contract_ref"] for i in (await client.get("/api/v1/contracts?q=apex", headers=hdr)).json()["items"]] == ["NS-2026-0001"]
+    assert [i["contract_ref"] for i in (await client.get("/api/v1/contracts?q=apex", headers=hdr)).json()["items"]] == ["NS-2026-0008", "NS-2026-0001"]
     assert [i["contract_ref"] for i in (await client.get("/api/v1/contracts?q=NS-2026-0004", headers=hdr)).json()["items"]] == ["NS-2026-0004"]
     assert [i["contract_ref"] for i in (await client.get("/api/v1/contracts?q=LICENCE", headers=hdr)).json()["items"]] == ["NS-2026-0003"]
 
@@ -167,9 +168,9 @@ async def test_list_pagination(client, auth_headers):
     p2 = (await client.get("/api/v1/contracts?page=2&size=2", headers=hdr)).json()
     p3 = (await client.get("/api/v1/contracts?page=3&size=2", headers=hdr)).json()
 
-    assert p1["total"] == 6 and len(p1["items"]) == 2
-    assert p2["total"] == 6 and len(p2["items"]) == 2
-    assert p3["total"] == 6 and len(p3["items"]) == 2
+    assert p1["total"] == 7 and len(p1["items"]) == 2
+    assert p2["total"] == 7 and len(p2["items"]) == 2
+    assert p3["total"] == 7 and len(p3["items"]) == 2
     all_refs = [i["contract_ref"] for page in (p1, p2, p3) for i in page["items"]]
     assert len(set(all_refs)) == 6
 

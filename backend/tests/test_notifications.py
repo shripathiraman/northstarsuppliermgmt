@@ -15,7 +15,7 @@ from app.notifications import service as notification_service
 from app.notifications.models import EmailLog, Notification
 from app.users.models import User
 
-SEED_MILESTONE_RECIPIENTS = 8  # on 2026-11-28, see test_ac_12_3_milestone_reminders_fire_once_per_threshold
+SEED_MILESTONE_RECIPIENTS = 9  # on 2026-11-28 (includes C8 Kavya NOTICE_REMINDER_30), see test_ac_12_3
 
 
 async def _fresh_notification(db_session, user: User, contract: Contract | None = None) -> None:
@@ -197,6 +197,7 @@ async def test_ac_12_4_monday_escalation_to_procurement_and_admin_weekly(db_sess
     meera = await _user(db_session, "meera.iyer@northstar.test")
     tom = await _user(db_session, "tom.becker@northstar.test")
     c2 = await _contract(db_session, "NS-2026-0002")
+    c8 = await _contract(db_session, "NS-2026-0008")
 
     with freeze_time("2026-11-30 09:00:00+00:00"):  # Monday, ISO week 49
         result = await notification_service.run_reminders(db_session, admin)
@@ -209,9 +210,10 @@ async def test_ac_12_4_monday_escalation_to_procurement_and_admin_weekly(db_sess
 
     for user in (meera, admin):
         notes = await _notifications_for(db_session, user, "ESCALATION")
-        assert [n.contract_id for n in notes] == [c2.id]
-        assert notes[0].dedupe_key == f"ESCALATION:{c2.id}:2026-W49"
-        assert len(await _emails_for(db_session, user, "ESCALATION")) == 1
+        assert {n.contract_id for n in notes} == {c2.id, c8.id}
+        c2_note = next(n for n in notes if n.contract_id == c2.id)
+        assert c2_note.dedupe_key == f"ESCALATION:{c2.id}:2026-W49"
+        assert len(await _emails_for(db_session, user, "ESCALATION")) == 2
     # Business owners are not escalation recipients.
     assert await _notifications_for(db_session, tom, "ESCALATION") == []
 

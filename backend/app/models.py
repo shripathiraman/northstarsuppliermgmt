@@ -16,11 +16,15 @@ from app.core.enums import (
     ContractCategory,
     ContractStatus,
     ContractType,
+    NoticeMethod,
+    RenewalCaseStatus,
+    RenewalDecision,
     SupplierStatus,
     UserRole,
     VersionStatus,
 )
 from app.notifications.models import EmailLog, Notification
+from app.renewals.models import RenewalCase, RenewalReview
 from app.suppliers.models import Supplier
 from app.users.models import User
 
@@ -39,7 +43,12 @@ __all__ = [
     "ContractVersionFile",
     "EmailLog",
     "IdempotencyKey",
+    "NoticeMethod",
     "Notification",
+    "RenewalCase",
+    "RenewalCaseStatus",
+    "RenewalDecision",
+    "RenewalReview",
     "Supplier",
     "SupplierStatus",
     "User",

@@ -74,8 +74,8 @@ async def test_visibility_mode_all_shows_all_contracts(client, db_session, auth_
     assert c5 is not None
 
     expected_totals = {
-        "daniel.weber@northstar.test": 6,
-        "nina.patel@northstar.test": 7,
+        "daniel.weber@northstar.test": 7,
+        "nina.patel@northstar.test": 8,
     }
     for email, exp_total in expected_totals.items():
         listed = await client.get("/api/v1/contracts", headers=auth_headers(email))
@@ -95,14 +95,14 @@ async def test_visibility_mode_scoped_counts_and_404(client, db_session, auth_he
     assert c5 is not None
 
     expected = {
-        "meera.iyer@northstar.test": (6, 3, 2, 1),
+        "meera.iyer@northstar.test": (7, 3, 2, 2),
         "daniel.weber@northstar.test": (2, 1, 2, 1),
         "sofia.marques@northstar.test": (3, 2, 2, 0),
         "lucas.klein@northstar.test": (1, 1, 1, 0),
-        "kavya.rao@northstar.test": (4, 3, 0, 0),
+        "kavya.rao@northstar.test": (5, 3, 0, 1),
         "tom.becker@northstar.test": (3, 0, 0, 1),
         "nina.patel@northstar.test": (1, 0, 1, 0),
-        "admin@northstar.test": (7, 3, 0, 1),
+        "admin@northstar.test": (8, 3, 0, 2),
     }
 
     for email, (vis, due, await_me, risk) in expected.items():

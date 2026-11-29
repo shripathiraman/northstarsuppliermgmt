@@ -109,6 +109,19 @@ def build_synthetic_docx(title: str, subtitle: str, body_lines: list[str]) -> by
     return buf.getvalue()
 
 
+def _seed_existing_db(db: Session, existing_users: int) -> None:
+    """Idempotently ensure C7 and C8 exist when the database is already seeded."""
+    existing_c7 = db.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0007"))
+    existing_c8 = db.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0008"))
+    if existing_c7 is not None and existing_c8 is not None:
+        print(f"Seed skipped: {existing_users} user(s) already exist in northstar.users.")
+        return
+    if existing_c7 is None:
+        _ensure_confidential_seed(db)
+    if existing_c8 is None:
+        _ensure_c8_renewal_seed(db)
+
+
 def seed_database() -> None:
     """Populate the Northstar seed dataset if not already present."""
     settings = get_core_settings()
@@ -120,13 +133,7 @@ def seed_database() -> None:
     with Session(engine) as db:
         existing_users = db.scalar(select(func.count(User.id))) or 0
         if existing_users > 0:
-            existing_c7 = db.scalar(
-                select(Contract).where(Contract.contract_ref == "NS-2026-0007")
-            )
-            if existing_c7 is not None:
-                print(f"Seed skipped: {existing_users} user(s) already exist in northstar.users.")
-                return
-            _ensure_confidential_seed(db)
+            _seed_existing_db(db, existing_users)
             return
 
         if not settings.seed_user_password:
@@ -714,6 +721,7 @@ def seed_database() -> None:
 
         db.commit()
         print("Seeded 8 users, 7 suppliers, 7 contracts, 12 approvals, 9 versions, and audit events.")
+        _ensure_c8_renewal_seed(db)
 
 
 def _ensure_confidential_seed(db: Session) -> None:
@@ -818,6 +826,111 @@ def _ensure_confidential_seed(db: Session) -> None:
     db.execute(text("SELECT setval('northstar.contract_ref_seq', GREATEST(7, (SELECT last_value FROM northstar.contract_ref_seq)), true)"))
     db.commit()
     print("Added confidential seed contract NS-2026-0007 (Lexis Partners – Legal Advisory Retainer).")
+
+
+def _ensure_c8_renewal_seed(db: Session) -> None:
+    """Idempotently add the R5/C8 pilot renewal contract (Apex IT Services) to the DB."""
+    if db.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0008")) is not None:
+        return
+    meera = db.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    kavya = db.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    if not (meera and kavya):
+        print("Seed skipped: required seed users missing for C8.")
+        return
+
+    s8 = db.scalar(select(Supplier).where(Supplier.supplier_code == "SUP-0008"))
+    if s8 is None:
+        s8 = Supplier(
+            supplier_code="SUP-0008",
+            name="Apex IT Services Ltd",
+            country="IE",
+            category="IT Services",
+            erp_reference="ERP-VEND-10428",
+            contact_name="Liam Gallagher",
+            contact_email="renewals@apex-it.test",
+            status=SupplierStatus.ACTIVE,
+        )
+        db.add(s8)
+        db.flush()
+
+    c8 = Contract(
+        contract_ref="NS-2026-0008",
+        category=ContractCategory.IT_SERVICES,
+        title="Apex IT Services – Managed Support 2025",
+        supplier_id=s8.id,
+        owner_user_id=kavya.id,
+        created_by_user_id=meera.id,
+        confidential=False,
+        contract_type=ContractType.SERVICES,
+        status=ContractStatus.ACTIVE,
+        start_date=date(2025, 2, 1),
+        effective_date=date(2025, 2, 1),
+        expiry_date=date(2027, 1, 31),
+        notice_period_days=60,
+        value=Decimal("120000.00"),
+        currency="EUR",
+        next_action_text="Renewal decision due before notice deadline",
+        next_action_owner_id=kavya.id,
+        next_action_due=date(2026, 12, 2),
+    )
+    db.add(c8)
+    db.flush()
+
+    uploaded_at = datetime(2025, 2, 1, 9, 0, tzinfo=UTC)
+    payload = build_synthetic_pdf(
+        c8.title,
+        f"{c8.contract_ref} · Version 1 (APPROVED / SIGNED)",
+        [
+            f"Contract Ref: {c8.contract_ref}",
+            f"Supplier: {s8.name}",
+            "Version: v1 (APPROVED / SIGNED)",
+            "Term: 2025-02-01 to 2027-01-31 (60-day notice period).",
+        ],
+    )
+    ver_id = uuid.uuid4()
+    db.add(
+        ContractVersion(
+            id=ver_id,
+            contract_id=c8.id,
+            version_no=1,
+            version_status=VersionStatus.APPROVED,
+            is_signed=True,
+            file_name="Apex_IT_Managed_Support_2025_v1_signed.pdf",
+            mime_type=PDF_MIME,
+            size_bytes=len(payload),
+            sha256=hashlib.sha256(payload).hexdigest(),
+            note="Executed managed support agreement (R5 pilot renewal contract).",
+            uploaded_by=meera.id,
+            uploaded_at=uploaded_at,
+        )
+    )
+    db.flush()
+    db.add(ContractVersionFile(version_id=ver_id, content=payload, created_at=uploaded_at))
+    db.add(
+        AuditEvent(
+            entity_type="CONTRACT",
+            entity_id=c8.id,
+            contract_id=c8.id,
+            action=AuditAction.CONTRACT_CREATED,
+            actor_user_id=meera.id,
+            occurred_at=uploaded_at,
+            details={"contract_ref": c8.contract_ref, "title": c8.title},
+        )
+    )
+    db.execute(
+        text(
+            "SELECT setval('northstar.supplier_code_seq', "
+            "GREATEST(8, (SELECT last_value FROM northstar.supplier_code_seq)), true)"
+        )
+    )
+    db.execute(
+        text(
+            "SELECT setval('northstar.contract_ref_seq', "
+            "GREATEST(8, (SELECT last_value FROM northstar.contract_ref_seq)), true)"
+        )
+    )
+    db.commit()
+    print("Added pilot renewal seed contract NS-2026-0008 (Apex IT Services – Managed Support 2025).")
 
 
 if __name__ == "__main__":
