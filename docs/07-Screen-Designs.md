@@ -37,7 +37,7 @@ These are mockups for business owner approval. They use the seed data (today = 2
 1. The tiles use the notice deadline, not the expiry date (BR-3/BR-4).
 2. Due soon (31–90 days) and At risk (≤ 30 days or passed) are separate. Awaiting me can overlap with either. **Decided.**
 3. The Review contract button is shown greyed out with "Coming in MVP2". **Decided.**
-4. Everyone sees all contracts in MVP1 (VISIBILITY_MODE=ALL). Scoped visibility comes later. **Decided for now.**
+4. `VISIBILITY_MODE=SCOPED` is enabled by default, with confidential contracts restricted to `ADMIN`, owner, creator, and assigned approvers (BR-7).
 5. PDFs preview inline via iframe and DOCX documents preview inline via client-side conversion (`mammoth` + sanitization in `docxPreview.ts`), both with a **Download** button in the viewer bar.
 
 ## Additional MVP1 Navigation Views Implemented

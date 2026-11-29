@@ -54,12 +54,12 @@ Build order: US-7 → US-8 → US-9 / US-10 → US-1 → US-3 → US-2 → US-4 
 
 ### Context & Background
 
-Business owner decision (28 Nov 2026): for MVP1, everyone sees all contracts. The scoped rule from the brief ("Blocks restricted access") is built behind `VISIBILITY_MODE` and switched off, so the later workflow, RAG and MCP features can reuse it.
+`VISIBILITY_MODE=SCOPED` is enabled by default, limiting each user to contracts they own, created, approve, or hold the next action on (while `PROCUREMENT` sees all non-confidential contracts and `ADMIN` sees all contracts including confidential ones). `VISIBILITY_MODE=ALL` remains available as a configuration option, and confidential contracts remain restricted in both modes.
 
 ### Acceptance Criteria (headline)
 
 - **AC-1.1** Given a seeded user with valid credentials, when they sign in, then the workspace opens and shows their name and role.
-- **AC-1.2** Given VISIBILITY_MODE=ALL, when any signed-in user loads the workspace, then all 6 contracts are listed, and Awaiting me counts only their own approvals.
+- **AC-1.2** Given `VISIBILITY_MODE=SCOPED` (default), when a user loads the workspace, then only their visible contracts are listed (6 non-confidential contracts for Procurement, 7 total for Admin, and personal scope for others), and Awaiting me counts only their own approvals. (Under `VISIBILITY_MODE=ALL`, all 6 non-confidential contracts plus any assigned confidential contracts are listed.)
 - **AC-1.3** Given any user, when they request a contract ID that does not exist, then the API returns 404 "Contract not found".
 
 ### Design Notes
@@ -68,7 +68,7 @@ Business owner decision (28 Nov 2026): for MVP1, everyone sees all contracts. Th
 
 ### Technical Notes
 
-- JWT bearer token, 15 minutes (`900` s). The visibility filter (BR-7) is one SQL predicate behind `VISIBILITY_MODE` (ALL in MVP1, SCOPED later).
+- JWT bearer token, 15 minutes (`900` s). The visibility filter (BR-7) is one SQL predicate behind `VISIBILITY_MODE` (`SCOPED` by default, or `ALL`).
 
 ### Dependencies
 

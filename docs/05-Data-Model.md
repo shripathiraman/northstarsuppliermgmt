@@ -126,11 +126,12 @@ erDiagram
 ## Visibility predicate (BR-7) – one SQL fragment used everywhere
 
 ```sql
--- :mode = settings.VISIBILITY_MODE ('ALL' in MVP1), :uid = user id, :role = user role
-( :mode = 'ALL'
-  OR :role IN ('PROCUREMENT','ADMIN')
+-- :mode = settings.VISIBILITY_MODE ('SCOPED' by default, or 'ALL'), :uid = user id, :role = user role
+( :role = 'ADMIN'
+  OR (NOT c.confidential AND (:mode = 'ALL' OR :role = 'PROCUREMENT'))
   OR c.owner_user_id = :uid
   OR c.next_action_owner_id = :uid
+  OR c.created_by_user_id = :uid
   OR EXISTS (SELECT 1 FROM contract_approvals a
              WHERE a.contract_id = c.id AND a.approver_user_id = :uid) )
 ```
@@ -175,6 +176,7 @@ EXISTS (SELECT 1 FROM contract_approvals a
 | SUP-0004 | Northwind Cloud | FR | Cloud Hosting |
 | SUP-0005 | Meridian Facilities | LU | Facilities |
 | SUP-0006 | Helix Print | LU | Printing |
+| SUP-0007 | Lexis Partners LLP | LU | Legal Advisory |
 
 ### Contracts
 
@@ -186,6 +188,7 @@ EXISTS (SELECT 1 FROM contract_approvals a
 | C4 | NS-2026-0004 | Northwind Cloud – Hosting Services | Kavya | 4 Feb 2027 | 30 | 5 Jan 2027 | 38 | Due soon | IN_REVIEW |
 | C5 | NS-2026-0005 | Meridian Facilities – Cleaning Services | Tom | 30 Sep 2027 | 90 | 2 Jul 2027 | 216 | – | ACTIVE |
 | C6 | NS-2026-0006 | Helix Print – Office Printing | Tom | 15 Nov 2026 | 30 | 16 Oct 2026 | – | Expired | ACTIVE |
+| C7 | NS-2026-0007 | Lexis Partners – Legal Advisory Retainer (confidential) | Kavya | 30 Nov 2027 | 90 | 1 Sep 2027 | 277 | – | IN_REVIEW |
 
 ### Next actions
 
@@ -197,6 +200,7 @@ EXISTS (SELECT 1 FROM contract_approvals a
 | C4 | Finance budget check | Sofia Marques | 20 Dec 2026 |
 | C5 | – (not set) | – | – |
 | C6 | – (not set) | – | – |
+| C7 | Legal partner review of advisory scope | Nina Patel | 15 Dec 2026 |
 
 ### Approvals
 
@@ -208,6 +212,7 @@ EXISTS (SELECT 1 FROM contract_approvals a
 | C4 | DONE | – | PENDING | – |
 | C5 | DONE | – | DONE | – |
 | C6 | – | – | – | – |
+| C7 | – | PENDING (Nina) | – | – | – |
 
 ### Versions
 
@@ -219,6 +224,7 @@ EXISTS (SELECT 1 FROM contract_approvals a
 | C4 | v1 APPROVED – PDF |
 | C5 | v1 APPROVED (`is_signed = true`) – PDF |
 | C6 | none (View source disabled) |
+| C7 | v1 DRAFT – PDF |
 
 ### Resulting counts under VISIBILITY_MODE=SCOPED
 
