@@ -1,0 +1,62 @@
+"""Pydantic schemas for the renewals domain (CC-04)."""
+
+import uuid
+from datetime import date, datetime
+
+from pydantic import ConfigDict, Field
+
+from app.core.enums import (
+    ApprovalStatus,
+    ApproverRole,
+    NoticeMethod,
+    RenewalCaseStatus,
+    RenewalDecision,
+)
+from app.core.schemas import StrictSchema
+
+
+class StartRenewalRequest(StrictSchema):
+    reason: str = Field(..., min_length=1, max_length=2000)
+
+
+class RenewalReviewOut(StrictSchema):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    renewal_case_id: uuid.UUID
+    reviewer_user_id: uuid.UUID
+    reviewer_role: ApproverRole
+    sequence: int
+    status: ApprovalStatus
+    decision_reason: str | None = None
+    contract_version_id: uuid.UUID | None = None
+    decided_at: datetime | None = None
+
+
+class RenewalCaseOut(StrictSchema):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    contract_id: uuid.UUID
+    status: RenewalCaseStatus
+    started_by: uuid.UUID
+    started_at: datetime
+    reason: str
+    recommendation: RenewalDecision | None = None
+    recommendation_reason: str | None = None
+    recommended_by: uuid.UUID | None = None
+    recommended_at: datetime | None = None
+    decision: RenewalDecision | None = None
+    decision_reason: str | None = None
+    decided_by: uuid.UUID | None = None
+    decided_at: datetime | None = None
+    new_expiry_date: date | None = None
+    new_notice_period_days: int | None = None
+    notice_sent_at: datetime | None = None
+    notice_method: NoticeMethod | None = None
+    notice_reference: str | None = None
+    notice_on_time: bool | None = None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    reviews: list[RenewalReviewOut] = Field(default_factory=list)
