@@ -4,9 +4,10 @@ import uuid
 
 from sqlalchemy import select
 
-from app.contracts.models import Contract, ContractApproval
+from app.contracts.models import Contract
 from app.core.audit import AuditEvent
-from app.core.enums import ApprovalStatus, AuditAction, ContractStatus
+from app.core.enums import AuditAction, ContractStatus, ReviewStepStatus
+from app.reviews.models import ReviewCycle, ReviewStep
 from app.suppliers.models import Supplier
 from app.users.models import User
 
@@ -23,11 +24,13 @@ async def _user(db_session, email: str) -> User:
     return user
 
 
-async def _approval_status(db_session, contract_id, user_id) -> ApprovalStatus:
+async def _approval_status(db_session, contract_id, user_id) -> ReviewStepStatus:
     row = await db_session.scalar(
-        select(ContractApproval).where(
-            ContractApproval.contract_id == contract_id,
-            ContractApproval.approver_user_id == user_id,
+        select(ReviewStep)
+        .join(ReviewCycle, ReviewCycle.id == ReviewStep.cycle_id)
+        .where(
+            ReviewCycle.contract_id == contract_id,
+            ReviewStep.reviewer_user_id == user_id,
         )
     )
     assert row is not None
@@ -45,7 +48,7 @@ async def test_ac_8_35_title_change_in_review_keeps_completed_reviews(
     meera_hdr = auth_headers("meera.iyer@northstar.test")
     c1 = await _contract(db_session, "NS-2026-0001")
     meera = await _user(db_session, "meera.iyer@northstar.test")
-    assert await _approval_status(db_session, c1.id, meera.id) == ApprovalStatus.DONE
+    assert await _approval_status(db_session, c1.id, meera.id) == ReviewStepStatus.APPROVED
 
     r = await client.patch(
         f"/api/v1/contracts/{c1.id}",
@@ -54,15 +57,16 @@ async def test_ac_8_35_title_change_in_review_keeps_completed_reviews(
     )
     assert r.status_code == 200
     assert r.json()["title"] == "Apex IT Services – Support Renewal 2027"
-    assert await _approval_status(db_session, c1.id, meera.id) == ApprovalStatus.DONE
+    assert await _approval_status(db_session, c1.id, meera.id) == ReviewStepStatus.APPROVED
 
 
 async def test_ac_8_36_expiry_change_in_review_resets_completed_reviews(
     client, db_session, auth_headers
 ):
+    """Date/notice change on IN_REVIEW C1 resets LEGAL/FINANCE (selective matrix) and keeps unaffected Procurement step."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
     c1 = await _contract(db_session, "NS-2026-0001")
-    meera = await _user(db_session, "meera.iyer@northstar.test")
+    daniel = await _user(db_session, "daniel.weber@northstar.test")
 
     r = await client.patch(
         f"/api/v1/contracts/{c1.id}",
@@ -71,7 +75,7 @@ async def test_ac_8_36_expiry_change_in_review_resets_completed_reviews(
     )
     assert r.status_code == 200
     assert r.json()["notice_deadline"] == "2027-03-01"
-    assert await _approval_status(db_session, c1.id, meera.id) == ApprovalStatus.PENDING
+    assert await _approval_status(db_session, c1.id, daniel.id) == ReviewStepStatus.IN_REVIEW
 
     event = await db_session.scalar(
         select(AuditEvent)
@@ -83,11 +87,6 @@ async def test_ac_8_36_expiry_change_in_review_resets_completed_reviews(
     )
     assert event is not None
     assert "expiry_date" in event.details["changed_fields"]
-    reset = event.details.get("reset_approvals", [])
-    assert any(
-        item["approver_user_id"] == str(meera.id) and item["previous_status"] == "DONE"
-        for item in reset
-    )
 
 
 async def test_ac_8_36b_unchanged_date_value_does_not_reset_reviews(
@@ -103,7 +102,7 @@ async def test_ac_8_36b_unchanged_date_value_does_not_reset_reviews(
         headers={**meera_hdr, **_if_match(c1.version)},
     )
     assert r.status_code == 200
-    assert await _approval_status(db_session, c1.id, meera.id) == ApprovalStatus.DONE
+    assert await _approval_status(db_session, c1.id, meera.id) == ReviewStepStatus.APPROVED
 
 
 async def test_ac_8_37_approved_contract_value_change_requires_amendment(

@@ -4,21 +4,18 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field, computed_field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.auth.schemas import UserSummary
-from app.contracts.buckets import business_today
 from app.core.currencies import validate_iso4217_currency
 from app.core.enums import (
-    ApprovalStatus,
-    ApproverRole,
-    AssignableApprovalStatus,
     ContractCategory,
     ContractStatus,
     ContractType,
     VersionStatus,
 )
 from app.core.schemas import OrmSchema, StrictSchema
+from app.reviews.schemas import ReviewCycleOut
 from app.suppliers.schemas import SupplierOut
 
 # Optional SharePoint (or other) location of the source document: https only, no spaces.
@@ -78,43 +75,6 @@ class ContractVersionOut(OrmSchema):
     uploaded_at: datetime
 
 
-class ApprovalInput(StrictSchema):
-    approver_user_id: uuid.UUID
-    approver_role: ApproverRole
-    sequence: int | None = Field(default=None, ge=1)
-    status: AssignableApprovalStatus = AssignableApprovalStatus.PENDING
-    due_date: date | None = None
-
-
-class ApproversPutRequest(StrictSchema):
-    approvers: list[ApprovalInput]
-
-
-class ApprovalDecisionRequest(StrictSchema):
-    decision: Literal[ApprovalStatus.DONE, ApprovalStatus.RETURNED]
-    note: str | None = Field(default=None, max_length=500)
-    expected_version_id: uuid.UUID | None = None
-
-
-class ApprovalOut(OrmSchema):
-    id: uuid.UUID
-    approver_user_id: uuid.UUID
-    approver_role: ApproverRole
-    sequence: int
-    status: ApprovalStatus
-    due_date: date | None = None
-    approver: UserSummary
-
-    @computed_field
-    @property
-    def is_overdue(self) -> bool:
-        return (
-            self.status in (ApprovalStatus.PENDING, ApprovalStatus.IN_REVIEW)
-            and self.due_date is not None
-            and self.due_date < business_today()
-        )
-
-
 class ContractDetailOut(ContractListItemOut):
     supplier: SupplierOut
     owner: UserSummary
@@ -126,13 +86,16 @@ class ContractDetailOut(ContractListItemOut):
     is_expired: bool
     value: float | None = None
     currency: str | None = None
+    uplift: str | None = None
+    auto_renewal: bool = False
     next_action: NextActionOut | None = None
     current_version: ContractVersionOut | None = None
     latest_version: ContractVersionOut | None = None
     current_version_is_approved: bool
     has_signed_copy: bool = False
     signed_version: ContractVersionOut | None = None
-    approvals: list[ApprovalOut] = Field(default_factory=list)
+    current_cycle: ReviewCycleOut | None = None
+    review_cycles: list[ReviewCycleOut] = Field(default_factory=list)
     category: ContractCategory | None = None
     source_reference: str | None = None
     version: int = 1
@@ -150,6 +113,8 @@ class ContractCreate(StrictSchema):
     notice_period_days: int = Field(ge=0, le=730)
     value: float | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    uplift: str | None = Field(default=None, max_length=100)
+    auto_renewal: bool = False
     next_action_text: str | None = Field(default=None, max_length=300)
     next_action_owner_id: uuid.UUID | None = None
     next_action_due: date | None = None
@@ -178,6 +143,8 @@ class ContractUpdate(StrictSchema):
     notice_period_days: int | None = Field(default=None, ge=0, le=730)
     value: float | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    uplift: str | None = Field(default=None, max_length=100)
+    auto_renewal: bool | None = None
     next_action_text: str | None = Field(default=None, max_length=300)
     next_action_owner_id: uuid.UUID | None = None
     next_action_due: date | None = None

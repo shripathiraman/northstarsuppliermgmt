@@ -17,9 +17,9 @@ async def test_workspace_summary_counts_under_all(client, auth_headers, monkeypa
     monkeypatch.setattr(get_auth_settings(), "visibility_mode", "ALL")
     expected_awaiting = {
         "meera.iyer@northstar.test": 2,
-        "daniel.weber@northstar.test": 2,
-        "sofia.marques@northstar.test": 2,
-        "lucas.klein@northstar.test": 1,
+        "daniel.weber@northstar.test": 1,
+        "sofia.marques@northstar.test": 1,
+        "lucas.klein@northstar.test": 0,
         "kavya.rao@northstar.test": 0,
         "tom.becker@northstar.test": 0,
         "nina.patel@northstar.test": 1,
@@ -141,18 +141,20 @@ async def test_contract_detail_and_activity(client, db_session, auth_headers):
     assert d1["notice_deadline"] == "2027-01-30"
     assert d1["days_to_notice"] == 63
     assert d1["current_version"]["version_no"] == 3
-    assert d1["current_version_is_approved"] is True
-    assert len(d1["approvals"]) == 3
+    assert d1["current_version_is_approved"] is False
+    assert d1["current_cycle"] is not None
+    assert len(d1["current_cycle"]["steps"]) == 3
 
     # C3 has only DRAFT v1 -> current_version_is_approved is False
     d3 = (await client.get(f"/api/v1/contracts/{c3.id}", headers=hdr)).json()
     assert d3["current_version"]["version_no"] == 1
     assert d3["current_version_is_approved"] is False
 
-    # C6 has no versions, no approvers, no next action, and is expired
+    # C6 has no versions, no review cycles, no next action, and is expired
     d6 = (await client.get(f"/api/v1/contracts/{c6.id}", headers=hdr)).json()
     assert d6["current_version"] is None
-    assert d6["approvals"] == []
+    assert d6["current_cycle"] is None
+    assert d6["review_cycles"] == []
     assert d6["next_action"] is None
     assert d6["is_expired"] is True
 

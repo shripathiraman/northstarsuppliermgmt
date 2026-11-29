@@ -399,7 +399,7 @@ async def test_q65_contract_status_signed_and_active_preconditions(client, db_se
             "supplier_id": str(sup.id),
             "owner_user_id": str(owner.id),
             "contract_type": "SLA",
-            "category": "IT_SERVICES",
+            "category": "FACILITIES",
             "start_date": "2026-11-01",
             "expiry_date": "2027-11-01",
             "notice_period_days": 30,
@@ -421,7 +421,7 @@ async def test_q65_contract_status_signed_and_active_preconditions(client, db_se
         assert r_no_rev.status_code == 422
         assert r_no_rev.json()["error"]["code"] == "REVIEWS_INCOMPLETE"
 
-    # Upload DRAFT document & assign Daniel as approver
+    # Upload DRAFT document & open ReviewCycle (CONSULTING + null value -> LEGAL required)
     pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
     r_draft = await client.post(
         f"/api/v1/contracts/{cid}/versions",
@@ -430,25 +430,35 @@ async def test_q65_contract_status_signed_and_active_preconditions(client, db_se
         headers={**meera_hdr, "If-Match": current_etag},
     )
     assert r_draft.status_code == 201
-    # version upload bumps the ETag
     current_etag = r_draft.headers.get("ETag", current_etag)
 
-    r_assign = await client.put(
-        f"/api/v1/contracts/{cid}/approvers",
+    cycle = (await client.post(
+        "/api/v1/review-cycles",
+        json={"contract_id": cid, "purpose": "INITIAL_APPROVAL"},
+        headers=meera_hdr,
+    )).json()
+    r_steps = await client.put(
+        f"/api/v1/review-cycles/{cycle['id']}/steps",
         json={
-            "approvers": [
+            "steps": [
                 {
-                    "approver_user_id": str(daniel.id),
-                    "approver_role": "LEGAL",
+                    "reviewer_user_id": str(daniel.id),
+                    "role": "LEGAL",
                     "sequence": 1,
-                    "status": "IN_REVIEW",
+                    "due_date": "2027-01-15",
                 }
             ]
         },
-        headers={**meera_hdr, "If-Match": current_etag},
+        headers={**meera_hdr, "If-Match": f'"{cycle["version"]}"'},
     )
-    assert r_assign.status_code == 200
-    current_etag = r_assign.headers.get("ETag", current_etag)
+    assert r_steps.status_code == 200
+    r_sub = await client.post(
+        f"/api/v1/review-cycles/{cycle['id']}/submit",
+        headers={**meera_hdr, "If-Match": r_steps.headers["ETag"]},
+    )
+    assert r_sub.status_code == 200
+    step_id = r_sub.json()["steps"][0]["id"]
+    current_etag = (await client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr)).headers["ETag"]
 
     # Still blocked while Daniel's review is IN_REVIEW
     r_incomplete = await client.patch(
@@ -461,14 +471,13 @@ async def test_q65_contract_status_signed_and_active_preconditions(client, db_se
 
     # Daniel approves -> v1 becomes APPROVED and contract moves to APPROVED
     r_done = await client.post(
-        f"/api/v1/contracts/{cid}/approvers/decision",
-        json={"decision": "DONE"},
-        headers=daniel_hdr,
+        f"/api/v1/review-cycles/{cycle['id']}/steps/{step_id}/decision",
+        json={"decision": "APPROVE"},
+        headers={**daniel_hdr, "If-Match": r_sub.headers["ETag"]},
     )
     assert r_done.status_code == 200
     assert (await client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr)).json()["status"] == "APPROVED"
-    # Refresh ETag after approval (contract version bumped)
-    current_etag = (await client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr)).headers.get("ETag", current_etag)
+    current_etag = (await client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr)).headers["ETag"]
 
     # Still blocked from SIGNED/ACTIVE without a signed copy
     r_no_signed = await client.patch(
@@ -479,7 +488,7 @@ async def test_q65_contract_status_signed_and_active_preconditions(client, db_se
     assert r_no_signed.status_code == 422
     assert r_no_signed.json()["error"]["code"] == "SIGNED_COPY_REQUIRED"
 
-    # Upload signed copy
+    # Upload signed copy -> O3: contract transitions straight to ACTIVE with effective_date = today
     r_signed_ver = await client.post(
         f"/api/v1/contracts/{cid}/versions",
         data={"version_status": "DRAFT", "is_signed": "true", "note": "Countersigned PDF"},
@@ -488,45 +497,19 @@ async def test_q65_contract_status_signed_and_active_preconditions(client, db_se
     )
     assert r_signed_ver.status_code == 201
     assert r_signed_ver.json()["is_signed"] is True
-    current_etag = r_signed_ver.headers.get("ETag", current_etag)
+    detail_active = (await client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr)).json()
+    assert detail_active["status"] == "ACTIVE"
+    assert detail_active["effective_date"] == "2026-11-28"
+    assert detail_active["has_signed_copy"] is True
 
-    # Still blocked from SIGNED/ACTIVE without effective_date
-    r_no_eff = await client.patch(
+    # Cannot revert ACTIVE back to DRAFT
+    r_revert = await client.patch(
         f"/api/v1/contracts/{cid}",
-        json={"status": "SIGNED"},
-        headers={**meera_hdr, "If-Match": current_etag},
+        json={"status": "DRAFT"},
+        headers={**meera_hdr, "If-Match": r_signed_ver.headers["ETag"]},
     )
-    assert r_no_eff.status_code == 422
-    assert r_no_eff.json()["error"]["code"] == "EFFECTIVE_DATE_REQUIRED"
-
-    # Can set SIGNED with a future effective_date, but ACTIVE is blocked until effective_date <= today (2026-11-28)
-    r_signed_ok = await client.patch(
-        f"/api/v1/contracts/{cid}",
-        json={"status": "SIGNED", "effective_date": "2026-12-15"},
-        headers={**meera_hdr, "If-Match": current_etag},
-    )
-    assert r_signed_ok.status_code == 200
-    assert r_signed_ok.json()["status"] == "SIGNED"
-    assert r_signed_ok.json()["has_signed_copy"] is True
-    current_etag = r_signed_ok.headers.get("ETag", f'"{r_signed_ok.json()["version"]}"')
-
-    r_future_active = await client.patch(
-        f"/api/v1/contracts/{cid}",
-        json={"status": "ACTIVE"},
-        headers={**meera_hdr, "If-Match": current_etag},
-    )
-    assert r_future_active.status_code == 422
-    assert r_future_active.json()["error"]["code"] == "EFFECTIVE_DATE_IN_FUTURE"
-
-    # Setting effective_date <= today allows transition to ACTIVE
-    r_active_ok = await client.patch(
-        f"/api/v1/contracts/{cid}",
-        json={"status": "ACTIVE", "effective_date": "2026-11-28"},
-        headers={**meera_hdr, "If-Match": current_etag},
-    )
-    assert r_active_ok.status_code == 200
-    assert r_active_ok.json()["status"] == "ACTIVE"
-    assert r_active_ok.json()["effective_date"] == "2026-11-28"
+    assert r_revert.status_code == 422
+    assert r_revert.json()["error"]["code"] == "INVALID_STATUS_TRANSITION"
 
 
 async def test_contract_category_and_source_reference(client, db_session, auth_headers):

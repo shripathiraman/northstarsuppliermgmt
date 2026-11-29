@@ -13,18 +13,26 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.contracts.buckets import business_today
 from app.contracts.config import get_contract_settings
-from app.contracts.models import Contract, ContractApproval, ContractVersion
+from app.contracts.models import Contract, ContractVersion
 from app.contracts.reviews import reset_completed_reviews
 from app.core.audit import record_audit_event
 from app.core.concurrency import check_expected_version
-from app.core.enums import ApprovalStatus, AuditAction, VersionStatus
+from app.core.enums import (
+    AuditAction,
+    ContractStatus,
+    ReviewCyclePurpose,
+    ReviewCycleStatus,
+    VersionStatus,
+)
 from app.core.exceptions import AppError
 from app.core.storage import (
     PostgresDocumentStorage,
     StorageFileNotFoundError,
     StorageUnavailableError,
 )
+from app.reviews.models import ReviewCycle
 from app.users.models import User
 
 logger = logging.getLogger(__name__)
@@ -100,38 +108,35 @@ async def _read_and_validate_upload(
 
 
 async def _validate_signed_upload_ready(db: AsyncSession, contract_id: uuid.UUID) -> None:
-    """Require completed reviews and an APPROVED version before uploading a signed copy."""
-    has_approved = await db.scalar(
+    """Require an approved ReviewCycle and an APPROVED version before uploading a signed copy."""
+    has_approved_ver = await db.scalar(
         select(ContractVersion.id).where(
             ContractVersion.contract_id == contract_id,
             ContractVersion.version_status == VersionStatus.APPROVED,
         )
     )
-    approvals = list(
-        (
-            await db.scalars(
-                select(ContractApproval).where(ContractApproval.contract_id == contract_id)
-            )
-        ).all()
+    has_approved_cycle = await db.scalar(
+        select(ReviewCycle.id).where(
+            ReviewCycle.contract_id == contract_id,
+            ReviewCycle.status == ReviewCycleStatus.APPROVED,
+        )
     )
-    if (
-        has_approved is None
-        or not approvals
-        or any(a.status != ApprovalStatus.DONE for a in approvals)
-    ):
+    if has_approved_ver is None or has_approved_cycle is None:
         raise AppError(
             422,
             "SIGNED_COPY_REQUIRES_APPROVAL",
-            "A signed copy can only be uploaded after all assigned reviews are completed and a version is approved.",
-            details=[{"field": "is_signed", "issue": "reviews and approved version required"}],
+            "A signed copy can only be uploaded after a review cycle and document version are approved.",
+            details=[{"field": "is_signed", "issue": "approved review cycle and version required"}],
         )
 
 
 async def _invalidate_stale_reviews_on_new_draft(
     db: AsyncSession, contract: Contract, actor: User
 ) -> list[dict[str, str]]:
-    """Reset prior approval decisions when a new non-signed draft is uploaded."""
-    return await reset_completed_reviews(db, contract, actor)
+    """Reset affected review steps when a new non-signed draft is uploaded."""
+    return await reset_completed_reviews(
+        db, contract, actor, new_version_uploaded=True
+    )
 
 
 async def validate_and_read_upload(upload: UploadFile) -> tuple[str, bytes, str, str]:
@@ -144,31 +149,15 @@ async def validate_and_read_upload(upload: UploadFile) -> tuple[str, bytes, str,
     return safe_name, file_bytes, mime_type, digest
 
 
-async def _apply_pending_renewal_on_signed_upload(
+async def _activate_contract_on_signed_upload(
     db: AsyncSession,
     contract: Contract,
     signed_version: ContractVersion,
-) -> bool:
-    """Apply pending RENEW terms to contract when its signed renewal copy is uploaded."""
-    from app.core.enums import RenewalCaseStatus, RenewalDecision
-    from app.renewals.models import RenewalCase
+) -> None:
+    """Handle O3: signed copy on approved INITIAL_APPROVAL contract transitions straight to ACTIVE.
 
-    pending_renew = await db.scalar(
-        select(RenewalCase)
-        .where(
-            RenewalCase.contract_id == contract.id,
-            RenewalCase.status == RenewalCaseStatus.DECIDED.value,
-            RenewalCase.decision == RenewalDecision.RENEW.value,
-            RenewalCase.new_expiry_date.is_not(None),
-        )
-        .order_by(RenewalCase.decided_at.desc())
-        .limit(1)
-    )
-    if pending_renew is None or pending_renew.new_expiry_date is None:
-        return False
-    if contract.expiry_date >= pending_renew.new_expiry_date:
-        return False
-
+    Also applies any approved RENEW cycle terms if signed renewal copy is uploaded.
+    """
     prior_approved = list(
         (
             await db.scalars(
@@ -185,16 +174,21 @@ async def _apply_pending_renewal_on_signed_upload(
     await db.flush()
     signed_version.version_status = VersionStatus.APPROVED
 
-    contract.expiry_date = pending_renew.new_expiry_date
-    if pending_renew.new_notice_period_days is not None:
-        contract.notice_period_days = pending_renew.new_notice_period_days
-    if pending_renew.proposed_value is not None:
-        contract.value = pending_renew.proposed_value
-    if pending_renew.proposed_currency is not None:
-        contract.currency = pending_renew.proposed_currency
-    contract.next_action_text = None
-    contract.next_action_owner_id = None
-    return True
+    if contract.status in (ContractStatus.APPROVED, ContractStatus.SIGNED):
+        initial_cycle = await db.scalar(
+            select(ReviewCycle).where(
+                ReviewCycle.contract_id == contract.id,
+                ReviewCycle.purpose == ReviewCyclePurpose.INITIAL_APPROVAL,
+                ReviewCycle.status == ReviewCycleStatus.APPROVED,
+            )
+        )
+        if initial_cycle is not None or contract.status == ContractStatus.APPROVED:
+            contract.status = ContractStatus.ACTIVE
+            if contract.effective_date is None:
+                contract.effective_date = business_today()
+            contract.next_action_text = None
+            contract.next_action_owner_id = None
+            contract.next_action_due = None
 
 
 async def _resolve_upload_bytes(
@@ -291,7 +285,16 @@ async def upload_version(
         raise AppError(503, "STORAGE_UNAVAILABLE", "Document storage is unavailable.") from exc
 
     if is_signed:
-        await _apply_pending_renewal_on_signed_upload(db, contract, version)
+        await _activate_contract_on_signed_upload(db, contract, version)
+    else:
+        open_cycle = await db.scalar(
+            select(ReviewCycle).where(
+                ReviewCycle.contract_id == contract_id,
+                ReviewCycle.status == ReviewCycleStatus.OPEN,
+            )
+        )
+        if open_cycle is not None:
+            open_cycle.contract_version_id = version.id
 
     details: dict[str, object] = {
         "version_no": next_vno,

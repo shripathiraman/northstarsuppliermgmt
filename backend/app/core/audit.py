@@ -260,6 +260,29 @@ _ACTIVITY_FORMATTERS: dict[AuditAction, Any] = {
         else "Renewal escalated"
     ),
     AuditAction.RENEWAL_CANCELLED: lambda _: "Renewal cancelled",
+    AuditAction.REVIEW_CYCLE_CREATED: lambda d: _format_with_key(
+        "Review cycle opened ({val})", "purpose", "Review cycle opened", d
+    ),
+    AuditAction.REVIEW_CYCLE_SUBMITTED: lambda d: _format_with_key(
+        "Submitted for review ({val})", "purpose", "Submitted for review", d
+    ),
+    AuditAction.REVIEW_STEP_DECIDED: lambda d: (
+        f"Step {d['decision']} ({d['role']})"
+        if d.get("decision") and d.get("role")
+        else "Review step decided"
+    ),
+    AuditAction.REVIEW_STEP_DELEGATED: lambda d: _format_with_key(
+        "Review step delegated ({val})", "role", "Review step delegated", d
+    ),
+    AuditAction.REVIEW_CYCLE_RESUBMITTED: lambda d: _format_with_key(
+        "Cycle resubmitted (round {val})", "current_round", "Cycle resubmitted", d
+    ),
+    AuditAction.REVIEW_RENEWAL_DECIDED: lambda d: _format_with_key(
+        "Renewal decision recorded ({val})", "decision", "Renewal decision recorded", d
+    ),
+    AuditAction.REVIEW_NOTICE_RECORDED: lambda d: _format_with_key(
+        "Notice proof recorded ({val})", "method", "Notice proof recorded", d
+    ),
 }
 
 

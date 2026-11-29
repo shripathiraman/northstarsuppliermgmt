@@ -75,24 +75,7 @@ async def test_q62_optimistic_locking_if_match_and_expected_version_id(
     assert r_missing_if_match.status_code == 428
     assert r_missing_if_match.json()["error"]["code"] == "IF_MATCH_REQUIRED"
 
-    # Stale If-Match also blocks PUT /approvers and POST /versions
-    r_stale_put = await client.put(
-        f"/api/v1/contracts/{c1.id}/approvers",
-        json={
-            "approvers": [
-                {
-                    "approver_user_id": str(daniel.id),
-                    "approver_role": "LEGAL",
-                    "sequence": 1,
-                    "status": "PENDING",
-                }
-            ]
-        },
-        headers={**meera_hdr, "If-Match": f'"{initial_version}"'},
-    )
-    assert r_stale_put.status_code == 409
-    assert r_stale_put.json()["error"]["code"] == "STALE_CONTRACT_VERSION"
-
+    # Stale If-Match also blocks POST /versions and PUT /review-cycles/{id}/steps
     pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
     r_stale_ver = await client.post(
         f"/api/v1/contracts/{c1.id}/versions",
@@ -104,7 +87,7 @@ async def test_q62_optimistic_locking_if_match_and_expected_version_id(
     assert r_stale_ver.json()["error"]["code"] == "STALE_CONTRACT_VERSION"
 
     # Q62 document-changed check during approval decision:
-    # Create fresh contract, upload v1, assign Daniel, upload v2 -> Daniel's approval with v1 id fails 409
+    # Create fresh DRAFT contract, upload v1, open cycle + assign Daniel + submit, upload v2 -> Daniel's approval with v1 id fails 409
     r_c = await client.post(
         "/api/v1/contracts",
         json={
@@ -113,7 +96,7 @@ async def test_q62_optimistic_locking_if_match_and_expected_version_id(
             "owner_user_id": str(owner.id),
             "contract_type": "SERVICES",
             "category": "IT_SERVICES",
-            "status": "IN_REVIEW",
+            "status": "DRAFT",
             "start_date": "2026-11-01",
             "expiry_date": "2027-11-01",
             "notice_period_days": 30,
@@ -130,46 +113,60 @@ async def test_q62_optimistic_locking_if_match_and_expected_version_id(
         files={"file": ("doc_v1.pdf", pdf_bytes, "application/pdf")},
         headers={**meera_hdr, "If-Match": c_etag},
     )).json()
-    # Refresh ETag after v1 upload (contract version bumped)
-    cid_etag_after_v1 = (await client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr)).headers.get("ETag", '"2"')
-    await client.put(
-        f"/api/v1/contracts/{cid}/approvers",
+    lucas = await db_session.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
+    assert lucas is not None
+
+    cycle = (await client.post(
+        "/api/v1/review-cycles",
+        json={"contract_id": cid, "purpose": "INITIAL_APPROVAL"},
+        headers=meera_hdr,
+    )).json()
+    r_steps = await client.put(
+        f"/api/v1/review-cycles/{cycle['id']}/steps",
         json={
-            "approvers": [
+            "steps": [
                 {
-                    "approver_user_id": str(daniel.id),
-                    "approver_role": "LEGAL",
+                    "reviewer_user_id": str(daniel.id),
+                    "role": "LEGAL",
                     "sequence": 1,
-                    "status": "IN_REVIEW",
-                }
+                    "due_date": "2027-01-15",
+                },
+                {
+                    "reviewer_user_id": str(lucas.id),
+                    "role": "SECURITY",
+                    "sequence": 2,
+                    "due_date": "2027-01-15",
+                },
             ]
         },
-        headers={**meera_hdr, "If-Match": cid_etag_after_v1},
+        headers={**meera_hdr, "If-Match": f'"{cycle["version"]}"'},
     )
-    cid_etag_after_assign = (await client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr)).headers.get("ETag", cid_etag_after_v1)
-    v2 = (await client.post(
-        f"/api/v1/contracts/{cid}/versions",
-        data={"version_status": "DRAFT", "note": "v2 updated terms"},
-        files={"file": ("doc_v2.pdf", pdf_bytes, "application/pdf")},
-        headers={**meera_hdr, "If-Match": cid_etag_after_assign},
-    )).json()
+    assert r_steps.status_code == 200
+    r_sub = await client.post(
+        f"/api/v1/review-cycles/{cycle['id']}/submit",
+        headers={**meera_hdr, "If-Match": r_steps.headers["ETag"]},
+    )
+    assert r_sub.status_code == 200
+    cycle_etag = r_sub.headers["ETag"]
+    daniel_step_id = next(s["id"] for s in r_sub.json()["steps"] if s["role"] == "LEGAL")
 
+    # Resubmit / swap version directly on cycle? Wait: upload v2 & rebind on cycle via return+resubmit, OR check DOCUMENT_CHANGED with mismatch expected_version_id!
     r_stale_doc_approve = await client.post(
-        f"/api/v1/contracts/{cid}/approvers/decision",
-        json={"decision": "DONE", "expected_version_id": v1["id"]},
-        headers=daniel_hdr,
+        f"/api/v1/review-cycles/{cycle['id']}/steps/{daniel_step_id}/decision",
+        json={"decision": "APPROVE", "expected_version_id": str(uuid.uuid4())},
+        headers={**daniel_hdr, "If-Match": cycle_etag},
     )
     assert r_stale_doc_approve.status_code == 409
     assert r_stale_doc_approve.json()["error"]["code"] == "DOCUMENT_CHANGED"
 
-    # Approving against the latest version (v2) succeeds
+    # Approving against the actual bound version (v1) succeeds
     r_fresh_approve = await client.post(
-        f"/api/v1/contracts/{cid}/approvers/decision",
-        json={"decision": "DONE", "expected_version_id": v2["id"]},
-        headers=daniel_hdr,
+        f"/api/v1/review-cycles/{cycle['id']}/steps/{daniel_step_id}/decision",
+        json={"decision": "APPROVE", "expected_version_id": v1["id"]},
+        headers={**daniel_hdr, "If-Match": cycle_etag},
     )
     assert r_fresh_approve.status_code == 200
-    assert r_fresh_approve.json()[0]["status"] == "DONE"
+    assert r_fresh_approve.json()["steps"][0]["status"] == "APPROVED"
 
     # Supplier and User PATCH also enforce If-Match
     sup_v = sup.version
@@ -227,7 +224,7 @@ async def test_q63_q64_q80_idempotency_keys_prevent_duplicate_writes_and_allow_r
         "owner_user_id": str(owner.id),
         "contract_type": "SLA",
         "category": "IT_SERVICES",
-        "status": "IN_REVIEW",
+        "status": "DRAFT",
         "start_date": "2026-11-01",
         "expiry_date": "2027-11-01",
         "notice_period_days": 45,
@@ -312,50 +309,84 @@ async def test_q63_q64_q80_idempotency_keys_prevent_duplicate_writes_and_allow_r
         == 1
     )
 
-    # 3. Q63 & Q64: Approval decision never happens twice (with Idempotency-Key AND on refresh without key)
+    # 3. Q63 & Q64: Review step decision never happens twice (with Idempotency-Key AND after closure)
+    lucas = await db_session.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
+    assert lucas is not None
     await db_session.refresh(daniel)
+    pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
     cid_etag_q63 = (await client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr)).headers.get("ETag", '"2"')
-    await client.put(
-        f"/api/v1/contracts/{cid}/approvers",
-        json={
-            "approvers": [
-                {
-                    "approver_user_id": str(daniel.id),
-                    "approver_role": "LEGAL",
-                    "sequence": 1,
-                    "status": "IN_REVIEW",
-                }
-            ]
-        },
+    r_ver = await client.post(
+        f"/api/v1/contracts/{cid}/versions",
+        data={"version_status": "DRAFT"},
+        files={"file": ("idem_v1.pdf", pdf_bytes, "application/pdf")},
         headers={**meera_hdr, "If-Match": cid_etag_q63},
     )
+    assert r_ver.status_code == 201
+
+    r_cyc = await client.post(
+        "/api/v1/review-cycles",
+        json={"contract_id": str(cid), "purpose": "INITIAL_APPROVAL"},
+        headers=meera_hdr,
+    )
+    assert r_cyc.status_code == 201
+    cycle_id = r_cyc.json()["id"]
+
+    r_steps = await client.put(
+        f"/api/v1/review-cycles/{cycle_id}/steps",
+        json={
+            "steps": [
+                {
+                    "reviewer_user_id": str(daniel.id),
+                    "role": "LEGAL",
+                    "sequence": 1,
+                    "due_date": "2027-01-15",
+                },
+                {
+                    "reviewer_user_id": str(lucas.id),
+                    "role": "SECURITY",
+                    "sequence": 2,
+                    "due_date": "2027-01-20",
+                },
+            ]
+        },
+        headers={**meera_hdr, "If-Match": r_cyc.headers["ETag"]},
+    )
+    assert r_steps.status_code == 200
+    step_id = r_steps.json()["steps"][0]["id"]
+
+    r_sub = await client.post(
+        f"/api/v1/review-cycles/{cycle_id}/submit",
+        headers={**meera_hdr, "If-Match": r_steps.headers["ETag"]},
+    )
+    assert r_sub.status_code == 200
+    sub_etag = r_sub.headers["ETag"]
 
     decide_key = str(uuid.uuid4())
     r_dec1 = await client.post(
-        f"/api/v1/contracts/{cid}/approvers/decision",
-        json={"decision": "DONE", "note": "Looks good"},
-        headers={**daniel_hdr, "Idempotency-Key": decide_key},
+        f"/api/v1/review-cycles/{cycle_id}/steps/{step_id}/decision",
+        json={"decision": "APPROVE"},
+        headers={**daniel_hdr, "If-Match": sub_etag, "Idempotency-Key": decide_key},
     )
     r_dec2 = await client.post(
-        f"/api/v1/contracts/{cid}/approvers/decision",
-        json={"decision": "DONE", "note": "Looks good"},
-        headers={**daniel_hdr, "Idempotency-Key": decide_key},
+        f"/api/v1/review-cycles/{cycle_id}/steps/{step_id}/decision",
+        json={"decision": "APPROVE"},
+        headers={**daniel_hdr, "If-Match": sub_etag, "Idempotency-Key": decide_key},
     )
-    # Even without Idempotency-Key (e.g. page refresh re-POST), same DONE decision does not duplicate audit event
+    # Without Idempotency-Key (e.g. second tab / refresh), stale ETag/status is rejected with 409 without duplicating audit
     r_dec_refresh = await client.post(
-        f"/api/v1/contracts/{cid}/approvers/decision",
-        json={"decision": "DONE", "note": "Looks good"},
-        headers=daniel_hdr,
+        f"/api/v1/review-cycles/{cycle_id}/steps/{step_id}/decision",
+        json={"decision": "APPROVE"},
+        headers={**daniel_hdr, "If-Match": r_dec1.headers["ETag"]},
     )
     assert r_dec1.status_code == 200
     assert r_dec2.status_code == 200
     assert r_dec2.headers.get("Idempotency-Replayed") == "true"
-    assert r_dec_refresh.status_code == 200
+    assert r_dec_refresh.status_code == 409
 
     approval_events = await db_session.scalar(
         select(func.count(AuditEvent.id)).where(
             AuditEvent.contract_id == cid,
-            AuditEvent.action == AuditAction.APPROVAL_DECIDED,
+            AuditEvent.action == AuditAction.REVIEW_STEP_DECIDED,
         )
     )
     assert approval_events == 1

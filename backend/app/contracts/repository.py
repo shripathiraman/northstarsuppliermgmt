@@ -14,23 +14,28 @@ from app.contracts.buckets import (
     sql_days_to_notice,
     sql_is_expired,
 )
-from app.contracts.models import Contract, ContractApproval, ContractVersion
+from app.contracts.models import Contract, ContractVersion
 from app.core.audit import record_permission_denied
 from app.core.database import escape_like
 from app.core.enums import ContractStatus, UserRole
 from app.core.exceptions import AppError
-from app.renewals.models import RenewalCase, RenewalReview
+from app.reviews.models import ReviewCycle, ReviewRoundEvent, ReviewStep
 from app.suppliers.models import Supplier
 from app.users.models import User
 
 
 def sql_setup_incomplete_expr():
-    """A DRAFT / IN_REVIEW contract with no document or no approvers still needs setting up."""
+    """A DRAFT / IN_REVIEW contract with no document or no review steps still needs setting up."""
     has_version = exists().where(ContractVersion.contract_id == Contract.id)
-    has_approver = exists().where(ContractApproval.contract_id == Contract.id)
+    has_step = exists(
+        select(literal(1))
+        .select_from(ReviewStep)
+        .join(ReviewCycle, ReviewCycle.id == ReviewStep.cycle_id)
+        .where(ReviewCycle.contract_id == Contract.id)
+    )
     return and_(
         Contract.status.in_([ContractStatus.DRAFT, ContractStatus.IN_REVIEW]),
-        not_(and_(has_version, has_approver)),
+        not_(and_(has_version, has_step)),
     )
 
 
@@ -39,8 +44,7 @@ def visibility_predicate(user: User, mode: str | None = None):
 
     ADMIN sees all contracts.
     Confidential contracts are otherwise visible only to owner, next-action owner,
-    assigned approvers, and the creator — in both ALL and SCOPED modes (PROCUREMENT
-    does not bypass confidential).
+    assigned reviewers (on any cycle step), and the creator — in both ALL and SCOPED modes.
     """
     if user.role == UserRole.ADMIN:
         return true()
@@ -50,12 +54,9 @@ def visibility_predicate(user: User, mode: str | None = None):
         Contract.next_action_owner_id == user.id,
         Contract.created_by_user_id == user.id,
         Contract.id.in_(
-            select(ContractApproval.contract_id).where(ContractApproval.approver_user_id == user.id)
-        ),
-        Contract.id.in_(
-            select(RenewalCase.contract_id)
-            .join(RenewalReview, RenewalReview.renewal_case_id == RenewalCase.id)
-            .where(RenewalReview.reviewer_user_id == user.id)
+            select(ReviewCycle.contract_id)
+            .join(ReviewStep, ReviewStep.cycle_id == ReviewCycle.id)
+            .where(ReviewStep.reviewer_user_id == user.id)
         ),
     )
 
@@ -220,7 +221,15 @@ async def get_visible_contract(
             joinedload(Contract.owner),
             joinedload(Contract.next_action_owner),
             selectinload(Contract.versions).joinedload(ContractVersion.uploader),
-            selectinload(Contract.approvals).joinedload(ContractApproval.approver),
+            selectinload(Contract.review_cycles)
+            .selectinload(ReviewCycle.steps)
+            .joinedload(ReviewStep.reviewer),
+            selectinload(Contract.review_cycles)
+            .selectinload(ReviewCycle.steps)
+            .joinedload(ReviewStep.delegated_from),
+            selectinload(Contract.review_cycles)
+            .selectinload(ReviewCycle.round_events)
+            .joinedload(ReviewRoundEvent.actor),
         )
         .where(Contract.id == contract_id, visibility_predicate(user))
         .execution_options(populate_existing=True)

@@ -7,21 +7,29 @@ email_log row (Q81 - no SMTP in V1). Both are deduplicated by (recipient, dedupe
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.contracts.buckets import business_today, sql_days_to_notice, sql_is_expired
-from app.contracts.models import Contract, ContractApproval
+from app.contracts.models import Contract
 from app.contracts.repository import visibility_predicate
 from app.core.audit import record_audit_event, record_permission_denied
 from app.core.concurrency import check_expected_version
-from app.core.enums import ApprovalStatus, AuditAction, UserRole
+from app.core.enums import (
+    AuditAction,
+    ReviewCycleStatus,
+    ReviewStepStatus,
+    UserRole,
+)
 from app.core.exceptions import AppError
 from app.notifications import repository
 from app.notifications.models import Notification
+from app.reviews.config import get_review_settings
+from app.reviews.models import ReviewCycle, ReviewRoundEvent, ReviewStep
 from app.users.models import User
 
 MILESTONE_THRESHOLDS = (30, 60, 90)  # checked tightest first (D2, Option A)
@@ -78,58 +86,6 @@ async def _active_users(db: AsyncSession, user_ids: Iterable) -> dict:
         return {}
     users = (await db.scalars(select(User).where(User.id.in_(ids), User.active.is_(True)))).all()
     return {u.id: u for u in users}
-
-
-async def notify_approvers_assigned(
-    db: AsyncSession, contract: Contract, approvals: list[ContractApproval]
-) -> None:
-    """S2(a): newly assigned PENDING approvers are told a review is waiting for them."""
-    pending = [a for a in approvals if a.status == ApprovalStatus.PENDING]
-    users = await _active_users(db, (a.approver_user_id for a in pending))
-    for approval in pending:
-        recipient = users.get(approval.approver_user_id)
-        if recipient is None:
-            continue
-        due = f" Due {approval.due_date.isoformat()}." if approval.due_date else ""
-        await notify(
-            db,
-            recipient,
-            contract=contract,
-            event_type="APPROVAL_ASSIGNED",
-            title=f"Review requested: {contract.contract_ref}",
-            body=(
-                f"You were assigned as {approval.approver_role.value.title()} reviewer for "
-                f"{contract.contract_ref} – {contract.title}.{due}"
-            ),
-            dedupe_key=f"APPROVAL_ASSIGNED:{approval.id}",
-        )
-
-
-async def notify_contract_returned(
-    db: AsyncSession,
-    contract: Contract,
-    approval: ContractApproval,
-    actor: User,
-    note: str | None,
-) -> None:
-    """S2(b): the contract owner is told a reviewer returned the contract."""
-    users = await _active_users(db, [contract.owner_user_id])
-    owner = users.get(contract.owner_user_id)
-    if owner is None:
-        return
-    reason = f' Reason: "{note.strip()}"' if note and note.strip() else ""
-    await notify(
-        db,
-        owner,
-        contract=contract,
-        event_type="CONTRACT_RETURNED",
-        title=f"Returned: {contract.contract_ref}",
-        body=(
-            f"{actor.full_name} ({approval.approver_role.value.title()}) returned "
-            f"{contract.contract_ref} – {contract.title}.{reason}"
-        ),
-        dedupe_key=f"CONTRACT_RETURNED:{approval.id}:{contract.version}",
-    )
 
 
 async def mark_read(
@@ -276,15 +232,180 @@ def _escalation_body(contract: Contract, days: int, overdue_reviews: int) -> str
     return f"{contract.contract_ref} – {contract.title} needs attention: {'; '.join(reasons)}."
 
 
+async def _send_step_due_reminders(
+    db: AsyncSession, today: date, counters: _RunCounters
+) -> None:
+    """T6: Notify active/pending step reviewers 2 days before step due_date (deduplicated per step + due_date)."""
+    settings = get_review_settings()
+    target_due = today + timedelta(days=settings.reminder_before_due_days)
+
+    rows = (
+        await db.execute(
+            select(ReviewStep, ReviewCycle, Contract)
+            .join(ReviewCycle, ReviewCycle.id == ReviewStep.cycle_id)
+            .join(Contract, Contract.id == ReviewCycle.contract_id)
+            .where(
+                ReviewCycle.status == ReviewCycleStatus.IN_REVIEW,
+                ReviewStep.status.in_(
+                    [ReviewStepStatus.PENDING, ReviewStepStatus.IN_REVIEW]
+                ),
+                ReviewStep.due_date == target_due,
+            )
+        )
+    ).all()
+
+    users = await _active_users(db, (s.reviewer_user_id for s, _, _ in rows))
+    for step, cycle, contract in rows:
+        recipient = users.get(step.reviewer_user_id)
+        if recipient is None or step.due_date is None:
+            continue
+        dedupe = f"REVIEW_DUE_SOON:{step.id}:{step.due_date.isoformat()}"
+        result = await notify(
+            db,
+            recipient,
+            contract=contract,
+            event_type="REVIEW_DUE_SOON",
+            title=f"Review due in {settings.reminder_before_due_days} days: {contract.contract_ref}",
+            body=(
+                f"Your {step.role.value.title()} review on {contract.contract_ref} – {contract.title} "
+                f"is due on {step.due_date.isoformat()}."
+            ),
+            dedupe_key=dedupe,
+        )
+        counters.add(result, escalation=False)
+        if result.notification_created:
+            db.add(
+                ReviewRoundEvent(
+                    cycle_id=cycle.id,
+                    round_no=cycle.current_round,
+                    event_type="REMINDER_SENT",
+                    step_id=step.id,
+                    role=step.role,
+                    payload={"due_date": step.due_date.isoformat(), "recipient_id": str(recipient.id)},
+                )
+            )
+
+
+def _escalation_recipients_for_contract(
+    contract: Contract,
+    cycle: ReviewCycle,
+    owners: dict[uuid.UUID, User],
+    proc_users: list[User],
+) -> dict[uuid.UUID, User]:
+    candidates: dict[uuid.UUID, User] = {}
+    owner = owners.get(contract.owner_user_id)
+    if owner is not None:
+        candidates[owner.id] = owner
+    assigned_ids = {s.reviewer_user_id for s in cycle.steps}
+    for pu in proc_users:
+        visible_confidential = (
+            contract.owner_user_id == pu.id
+            or contract.created_by_user_id == pu.id
+            or pu.id in assigned_ids
+        )
+        if not contract.confidential or visible_confidential:
+            candidates[pu.id] = pu
+    return candidates
+
+
+async def _send_review_escalations(
+    db: AsyncSession, today: date, counters: _RunCounters
+) -> None:
+    """T6: Escalate to owner + visible active PROCUREMENT when overdue OR notice_deadline <= 14d."""
+    settings = get_review_settings()
+    open_statuses = (
+        ReviewCycleStatus.OPEN,
+        ReviewCycleStatus.IN_REVIEW,
+        ReviewCycleStatus.RETURNED,
+    )
+    overdue_exists = (
+        select(ReviewStep.id)
+        .where(
+            ReviewStep.cycle_id == ReviewCycle.id,
+            ReviewStep.status.in_(
+                [ReviewStepStatus.PENDING, ReviewStepStatus.IN_REVIEW]
+            ),
+            ReviewStep.due_date.is_not(None),
+            ReviewStep.due_date < today,
+        )
+        .exists()
+    )
+    rows = (
+        await db.execute(
+            select(ReviewCycle, Contract, overdue_exists.label("has_overdue"))
+            .options(selectinload(ReviewCycle.steps))
+            .join(Contract, Contract.id == ReviewCycle.contract_id)
+            .where(
+                ReviewCycle.status.in_(open_statuses),
+                or_(
+                    overdue_exists,
+                    Contract.notice_deadline <= today + timedelta(days=settings.escalation_notice_days),
+                ),
+            )
+        )
+    ).all()
+    if not rows:
+        return
+
+    proc_users = list(
+        (
+            await db.scalars(
+                select(User)
+                .where(User.role == UserRole.PROCUREMENT, User.active.is_(True))
+                .order_by(User.email)
+            )
+        ).all()
+    )
+    owners = await _active_users(db, (c.owner_user_id for _, c, _ in rows))
+
+    for cycle, contract, has_overdue in rows:
+        days = (contract.notice_deadline - today).days
+        reasons: list[str] = []
+        if has_overdue:
+            reasons.append("active review step overdue")
+        if days <= settings.escalation_notice_days:
+            reasons.append(f"notice deadline in {days} days ({contract.notice_deadline.isoformat()})")
+        reason_text = "; ".join(reasons)
+
+        candidates = _escalation_recipients_for_contract(contract, cycle, owners, proc_users)
+        any_sent = False
+        for recipient in candidates.values():
+            result = await notify(
+                db,
+                recipient,
+                contract=contract,
+                event_type="REVIEW_ESCALATED",
+                title=f"Review escalated: {contract.contract_ref}",
+                body=f"{contract.contract_ref} - {contract.title} ({cycle.purpose.value}): {reason_text}.",
+                dedupe_key=f"REVIEW_ESCALATED:{cycle.id}:{today.isoformat()}:{recipient.id}",
+            )
+            counters.add(result, escalation=True)
+            any_sent = any_sent or result.notification_created
+
+        if any_sent:
+            db.add(
+                ReviewRoundEvent(
+                    cycle_id=cycle.id,
+                    round_no=cycle.current_round,
+                    event_type="ESCALATED",
+                    reason=reason_text,
+                    payload={"days_to_notice": days, "has_overdue": bool(has_overdue)},
+                )
+            )
+
+
 async def _send_monday_escalations(db: AsyncSession, today: date, counters: _RunCounters) -> None:
     """S4: weekly escalation to Procurement & Admin, scoped by each recipient's visibility."""
     days_col = sql_days_to_notice(today)
     overdue_col = (
-        select(func.count(ContractApproval.id))
+        select(func.count(ReviewStep.id))
+        .select_from(ReviewStep)
+        .join(ReviewCycle, ReviewCycle.id == ReviewStep.cycle_id)
         .where(
-            ContractApproval.contract_id == Contract.id,
-            ContractApproval.status.in_([ApprovalStatus.PENDING, ApprovalStatus.IN_REVIEW]),
-            ContractApproval.due_date < today,
+            ReviewCycle.contract_id == Contract.id,
+            ReviewCycle.status == ReviewCycleStatus.IN_REVIEW,
+            ReviewStep.status.in_([ReviewStepStatus.PENDING, ReviewStepStatus.IN_REVIEW]),
+            ReviewStep.due_date < today,
         )
         .scalar_subquery()
     )
@@ -323,12 +444,14 @@ async def _send_monday_escalations(db: AsyncSession, today: date, counters: _Run
 async def run_reminders(
     db: AsyncSession, actor: User, today: date | None = None
 ) -> dict[str, Any]:
-    """S3 + S4: create due milestone reminders and (on Mondays) escalations; idempotent per dedupe_key."""
+    """S3 + S4 + T6: milestone reminders, 2-day step due reminders, review escalations, Monday escalations."""
     run_date = today or business_today()
     is_monday = run_date.weekday() == 0
     counters = _RunCounters()
 
     await _send_milestone_reminders(db, run_date, counters)
+    await _send_step_due_reminders(db, run_date, counters)
+    await _send_review_escalations(db, run_date, counters)
     if is_monday:
         await _send_monday_escalations(db, run_date, counters)
 

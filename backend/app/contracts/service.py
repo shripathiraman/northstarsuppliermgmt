@@ -10,12 +10,11 @@ from sqlalchemy.orm import joinedload
 
 from app.auth.schemas import UserSummary
 from app.contracts.buckets import business_today, compute_contract_bucket
-from app.contracts.models import Contract, ContractApproval, ContractVersion
+from app.contracts.models import Contract, ContractVersion
 from app.contracts.repository import get_visible_contract, visibility_predicate
 from app.contracts.reviews import reset_completed_reviews
 from app.contracts.schemas import (
     ActivityEventOut,
-    ApprovalOut,
     ContractCreate,
     ContractDetailOut,
     ContractUpdate,
@@ -30,15 +29,17 @@ from app.core.audit import (
 )
 from app.core.concurrency import check_expected_version
 from app.core.enums import (
-    ApprovalStatus,
     AuditAction,
     ContractStatus,
+    ReviewCycleStatus,
+    ReviewStepStatus,
     SupplierStatus,
     UserRole,
     VersionStatus,
 )
 from app.core.exceptions import AppError
-from app.notifications import service as notification_service
+from app.reviews.models import ReviewCycle, ReviewStep
+from app.reviews.schemas import ReviewCycleOut
 from app.suppliers.models import Supplier
 from app.suppliers.schemas import SupplierOut
 from app.users.models import User
@@ -131,19 +132,20 @@ def _validate_dates(
 async def _require_completed_reviews_and_approved_version(
     db: AsyncSession, contract_id: uuid.UUID
 ) -> None:
-    approvals = list(
-        (
-            await db.scalars(
-                select(ContractApproval).where(ContractApproval.contract_id == contract_id)
-            )
-        ).all()
+    approved_cycle = await db.scalar(
+        select(ReviewCycle.id)
+        .where(
+            ReviewCycle.contract_id == contract_id,
+            ReviewCycle.status == ReviewCycleStatus.APPROVED,
+        )
+        .limit(1)
     )
-    if not approvals or any(a.status != ApprovalStatus.DONE for a in approvals):
+    if approved_cycle is None:
         raise AppError(
             422,
             "REVIEWS_INCOMPLETE",
-            "All assigned reviews must be completed (DONE) before setting this status.",
-            details=[{"field": "status", "issue": "completed reviews required"}],
+            "An approved review cycle is required before setting this status.",
+            details=[{"field": "status", "issue": "approved review cycle required"}],
         )
 
     has_approved = await db.scalar(
@@ -278,10 +280,25 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
         contract.notice_deadline,
         today,
     )
-    awaiting_me = contract.status == ContractStatus.IN_REVIEW and any(
-        a.approver_user_id == viewer.id and a.status.value in ("PENDING", "IN_REVIEW")
-        for a in contract.approvals
+    cycles = sorted(contract.review_cycles, key=lambda c: c.round_no, reverse=True)
+    current_cycle = next(
+        (
+            c
+            for c in cycles
+            if c.status
+            not in (ReviewCycleStatus.APPROVED, ReviewCycleStatus.REJECTED)
+        ),
+        cycles[0] if cycles else None,
     )
+    awaiting_me = any(
+        c.status == ReviewCycleStatus.IN_REVIEW
+        and any(
+            s.reviewer_user_id == viewer.id and s.status == ReviewStepStatus.IN_REVIEW
+            for s in c.steps
+        )
+        for c in cycles
+    )
+    has_steps = any(bool(c.steps) for c in cycles)
 
     next_action = None
     if contract.next_action_text or contract.next_action_owner or contract.next_action_due:
@@ -324,6 +341,8 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
         is_expired=is_expired,
         value=float(contract.value) if contract.value is not None else None,
         currency=contract.currency,
+        uplift=contract.uplift,
+        auto_renewal=contract.auto_renewal,
         category=contract.category,
         source_reference=contract.source_reference,
         next_action=next_action,
@@ -332,14 +351,14 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
         current_version_is_approved=current_is_approved,
         has_signed_copy=latest_signed is not None,
         signed_version=signed_ver_out,
-        approvals=[
-            ApprovalOut.model_validate(a)
-            for a in sorted(contract.approvals, key=lambda item: item.sequence)
-        ],
+        current_cycle=(
+            ReviewCycleOut.model_validate(current_cycle) if current_cycle else None
+        ),
+        review_cycles=[ReviewCycleOut.model_validate(c) for c in cycles],
         version=contract.version,
         setup_incomplete=(
             contract.status in (ContractStatus.DRAFT, ContractStatus.IN_REVIEW)
-            and (not contract.versions or not contract.approvals)
+            and (not contract.versions or not has_steps)
         ),
     )
 
@@ -351,13 +370,13 @@ async def create_contract(
     *,
     commit: bool = True,
 ) -> ContractDetailOut:
-    """Register a new contract, calculate notice_deadline, and record audit event."""
-    if payload.status not in (ContractStatus.DRAFT, ContractStatus.IN_REVIEW):
+    """Register a new contract (always starting in DRAFT per CC-06) and record audit event."""
+    if payload.status != ContractStatus.DRAFT:
         raise AppError(
             422,
             "INVALID_STATUS_TRANSITION",
-            "New contracts must start in DRAFT or IN_REVIEW status.",
-            details=[{"field": "status", "issue": "must be DRAFT or IN_REVIEW on creation"}],
+            "New contracts must start in DRAFT status; use Submit for review on a ReviewCycle.",
+            details=[{"field": "status", "issue": "must be DRAFT on creation"}],
         )
 
     _validate_dates(
@@ -396,13 +415,15 @@ async def create_contract(
         supplier_id=supplier.id,
         owner_user_id=payload.owner_user_id,
         contract_type=payload.contract_type,
-        status=payload.status,
+        status=ContractStatus.DRAFT,
         start_date=payload.start_date,
         effective_date=payload.effective_date,
         expiry_date=payload.expiry_date,
         notice_period_days=payload.notice_period_days,
         value=Decimal(str(payload.value)) if payload.value is not None else None,
         currency=payload.currency,
+        uplift=payload.uplift,
+        auto_renewal=payload.auto_renewal,
         next_action_text=payload.next_action_text,
         next_action_owner_id=payload.next_action_owner_id,
         next_action_due=payload.next_action_due,
@@ -464,7 +485,16 @@ EDITABLE_AFTER_APPROVAL = frozenset(
 )
 # Changing any of these while DRAFT/IN_REVIEW invalidates completed reviews.
 REVIEW_RESET_FIELDS = frozenset(
-    {"start_date", "effective_date", "expiry_date", "notice_period_days", "value", "currency"}
+    {
+        "start_date",
+        "effective_date",
+        "expiry_date",
+        "notice_period_days",
+        "value",
+        "currency",
+        "uplift",
+        "auto_renewal",
+    }
 )
 
 
@@ -525,17 +555,27 @@ async def _enforce_edit_rules(
         )
 
     if "owner_user_id" in changed:
-        is_approver = await db.scalar(
-            select(ContractApproval.id).where(
-                ContractApproval.contract_id == contract.id,
-                ContractApproval.approver_user_id == updates["owner_user_id"],
+        is_reviewer = await db.scalar(
+            select(ReviewStep.id)
+            .join(ReviewCycle, ReviewCycle.id == ReviewStep.cycle_id)
+            .where(
+                ReviewCycle.contract_id == contract.id,
+                ReviewCycle.status.in_(
+                    [
+                        ReviewCycleStatus.OPEN,
+                        ReviewCycleStatus.IN_REVIEW,
+                        ReviewCycleStatus.RETURNED,
+                    ]
+                ),
+                ReviewStep.reviewer_user_id == updates["owner_user_id"],
             )
+            .limit(1)
         )
-        if is_approver is not None:
+        if is_reviewer is not None:
             raise AppError(
                 422,
                 "SELF_APPROVAL_NOT_ALLOWED",
-                "The new owner is an approver on this contract. Remove them as approver first.",
+                "The new owner is an assigned reviewer on the active cycle. Delegate or reassign that step first.",
                 details=[{"field": "owner_user_id", "issue": "owner cannot approve own contract"}],
             )
 
@@ -605,7 +645,9 @@ async def update_contract(
         if status_before in (ContractStatus.DRAFT, ContractStatus.IN_REVIEW) and (
             REVIEW_RESET_FIELDS.intersection(changed_fields)
         ):
-            reset_approvals = await reset_completed_reviews(db, contract, actor)
+            reset_approvals = await reset_completed_reviews(
+                db, contract, actor, changed_fields=set(changed_fields)
+            )
         if changed_fields:
             contract.version += 1
             audit_details: dict = {"changed_fields": changed_fields}
@@ -626,83 +668,6 @@ async def update_contract(
         if commit:
             await db.commit()
         db.expire(contract)
-
-    loaded = await get_visible_contract(db, actor, contract_id)
-    if loaded is None:
-        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
-    return build_contract_detail(loaded, actor, today)
-
-
-async def submit_for_review(
-    db: AsyncSession,
-    contract_id: uuid.UUID,
-    actor: User,
-    *,
-    expected_version: int | None = None,
-    commit: bool = True,
-) -> ContractDetailOut:
-    """Transition a DRAFT contract to IN_REVIEW once a document and approvers exist."""
-    today = business_today()
-    contract = await db.scalar(
-        select(Contract).where(Contract.id == contract_id).with_for_update()
-    )
-    if contract is None:
-        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
-
-    check_expected_version(
-        contract.version,
-        expected_version,
-        entity_label="Contract",
-        error_code="STALE_CONTRACT_VERSION",
-    )
-
-    if contract.status != ContractStatus.DRAFT:
-        raise AppError(
-            409,
-            "INVALID_STATUS",
-            f"Only DRAFT contracts can be submitted for review (current status: {contract.status.value}).",
-        )
-
-    has_version = await db.scalar(
-        select(ContractVersion.id).where(ContractVersion.contract_id == contract_id).limit(1)
-    )
-    approvals = list(
-        (
-            await db.scalars(
-                select(ContractApproval).where(ContractApproval.contract_id == contract_id)
-            )
-        ).all()
-    )
-    if has_version is None or not approvals:
-        raise AppError(
-            422,
-            "SUBMIT_REQUIRES_DOC_AND_APPROVERS",
-            "Upload a document and assign at least one approver before submitting for review.",
-        )
-
-    contract.status = ContractStatus.IN_REVIEW
-    contract.version += 1
-
-    record_audit_event(
-        db,
-        entity_type="CONTRACT",
-        entity_id=contract.id,
-        contract_id=contract.id,
-        action=AuditAction.CONTRACT_UPDATED,
-        actor_user_id=actor.id,
-        details={"changed_fields": ["status"], "from": "DRAFT", "to": "IN_REVIEW"},
-    )
-
-    pending_approvals = [
-        a for a in approvals if a.status in (ApprovalStatus.PENDING, ApprovalStatus.IN_REVIEW)
-    ]
-    if pending_approvals:
-        await notification_service.notify_approvers_assigned(db, contract, pending_approvals)
-
-    await db.flush()
-    if commit:
-        await db.commit()
-    db.expire(contract)
 
     loaded = await get_visible_contract(db, actor, contract_id)
     if loaded is None:

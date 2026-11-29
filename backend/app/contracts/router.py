@@ -154,39 +154,6 @@ async def update_contract(
     )
 
 
-@router.post("/{contract_id}/submit", response_model=ContractDetailOut)
-async def submit_contract_for_review(
-    if_match: str | None = Header(default=None, alias="If-Match"),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
-    current_user: User = Depends(WRITE_ROLES),
-    contract: Contract = Depends(valid_visible_contract),
-    db: AsyncSession = Depends(get_db),
-):
-    """Submit a DRAFT contract for review (PROCUREMENT, ADMIN)."""
-    expected_version = parse_if_match(if_match)
-
-    async def _exec():
-        detail = await contract_service.submit_for_review(
-            db,
-            contract.id,
-            current_user,
-            expected_version=expected_version,
-            commit=False,
-        )
-        return detail, {"ETag": format_etag(detail.version)}
-
-    return await run_idempotent(
-        db,
-        actor=current_user,
-        method="POST",
-        path=f"/api/v1/contracts/{contract.id}/submit",
-        idempotency_key=idempotency_key,
-        request_hash=compute_request_hash({"if_match": expected_version}),
-        status_code=status.HTTP_200_OK,
-        execute=_exec,
-    )
-
-
 @router.get("/{contract_id}/activity", response_model=list[ActivityEventOut])
 async def get_contract_activity(
     limit: int = Query(default=10, ge=1, le=100),

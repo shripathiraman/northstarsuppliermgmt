@@ -195,16 +195,16 @@ async def test_confidential_flag_change_is_audited_and_enforced(
 async def test_confidential_approvers_update_denied_with_404_and_audit(
     client, db_session, auth_headers
 ):
-    """Unassigned Procurement gets 404 + PERMISSION_DENIED on PUT /approvers for confidential C7."""
+    """Unassigned Procurement gets 404 + PERMISSION_DENIED on /review-cycles/current for confidential C7."""
     c7 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0007"))
     meera = await db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
     assert c7 is not None and meera is not None
 
     meera_hdr = auth_headers("meera.iyer@northstar.test")
-    resp = await client.put(
-        f"/api/v1/contracts/{c7.id}/approvers",
-        headers={**meera_hdr, "If-Match": f'"{c7.version}"'},
-        json={"approvers": [{"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT"}]},
+    resp = await client.post(
+        "/api/v1/review-cycles",
+        headers=meera_hdr,
+        json={"contract_id": str(c7.id), "purpose": "AMENDMENT"},
     )
     assert resp.status_code == 404
     assert resp.json()["error"]["code"] == "CONTRACT_NOT_FOUND"
@@ -221,8 +221,8 @@ async def test_confidential_approvers_update_denied_with_404_and_audit(
         ).all()
     )
     assert any(
-        ev.details.get("path") == f"/api/v1/contracts/{c7.id}/approvers"
-        and ev.details.get("method") == "PUT"
+        ev.details.get("path") == "/api/v1/review-cycles"
+        and ev.details.get("method") == "POST"
         for ev in denials
     )
 

@@ -13,17 +13,21 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_core_settings
 from app.models import (
-    ApprovalStatus,
     ApproverRole,
     AuditAction,
     AuditEvent,
     Contract,
-    ContractApproval,
     ContractCategory,
     ContractStatus,
     ContractType,
     ContractVersion,
     ContractVersionFile,
+    ReviewCycle,
+    ReviewCyclePurpose,
+    ReviewCycleStatus,
+    ReviewStep,
+    ReviewStepDecision,
+    ReviewStepStatus,
     Supplier,
     SupplierStatus,
     User,
@@ -110,16 +114,18 @@ def build_synthetic_docx(title: str, subtitle: str, body_lines: list[str]) -> by
 
 
 def _seed_existing_db(db: Session, existing_users: int) -> None:
-    """Idempotently ensure C7 and C8 exist when the database is already seeded."""
+    """Idempotently ensure C7, C8, and CC-06 ReviewCycles exist when DB is already seeded."""
     existing_c7 = db.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0007"))
     existing_c8 = db.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0008"))
-    if existing_c7 is not None and existing_c8 is not None:
-        print(f"Seed skipped: {existing_users} user(s) already exist in northstar.users.")
-        return
     if existing_c7 is None:
         _ensure_confidential_seed(db)
     if existing_c8 is None:
         _ensure_c8_renewal_seed(db)
+    existing_cycles = db.scalar(select(func.count(ReviewCycle.id))) or 0
+    if existing_cycles == 0:
+        _ensure_seed_review_cycles(db)
+    else:
+        print(f"Seed skipped: {existing_users} user(s) already exist in northstar.users.")
 
 
 def seed_database() -> None:
@@ -407,110 +413,7 @@ def seed_database() -> None:
         db.add_all(contracts_spec.values())
         db.flush()
 
-        # 4. Approvals
-        approvals = [
-            # C1
-            ContractApproval(
-                contract_id=contracts_spec["C1"].id,
-                approver_user_id=users_spec["U1"].id,
-                approver_role=ApproverRole.PROCUREMENT,
-                sequence=1,
-                status=ApprovalStatus.DONE,
-            ),
-            ContractApproval(
-                contract_id=contracts_spec["C1"].id,
-                approver_user_id=users_spec["U2"].id,
-                approver_role=ApproverRole.LEGAL,
-                sequence=2,
-                status=ApprovalStatus.IN_REVIEW,
-                due_date=date(2026, 12, 10),
-            ),
-            ContractApproval(
-                contract_id=contracts_spec["C1"].id,
-                approver_user_id=users_spec["U3"].id,
-                approver_role=ApproverRole.FINANCE,
-                sequence=3,
-                status=ApprovalStatus.PENDING,
-                due_date=date(2026, 12, 15),
-            ),
-            # C2
-            ContractApproval(
-                contract_id=contracts_spec["C2"].id,
-                approver_user_id=users_spec["U1"].id,
-                approver_role=ApproverRole.PROCUREMENT,
-                sequence=1,
-                status=ApprovalStatus.PENDING,
-                due_date=date(2026, 12, 3),
-            ),
-            ContractApproval(
-                contract_id=contracts_spec["C2"].id,
-                approver_user_id=users_spec["U2"].id,
-                approver_role=ApproverRole.LEGAL,
-                sequence=2,
-                status=ApprovalStatus.PENDING,
-                due_date=date(2026, 12, 8),
-            ),
-            # C3
-            ContractApproval(
-                contract_id=contracts_spec["C3"].id,
-                approver_user_id=users_spec["U1"].id,
-                approver_role=ApproverRole.PROCUREMENT,
-                sequence=1,
-                status=ApprovalStatus.PENDING,
-                due_date=date(2026, 12, 18),
-            ),
-            ContractApproval(
-                contract_id=contracts_spec["C3"].id,
-                approver_user_id=users_spec["U4"].id,
-                approver_role=ApproverRole.SECURITY,
-                sequence=2,
-                status=ApprovalStatus.PENDING,
-                due_date=date(2027, 1, 10),
-            ),
-            # C4
-            ContractApproval(
-                contract_id=contracts_spec["C4"].id,
-                approver_user_id=users_spec["U1"].id,
-                approver_role=ApproverRole.PROCUREMENT,
-                sequence=1,
-                status=ApprovalStatus.DONE,
-            ),
-            ContractApproval(
-                contract_id=contracts_spec["C4"].id,
-                approver_user_id=users_spec["U3"].id,
-                approver_role=ApproverRole.FINANCE,
-                sequence=2,
-                status=ApprovalStatus.PENDING,
-                due_date=date(2026, 12, 20),
-            ),
-            # C5
-            ContractApproval(
-                contract_id=contracts_spec["C5"].id,
-                approver_user_id=users_spec["U1"].id,
-                approver_role=ApproverRole.PROCUREMENT,
-                sequence=1,
-                status=ApprovalStatus.DONE,
-            ),
-            ContractApproval(
-                contract_id=contracts_spec["C5"].id,
-                approver_user_id=users_spec["U3"].id,
-                approver_role=ApproverRole.FINANCE,
-                sequence=2,
-                status=ApprovalStatus.DONE,
-            ),
-            # C7 (confidential: Nina is Legal reviewer; Meera is NOT assigned)
-            ContractApproval(
-                contract_id=contracts_spec["C7"].id,
-                approver_user_id=users_spec["U8"].id,
-                approver_role=ApproverRole.LEGAL,
-                sequence=1,
-                status=ApprovalStatus.PENDING,
-                due_date=date(2026, 12, 15),
-            ),
-        ]
-        db.add_all(approvals)
-
-        # 5. Versions & synthetic files (C1..C5; C6 has none)
+        # 4. Versions & synthetic files (C1..C5; C6 has none)
         versions_data = [
             (
                 "C1",
@@ -715,12 +618,22 @@ def seed_database() -> None:
         db.add_all(version_file_rows)
         db.add_all(audit_rows)
 
-        # Advance sequences so next generated references start at SUP-0008 / NS-2026-0008
+        # 5. Seed CC-06 ReviewCycles + sequential ReviewSteps for C1..C5, C7
+        db.flush()
+        _ensure_seed_review_cycles(db, commit=False)
+
+        # Advance sequences & contract_ref_counters so next generated refs start after C7
         db.execute(text("SELECT setval('northstar.supplier_code_seq', 7, true)"))
         db.execute(text("SELECT setval('northstar.contract_ref_seq', 7, true)"))
+        db.execute(
+            text(
+                "INSERT INTO northstar.contract_ref_counters (year, last_seq) VALUES (2026, 7) "
+                "ON CONFLICT (year) DO UPDATE SET last_seq = GREATEST(northstar.contract_ref_counters.last_seq, 7)"
+            )
+        )
 
         db.commit()
-        print("Seeded 8 users, 7 suppliers, 7 contracts, 12 approvals, 9 versions, and audit events.")
+        print("Seeded 8 users, 7 suppliers, 7 contracts, review cycles, 9 versions, and audit events.")
         _ensure_c8_renewal_seed(db)
 
 
@@ -770,17 +683,6 @@ def _ensure_confidential_seed(db: Session) -> None:
     db.add(c7)
     db.flush()
 
-    db.add(
-        ContractApproval(
-            contract_id=c7.id,
-            approver_user_id=nina.id,
-            approver_role=ApproverRole.LEGAL,
-            sequence=1,
-            status=ApprovalStatus.PENDING,
-            due_date=date(2026, 12, 15),
-        )
-    )
-
     uploaded_at = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
     payload = build_synthetic_pdf(
         c7.title,
@@ -811,6 +713,29 @@ def _ensure_confidential_seed(db: Session) -> None:
     )
     db.flush()
     db.add(ContractVersionFile(version_id=ver_id, content=payload, created_at=uploaded_at))
+    c7_cycle = ReviewCycle(
+        contract_id=c7.id,
+        round_no=1,
+        current_round=1,
+        purpose=ReviewCyclePurpose.INITIAL_APPROVAL,
+        status=ReviewCycleStatus.IN_REVIEW,
+        contract_version_id=ver_id,
+        created_by=admin.id,
+        submitted_by=admin.id,
+        submitted_at=uploaded_at,
+    )
+    db.add(c7_cycle)
+    db.flush()
+    db.add(
+        ReviewStep(
+            cycle_id=c7_cycle.id,
+            role=ApproverRole.LEGAL,
+            sequence=1,
+            status=ReviewStepStatus.IN_REVIEW,
+            reviewer_user_id=nina.id,
+            due_date=date(2026, 12, 15),
+        )
+    )
     db.add(
         AuditEvent(
             entity_type="CONTRACT",
@@ -834,7 +759,6 @@ def _ensure_c8_renewal_seed(db: Session) -> None:
         return
     meera = db.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
     kavya = db.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
-    sofia = db.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
     if not (meera and kavya):
         print("Seed skipped: required seed users missing for C8.")
         return
@@ -907,28 +831,33 @@ def _ensure_c8_renewal_seed(db: Session) -> None:
     )
     db.flush()
     db.add(ContractVersionFile(version_id=ver_id, content=payload, created_at=uploaded_at))
-    c8_approvals = [
-        ContractApproval(
-            contract_id=c8.id,
-            approver_user_id=meera.id,
-            approver_role=ApproverRole.PROCUREMENT,
+    c8_cycle = ReviewCycle(
+        contract_id=c8.id,
+        round_no=1,
+        current_round=1,
+        purpose=ReviewCyclePurpose.INITIAL_APPROVAL,
+        status=ReviewCycleStatus.APPROVED,
+        contract_version_id=ver_id,
+        baseline_version_id=ver_id,
+        created_by=meera.id,
+        submitted_by=meera.id,
+        submitted_at=uploaded_at,
+        closed_at=uploaded_at,
+    )
+    db.add(c8_cycle)
+    db.flush()
+    c8_steps = [
+        ReviewStep(
+            cycle_id=c8_cycle.id,
+            role=ApproverRole.PROCUREMENT,
             sequence=1,
-            status=ApprovalStatus.DONE,
+            status=ReviewStepStatus.APPROVED,
+            reviewer_user_id=meera.id,
+            decision=ReviewStepDecision.APPROVE,
             decided_at=uploaded_at,
         )
     ]
-    if sofia is not None:
-        c8_approvals.append(
-            ContractApproval(
-                contract_id=c8.id,
-                approver_user_id=sofia.id,
-                approver_role=ApproverRole.FINANCE,
-                sequence=2,
-                status=ApprovalStatus.DONE,
-                decided_at=uploaded_at,
-            )
-        )
-    db.add_all(c8_approvals)
+    db.add_all(c8_steps)
     db.add(
         AuditEvent(
             entity_type="CONTRACT",
@@ -952,8 +881,161 @@ def _ensure_c8_renewal_seed(db: Session) -> None:
             "GREATEST(8, (SELECT last_value FROM northstar.contract_ref_seq)), true)"
         )
     )
+    db.execute(
+        text(
+            "INSERT INTO northstar.contract_ref_counters (year, last_seq) VALUES (2026, 8) "
+            "ON CONFLICT (year) DO UPDATE SET last_seq = GREATEST(northstar.contract_ref_counters.last_seq, 8)"
+        )
+    )
     db.commit()
     print("Added pilot renewal seed contract NS-2026-0008 (Apex IT Services – Managed Support 2025).")
+
+
+def _ensure_seed_review_cycles(db: Session, *, commit: bool = True) -> None:
+    """Idempotently populate CC-06 ReviewCycle + ReviewStep rows for seeded C1..C8 contracts."""
+    users = {u.email: u for u in db.scalars(select(User)).all()}
+    contracts = {c.contract_ref: c for c in db.scalars(select(Contract)).all()}
+    if not users or not contracts:
+        return
+
+    meera = users.get("meera.iyer@northstar.test")
+    daniel = users.get("daniel.weber@northstar.test")
+    sofia = users.get("sofia.marques@northstar.test")
+    lucas = users.get("lucas.klein@northstar.test")
+    admin = users.get("admin@northstar.test")
+    nina = users.get("nina.patel@northstar.test")
+    if not (meera and daniel and sofia and lucas and admin and nina):
+        return
+
+    submitted_ts = datetime(2026, 11, 19, 10, 0, tzinfo=UTC)
+
+    specs: list[tuple[str, ReviewCyclePurpose, ReviewCycleStatus, User, list[tuple[User, ApproverRole, int, ReviewStepStatus, date | None]]]] = [
+        (
+            "NS-2026-0001",
+            ReviewCyclePurpose.INITIAL_APPROVAL,
+            ReviewCycleStatus.IN_REVIEW,
+            meera,
+            [
+                (meera, ApproverRole.PROCUREMENT, 1, ReviewStepStatus.APPROVED, None),
+                (daniel, ApproverRole.LEGAL, 2, ReviewStepStatus.IN_REVIEW, date(2026, 12, 10)),
+                (sofia, ApproverRole.FINANCE, 3, ReviewStepStatus.PENDING, date(2026, 12, 15)),
+            ],
+        ),
+        (
+            "NS-2026-0002",
+            ReviewCyclePurpose.AMENDMENT,
+            ReviewCycleStatus.IN_REVIEW,
+            meera,
+            [
+                (meera, ApproverRole.PROCUREMENT, 1, ReviewStepStatus.IN_REVIEW, date(2026, 12, 3)),
+                (daniel, ApproverRole.LEGAL, 2, ReviewStepStatus.PENDING, date(2026, 12, 8)),
+            ],
+        ),
+        (
+            "NS-2026-0003",
+            ReviewCyclePurpose.INITIAL_APPROVAL,
+            ReviewCycleStatus.IN_REVIEW,
+            meera,
+            [
+                (meera, ApproverRole.PROCUREMENT, 1, ReviewStepStatus.IN_REVIEW, date(2026, 12, 18)),
+                (lucas, ApproverRole.SECURITY, 2, ReviewStepStatus.PENDING, date(2027, 1, 10)),
+            ],
+        ),
+        (
+            "NS-2026-0004",
+            ReviewCyclePurpose.INITIAL_APPROVAL,
+            ReviewCycleStatus.IN_REVIEW,
+            meera,
+            [
+                (meera, ApproverRole.PROCUREMENT, 1, ReviewStepStatus.APPROVED, None),
+                (sofia, ApproverRole.FINANCE, 2, ReviewStepStatus.IN_REVIEW, date(2026, 12, 20)),
+            ],
+        ),
+        (
+            "NS-2026-0005",
+            ReviewCyclePurpose.INITIAL_APPROVAL,
+            ReviewCycleStatus.APPROVED,
+            meera,
+            [
+                (meera, ApproverRole.PROCUREMENT, 1, ReviewStepStatus.APPROVED, None),
+                (sofia, ApproverRole.FINANCE, 2, ReviewStepStatus.APPROVED, None),
+            ],
+        ),
+        (
+            "NS-2026-0007",
+            ReviewCyclePurpose.INITIAL_APPROVAL,
+            ReviewCycleStatus.IN_REVIEW,
+            admin,
+            [
+                (nina, ApproverRole.LEGAL, 1, ReviewStepStatus.IN_REVIEW, date(2026, 12, 15)),
+            ],
+        ),
+        (
+            "NS-2026-0008",
+            ReviewCyclePurpose.INITIAL_APPROVAL,
+            ReviewCycleStatus.APPROVED,
+            meera,
+            [
+                (meera, ApproverRole.PROCUREMENT, 1, ReviewStepStatus.APPROVED, None),
+            ],
+        ),
+    ]
+
+    for ref, purpose, cstatus, creator, steps_def in specs:
+        con = contracts.get(ref)
+        if con is None:
+            continue
+        already = db.scalar(select(ReviewCycle.id).where(ReviewCycle.contract_id == con.id).limit(1))
+        if already is not None:
+            continue
+
+        versions = list(
+            db.scalars(
+                select(ContractVersion)
+                .where(ContractVersion.contract_id == con.id)
+                .order_by(ContractVersion.version_no.desc())
+            ).all()
+        )
+        latest_ver = versions[0] if versions else None
+        approved_ver = next((v for v in versions if v.version_status == VersionStatus.APPROVED), None)
+
+        cycle = ReviewCycle(
+            contract_id=con.id,
+            round_no=1,
+            current_round=1,
+            purpose=purpose,
+            status=cstatus,
+            contract_version_id=latest_ver.id if latest_ver else None,
+            baseline_version_id=approved_ver.id if approved_ver else None,
+            created_by=creator.id,
+            submitted_by=creator.id,
+            submitted_at=submitted_ts,
+            closed_at=submitted_ts if cstatus == ReviewCycleStatus.APPROVED else None,
+        )
+        db.add(cycle)
+        db.flush()
+        for reviewer, role, seq, sstatus, due in steps_def:
+            db.add(
+                ReviewStep(
+                    cycle_id=cycle.id,
+                    role=role,
+                    sequence=seq,
+                    status=sstatus,
+                    reviewer_user_id=reviewer.id,
+                    due_date=due,
+                    decision=(
+                        ReviewStepDecision.APPROVE
+                        if sstatus == ReviewStepStatus.APPROVED
+                        else None
+                    ),
+                    decided_at=(
+                        submitted_ts if sstatus == ReviewStepStatus.APPROVED else None
+                    ),
+                )
+            )
+    if commit:
+        db.commit()
+        print("Ensured CC-06 seed ReviewCycles for existing C1..C8 contracts.")
 
 
 if __name__ == "__main__":

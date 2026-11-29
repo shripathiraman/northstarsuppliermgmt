@@ -1,4 +1,4 @@
-"""Bucket, deadline, and business-date calculations (BR-1..BR-6, BR-12)."""
+"""Bucket, deadline, and business-date calculations (BR-1..BR-6, BR-12, CC-06)."""
 
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -6,9 +6,13 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Date, and_, case, cast, exists, literal, or_, select
 
 from app.contracts.config import get_contract_settings
-from app.contracts.models import Contract, ContractApproval
-from app.core.enums import ApprovalStatus, ContractStatus, RenewalCaseStatus
-from app.renewals.models import RenewalCase, RenewalReview
+from app.contracts.models import Contract
+from app.core.enums import (
+    ContractStatus,
+    ReviewCycleStatus,
+    ReviewStepStatus,
+)
+from app.reviews.models import ReviewCycle, ReviewStep
 from app.users.models import User
 
 
@@ -59,26 +63,19 @@ def sql_bucket_expr(today: date):
 
 
 def sql_awaiting_me_expr(user: User):
-    """SQL EXISTS expression for BR-6 Awaiting me (contract approvals + renewal reviews)."""
-    pending_contract_approval = exists(
+    """SQL EXISTS expression for CC-06 Awaiting me.
+
+    Only returns true when the user owns the currently active IN_REVIEW step
+    on an IN_REVIEW ReviewCycle (OPEN draft cycles never appear in Awaiting me).
+    """
+    return exists(
         select(literal(1))
-        .select_from(ContractApproval)
+        .select_from(ReviewStep)
+        .join(ReviewCycle, ReviewCycle.id == ReviewStep.cycle_id)
         .where(
-            ContractApproval.contract_id == Contract.id,
-            ContractApproval.approver_user_id == user.id,
-            Contract.status == ContractStatus.IN_REVIEW,
-            ContractApproval.status.in_([ApprovalStatus.PENDING, ApprovalStatus.IN_REVIEW]),
+            ReviewCycle.contract_id == Contract.id,
+            ReviewCycle.status == ReviewCycleStatus.IN_REVIEW,
+            ReviewStep.reviewer_user_id == user.id,
+            ReviewStep.status == ReviewStepStatus.IN_REVIEW,
         )
     )
-    pending_renewal_review = exists(
-        select(literal(1))
-        .select_from(RenewalReview)
-        .join(RenewalCase, RenewalCase.id == RenewalReview.renewal_case_id)
-        .where(
-            RenewalCase.contract_id == Contract.id,
-            RenewalCase.status == RenewalCaseStatus.IN_REVIEW.value,
-            RenewalReview.reviewer_user_id == user.id,
-            RenewalReview.status.in_([ApprovalStatus.PENDING, ApprovalStatus.IN_REVIEW]),
-        )
-    )
-    return or_(pending_contract_approval, pending_renewal_review)

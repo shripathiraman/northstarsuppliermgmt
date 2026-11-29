@@ -7,6 +7,7 @@ import pytest
 from freezegun import freeze_time
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 
 from app.contracts.models import Contract
 from app.core.audit import AuditEvent
@@ -100,55 +101,89 @@ async def _emails_for(db_session, user: User, event_type: str | None = None):
 async def test_ac_12_1_assigning_pending_approver_notifies_and_logs_email(
     client, db_session, auth_headers
 ):
-    """AC-12.1: A newly assigned PENDING approver gets an in-app notification and a SIMULATED email."""
+    """AC-12.1 / CC-06: Submitting a ReviewCycle notifies ONLY step 1 reviewer and logs a SIMULATED email."""
+    from app.reviews.models import ReviewCycle
+
     c3 = await _contract(db_session, "NS-2026-0003")
-    meera = await _user(db_session, "meera.iyer@northstar.test")
     lucas = await _user(db_session, "lucas.klein@northstar.test")
+    daniel = await _user(db_session, "daniel.weber@northstar.test")
     sofia = await _user(db_session, "sofia.marques@northstar.test")
+    cycle = await db_session.scalar(
+        select(ReviewCycle)
+        .options(selectinload(ReviewCycle.steps))
+        .where(ReviewCycle.contract_id == c3.id)
+    )
+    assert cycle is not None
+    # Reset cycle to OPEN to exercise submit notification on step 1
+    from app.core.enums import ReviewCycleStatus
 
-    body = {
-        "approvers": [
-            {"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT", "status": "PENDING"},
-            {"approver_user_id": str(lucas.id), "approver_role": "SECURITY", "status": "PENDING"},
-            {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "status": "PENDING"},
-        ]
-    }
-    headers = {**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{c3.version}"'}
-    resp = await client.put(f"/api/v1/contracts/{c3.id}/approvers", json=body, headers=headers)
-    assert resp.status_code == 200, resp.text
+    cycle.status = ReviewCycleStatus.OPEN
+    for s in cycle.steps:
+        await db_session.delete(s)
+    await db_session.flush()
 
-    sofia_notes = await _notifications_for(db_session, sofia, "APPROVAL_ASSIGNED")
-    assert len(sofia_notes) == 1
-    assert sofia_notes[0].contract_id == c3.id
-    assert "NS-2026-0003" in sofia_notes[0].title
-    sofia_emails = await _emails_for(db_session, sofia, "APPROVAL_ASSIGNED")
-    assert len(sofia_emails) == 1
-    assert sofia_emails[0].status == "SIMULATED"
-    assert sofia_emails[0].to_email == sofia.email
-    # Approvers already on the contract are not re-notified.
-    assert await _notifications_for(db_session, lucas, "APPROVAL_ASSIGNED") == []
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    r_steps = await client.put(
+        f"/api/v1/review-cycles/{cycle.id}/steps",
+        json={
+            "steps": [
+                {"reviewer_user_id": str(daniel.id), "role": "LEGAL", "sequence": 1, "due_date": "2027-01-10"},
+                {"reviewer_user_id": str(lucas.id), "role": "SECURITY", "sequence": 2, "due_date": "2027-01-15"},
+                {"reviewer_user_id": str(sofia.id), "role": "FINANCE", "sequence": 3, "due_date": "2027-01-20"},
+            ]
+        },
+        headers={**meera_hdr, "If-Match": f'"{cycle.version}"'},
+    )
+    assert r_steps.status_code == 200, r_steps.text
+    r_sub = await client.post(
+        f"/api/v1/review-cycles/{cycle.id}/submit",
+        headers={**meera_hdr, "If-Match": r_steps.headers["ETag"]},
+    )
+    assert r_sub.status_code == 200, r_sub.text
+
+    daniel_notes = await _notifications_for(db_session, daniel, "REVIEW_CYCLE_SUBMITTED")
+    assert len(daniel_notes) == 1
+    assert daniel_notes[0].contract_id == c3.id
+    daniel_emails = await _emails_for(db_session, daniel, "REVIEW_CYCLE_SUBMITTED")
+    assert len(daniel_emails) == 1
+    assert daniel_emails[0].status == "SIMULATED"
+    # Step 2 (Lucas, PENDING) is NOT notified until step 1 approves (sequential!).
+    assert await _notifications_for(db_session, lucas, "REVIEW_CYCLE_SUBMITTED") == []
 
 
 async def test_ac_12_2_returning_contract_notifies_owner_and_logs_email(
     client, db_session, auth_headers
 ):
-    """AC-12.2: A RETURNED decision notifies the contract owner in-app and by simulated email."""
+    """AC-12.2 / CC-06: A RETURN decision notifies contract owner in-app and by simulated email."""
+    from app.reviews.models import ReviewCycle
+
     c3 = await _contract(db_session, "NS-2026-0003")
     kavya = await _user(db_session, "kavya.rao@northstar.test")  # C3 owner
+    cycle = await db_session.scalar(
+        select(ReviewCycle)
+        .options(selectinload(ReviewCycle.steps))
+        .where(ReviewCycle.contract_id == c3.id)
+    )
+    assert cycle is not None
+    step1 = next(s for s in cycle.steps if s.sequence == 1)  # Meera is IN_REVIEW step 1 on C3
 
-    headers = {**auth_headers("lucas.klein@northstar.test"), "If-Match": f'"{c3.version}"'}
+    headers = {**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{cycle.version}"'}
     resp = await client.post(
-        f"/api/v1/contracts/{c3.id}/approvers/decision",
-        json={"decision": "RETURNED", "note": "Security terms missing"},
+        f"/api/v1/review-cycles/{cycle.id}/steps/{step1.id}/decision",
+        json={
+            "decision": "RETURN",
+            "decision_category": "SECURITY_COMPLIANCE",
+            "decision_reason": "Security terms missing",
+        },
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
 
-    notes = await _notifications_for(db_session, kavya, "CONTRACT_RETURNED")
+    notes = await _notifications_for(db_session, kavya, "REVIEW_STEP_DECIDED")
     assert len(notes) == 1
     assert notes[0].contract_id == c3.id
     assert "Security terms missing" in notes[0].body
-    emails = await _emails_for(db_session, kavya, "CONTRACT_RETURNED")
+    emails = await _emails_for(db_session, kavya, "REVIEW_STEP_DECIDED")
     assert len(emails) == 1 and emails[0].status == "SIMULATED"
 
 
@@ -410,6 +445,73 @@ async def test_ac_12_6_notifications_hidden_when_contract_not_visible(
         await client.get("/api/v1/email-log?size=100", headers=auth_headers("admin@northstar.test"))
     ).json()
     assert any(e["contract_id"] == str(c7.id) for e in admin_emails["items"])
+
+
+async def test_ac_16_28_step_due_soon_reminder_2_days_before(db_session):
+    """AC-16.28 / AC-16.29: 2-day pre-due reminder fires once per active/pending step+due_date and dedupes."""
+    from app.reviews.models import ReviewCycle
+
+    admin = await _user(db_session, "admin@northstar.test")
+    daniel = await _user(db_session, "daniel.weber@northstar.test")
+    c2 = await _contract(db_session, "NS-2026-0002")  # due_date on seed C2: step 1 2026-12-03, step 2 2026-12-08
+    cycle = await db_session.scalar(
+        select(ReviewCycle)
+        .options(selectinload(ReviewCycle.steps))
+        .where(ReviewCycle.contract_id == c2.id)
+    )
+    assert cycle is not None
+    step2 = next(s for s in cycle.steps if s.sequence == 2)
+    step2.due_date = date(2026, 12, 8)
+    await db_session.flush()
+
+    # Freeze to 2026-12-06 (2 days before 2026-12-08)
+    with freeze_time("2026-12-06 09:00:00+00:00"):
+        await notification_service.run_reminders(db_session, admin)
+        await db_session.flush()
+        # Run a second time -> deduplicated
+        await notification_service.run_reminders(db_session, admin)
+        await db_session.flush()
+
+    notes = await _notifications_for(db_session, daniel, "REVIEW_DUE_SOON")
+    c2_notes = [n for n in notes if n.contract_id == c2.id]
+    assert len(c2_notes) == 1
+    assert c2_notes[0].dedupe_key == f"REVIEW_DUE_SOON:{step2.id}:2026-12-08"
+
+
+async def test_ac_16_30_review_escalation_on_overdue_step_and_14d_notice(db_session):
+    """AC-16.30 / AC-16.31 / AC-16.32: Escalation fires to owner + Procurement on overdue step OR <=14d notice when cycle open."""
+    admin = await _user(db_session, "admin@northstar.test")
+    tom = await _user(db_session, "tom.becker@northstar.test")  # C2 owner (notice_deadline = 2026-12-17)
+    meera = await _user(db_session, "meera.iyer@northstar.test")  # PROCUREMENT
+    c2 = await _contract(db_session, "NS-2026-0002")
+
+    # On 2026-12-04: C2 step 1 due 2026-12-03 is overdue AND notice_deadline (2026-12-17) is 13 days away (<=14)
+    with freeze_time("2026-12-04 09:00:00+00:00"):
+        await notification_service.run_reminders(db_session, admin)
+        await db_session.flush()
+
+    for recipient in (tom, meera):
+        esc = [
+            n
+            for n in await _notifications_for(db_session, recipient, "REVIEW_ESCALATED")
+            if n.contract_id == c2.id
+        ]
+        assert len(esc) == 1
+        assert "overdue" in esc[0].body or "notice deadline" in esc[0].body
+
+    # C5 has closed (APPROVED) cycle -> no REVIEW_ESCALATED even if near deadline
+    c5 = await _contract(db_session, "NS-2026-0005")
+    c5_esc = list(
+        (
+            await db_session.scalars(
+                select(Notification).where(
+                    Notification.contract_id == c5.id,
+                    Notification.event_type == "REVIEW_ESCALATED",
+                )
+            )
+        ).all()
+    )
+    assert c5_esc == []
 
 
 async def test_ac_12_6_email_log_admin_sees_all_non_admin_sees_own(client, db_session, auth_headers):

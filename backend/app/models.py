@@ -2,40 +2,38 @@
 
 from app.contracts.models import (
     Contract,
-    ContractApproval,
     ContractVersion,
     ContractVersionFile,
 )
 from app.core.audit import AuditEvent
 from app.core.concurrency import IdempotencyKey
 from app.core.enums import (
-    ApprovalStatus,
     ApproverRole,
-    AssignableApprovalStatus,
     AuditAction,
     ContractCategory,
     ContractStatus,
     ContractType,
     NoticeMethod,
-    RenewalCaseStatus,
     RenewalDecision,
+    ReviewCyclePurpose,
+    ReviewCycleStatus,
+    ReviewDecisionCategory,
+    ReviewStepDecision,
+    ReviewStepStatus,
     SupplierStatus,
     UserRole,
     VersionStatus,
 )
 from app.notifications.models import EmailLog, Notification
-from app.renewals.models import RenewalCase, RenewalReview
+from app.reviews.models import ReviewCycle, ReviewRoundEvent, ReviewStep
 from app.suppliers.models import Supplier
 from app.users.models import User
 
 __all__ = [
-    "ApprovalStatus",
     "ApproverRole",
-    "AssignableApprovalStatus",
     "AuditAction",
     "AuditEvent",
     "Contract",
-    "ContractApproval",
     "ContractCategory",
     "ContractStatus",
     "ContractType",
@@ -45,10 +43,15 @@ __all__ = [
     "IdempotencyKey",
     "NoticeMethod",
     "Notification",
-    "RenewalCase",
-    "RenewalCaseStatus",
     "RenewalDecision",
-    "RenewalReview",
+    "ReviewCycle",
+    "ReviewCyclePurpose",
+    "ReviewCycleStatus",
+    "ReviewDecisionCategory",
+    "ReviewRoundEvent",
+    "ReviewStep",
+    "ReviewStepDecision",
+    "ReviewStepStatus",
     "Supplier",
     "SupplierStatus",
     "User",

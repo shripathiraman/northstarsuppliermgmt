@@ -101,6 +101,14 @@ class AuditAction(StrEnum):
     RENEWAL_NOTICE_RECORDED = "RENEWAL_NOTICE_RECORDED"
     RENEWAL_ESCALATED = "RENEWAL_ESCALATED"
     RENEWAL_CANCELLED = "RENEWAL_CANCELLED"
+    # CC-06 unified review cycle
+    REVIEW_CYCLE_CREATED = "REVIEW_CYCLE_CREATED"
+    REVIEW_CYCLE_SUBMITTED = "REVIEW_CYCLE_SUBMITTED"
+    REVIEW_STEP_DECIDED = "REVIEW_STEP_DECIDED"
+    REVIEW_STEP_DELEGATED = "REVIEW_STEP_DELEGATED"
+    REVIEW_CYCLE_RESUBMITTED = "REVIEW_CYCLE_RESUBMITTED"
+    REVIEW_RENEWAL_DECIDED = "REVIEW_RENEWAL_DECIDED"
+    REVIEW_NOTICE_RECORDED = "REVIEW_NOTICE_RECORDED"
 
 
 class RenewalCaseStatus(StrEnum):
@@ -120,3 +128,55 @@ class NoticeMethod(StrEnum):
     EMAIL = "EMAIL"
     LETTER = "LETTER"
     PORTAL = "PORTAL"
+
+
+# ---------------------------------------------------------------------------
+# CC-06 - Unified ReviewCycle enumerations
+# ---------------------------------------------------------------------------
+
+
+class ReviewCyclePurpose(StrEnum):
+    """Why this review cycle was opened."""
+
+    INITIAL_APPROVAL = "INITIAL_APPROVAL"
+    AMENDMENT = "AMENDMENT"
+    RENEWAL = "RENEWAL"
+
+
+class ReviewCycleStatus(StrEnum):
+    """Lifecycle state of a ReviewCycle."""
+
+    OPEN = "OPEN"
+    IN_REVIEW = "IN_REVIEW"
+    APPROVED = "APPROVED"
+    RETURNED = "RETURNED"
+    REJECTED = "REJECTED"
+
+
+class ReviewStepStatus(StrEnum):
+    """State of a single sequential review step."""
+
+    PENDING = "PENDING"
+    IN_REVIEW = "IN_REVIEW"
+    APPROVED = "APPROVED"
+    RETURNED = "RETURNED"
+    REJECTED = "REJECTED"
+    SKIPPED = "SKIPPED"
+
+
+class ReviewStepDecision(StrEnum):
+    """Decision a reviewer can record on their step."""
+
+    APPROVE = "APPROVE"
+    RETURN = "RETURN"
+    REJECT = "REJECT"
+
+
+class ReviewDecisionCategory(StrEnum):
+    """Category tag required when returning or rejecting a step."""
+
+    PRICING = "PRICING"
+    LEGAL_TERMS = "LEGAL_TERMS"
+    SECURITY_COMPLIANCE = "SECURITY_COMPLIANCE"
+    MISSING_INFORMATION = "MISSING_INFORMATION"
+    OTHER = "OTHER"
