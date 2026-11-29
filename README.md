@@ -28,7 +28,7 @@ nothstarsuppliermgmt/
 │   ├── alembic.ini
 │   ├── pyproject.toml      # Ruff & Pytest configuration
 │   ├── requirements.txt
-│   └── seed.py             # Idempotent seed script (8 users, 6 suppliers, 6 contracts, synthetic docs)
+│   └── seed.py             # Idempotent seed script (8 users, 7 suppliers, 7 contracts, synthetic docs)
 ├── design-system/          # ui-ux-pro-max design system (northstar/MASTER.md & pages/*.md)
 ├── frontend/               # React + TypeScript + Vite + Tailwind CSS + TanStack React Query
 │   ├── public/             # Northstar SVG favicon
@@ -100,7 +100,7 @@ Copy `backend/.env.example` to `backend/.env` and verify values:
 
 - `ADMIN_DATABASE_URL`: PostgreSQL URL as `fde` (used by Alembic migrations and `seed.py`)
 - `DATABASE_URL`: PostgreSQL URL as least-privilege `northstar_app` role (used by FastAPI at runtime; `INSERT`/`SELECT` only on `audit_events` and `contract_version_files`)
-- `VISIBILITY_MODE`: `ALL` (MVP1 default) or `SCOPED`
+- `VISIBILITY_MODE`: `SCOPED` (MVP1 default) or `ALL`. Under `SCOPED`, users see contracts they own, approve, or hold the next action on; `PROCUREMENT` sees all non-confidential contracts; `ADMIN` can read all contracts including confidential ones.
 - `JWT_EXPIRE_MINUTES`: `15` (`900` seconds)
 - `BUSINESS_TIMEZONE`: `Europe/Luxembourg`
 
@@ -122,7 +122,7 @@ cd backend
 ..\.venv\Scripts\python.exe seed.py
 ```
 
-Seeds `8` users (`Northstar#2026`), `6` suppliers (`SUP-0001`–`SUP-0006`), `6` contracts (`NS-2026-0001`–`NS-2026-0006`), `11` approvals, `8` synthetic PDF/DOCX versions in `northstar.contract_version_files`, and initial `audit_events`.
+Seeds `8` users (`Northstar#2026`), `7` suppliers (`SUP-0001`–`SUP-0007`), `7` contracts (`NS-2026-0001`–`NS-2026-0007`, including confidential `C7`), `12` approvals, `9` synthetic PDF/DOCX versions in `northstar.contract_version_files`, and initial `audit_events`.
 
 ### 5. Run API Server & Swagger UI
 
@@ -195,7 +195,7 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 
 1. **Start both servers:** Run `npm start` from the root folder (`http://127.0.0.1:5173/` frontend, `http://127.0.0.1:8000/docs` Swagger UI).
 2. **Sign in (`S1`):** Open `http://127.0.0.1:5173/` and sign in with `meera.iyer@northstar.test` / `Northstar#2026` (`PROCUREMENT`).
-3. **Inspect Workspace (`S2`):** Confirm top tiles show **Due soon `3`**, **Awaiting me `2`**, **At risk `1`**, with `6` contracts sorted by nearest `notice_deadline` (`Orbit Logistics` first, expired `Helix Print` last).
+3. **Inspect Workspace (`S2`):** Confirm top tiles show **Due soon `3`**, **Awaiting me `2`**, **At risk `1`**, with `6` non-confidential contracts (`C1`–`C6`) sorted by nearest `notice_deadline` (`Orbit Logistics` first, expired `Helix Print` last; confidential `C7` is visible to Kavya, Nina, and Admin).
 4. **Filter & Search (`S3`):** Click **At risk** (shows `Orbit Logistics – Courier SLA`), click again to clear, and type `apex` or `licence` in the search bar (`≥ 2` chars).
 5. **Inspect Detail & View Source (`S4`):** Select `Apex IT Services – Support Renewal`, review owner, `notice_deadline`, `next_action`, approvals, and recent activity, then click **View source** to open `v3 · Approved version` inline and switch to `v1` to verify the `"Superseded – not the current version"` banner (and new `Document viewed` audit event).
 6. **Contract Creation & Suppliers (Procurement/Admin):** Use the collapsible left sidebar to open **Suppliers** (create/edit with searchable 249-country ISO 3166-1 alpha-2 dropdown & mandatory/ISO code validation, deactivate/activate) or **Contract Creation** (3-step wizard: Contract Details → Document Upload → Assign Approvers excluding owner per BR-11) and verify the new contract opens directly in **Workspace**.

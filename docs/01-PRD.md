@@ -162,7 +162,7 @@ These are the single source of truth for tile logic. Every story and test refers
 | BR-4 | **Due soon**: the contract is not Expired or Terminated **and** days to notice is between 31 and 90 (inclusive). |
 | BR-5 | Due soon and At risk are **mutually exclusive**, so one contract is never counted in both. **[DECIDED 28 Nov 2026 by the business owner]** |
 | BR-6 | **Awaiting me**: the contract has at least one approval assigned to the signed-in user with status `PENDING` or `IN_REVIEW`. This tile is independent of BR-3/BR-4, so a contract can be both At risk and Awaiting me. |
-| BR-7 | **Visibility** is controlled by one setting, `VISIBILITY_MODE`. **MVP1 runs `ALL`: every signed-in user can read every contract. [DECIDED 28 Nov 2026 – to be revisited]** `SCOPED` (built and tested, switched off) limits a user to contracts they own, approve or hold the next action on, plus all contracts for `PROCUREMENT` / `ADMIN`. Under `SCOPED`, the API returns 404 for any other contract. Write permissions are role-based in both modes. |
+| BR-7 | **Visibility** is controlled by one setting, `VISIBILITY_MODE` (`SCOPED` by default, or `ALL`). Under `SCOPED`, a user is limited to contracts they own, approve or hold the next action on; `PROCUREMENT` sees all non-confidential contracts (and confidential ones only if owner, creator or assigned approver); `ADMIN` sees all contracts including confidential ones. Under `ALL`, every signed-in user can read every non-confidential contract (confidential contracts remain restricted to `ADMIN`, owner, creator and assigned approvers). Under `SCOPED` or for unauthorized confidential contracts, the API returns 404. Write permissions are role-based in both modes. |
 | BR-8 | Tile counts, list, search and activity only ever include contracts visible under the active mode. Awaiting me is always personal. |
 | BR-9 | **Current version** = the latest version with status `APPROVED`. If there is none, the latest `DRAFT` is shown with a "Not approved" warning. |
 | BR-10 | Versions are **immutable**. A new upload gets the next version number. Earlier versions are kept, and a newly approved version marks the previously approved one as `SUPERSEDED`. |
@@ -355,7 +355,7 @@ This is included because the build may be done with coding agents (Claude Code) 
 ## Open Questions
 
 - [x] Due soon (31–90) and At risk (≤30) are separate buckets – decided 28 Nov 2026
-- [x] Visibility: everyone sees everything for MVP1 (`VISIBILITY_MODE=ALL`) – decided 28 Nov 2026
+- [x] Visibility: `VISIBILITY_MODE=SCOPED` is enabled by default, with confidential contract access restricted to Admin, owner, creator, and assigned approvers
 - [ ] Final visibility rule for later releases (SCOPED as specified, or something else) – Owner: Business owner
 - [ ] Should At risk use the notice deadline (proposed) or the expiry date? – Owner: Business owner
 - [ ] "Today" in time zone Europe/Luxembourg – confirm. – Owner: Shripathi

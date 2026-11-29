@@ -5,7 +5,7 @@ The machine-readable contract is `openapi.yaml`. FastAPI also serves it at `/doc
 **Base URL:** `http://localhost:8000/api/v1`
 **Auth:** `Authorization: Bearer <JWT>` on everything except `POST /auth/login`
 **Write roles:** `PROCUREMENT`, `ADMIN`
-**Visibility (BR-7):** server setting `VISIBILITY_MODE`. MVP1 runs **ALL**, so every signed-in user reads every contract. Under **SCOPED**, a contract that is not visible returns **404**, never 403.
+**Visibility (BR-7):** server setting `VISIBILITY_MODE` (**SCOPED** by default, or **ALL**). Under **SCOPED**, a user sees contracts they own, approve or hold the next action on; `PROCUREMENT` sees all non-confidential contracts; `ADMIN` sees all contracts including confidential ones. Any contract that is not visible returns **404**, never 403.
 
 ## 1. Endpoint catalogue
 

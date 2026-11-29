@@ -222,14 +222,15 @@ EXISTS (SELECT 1 FROM contract_approvals a
 
 ### Resulting counts under VISIBILITY_MODE=SCOPED
 
-MVP1 runs ALL: everyone sees all 6, with Due soon 3 and At risk 1. Awaiting me matches the column below. See `03-Acceptance-Criteria.md`.
+`VISIBILITY_MODE=SCOPED` is enabled by default across the 7 seed contracts (`C1`–`C6` plus confidential `C7`). See `03-Acceptance-Criteria.md`.
 
 | User | Visible | Due soon | Awaiting me | At risk |
 |---|---|---|---|---|
-| Meera (Procurement) | C1–C6 | 3 (C1, C3, C4) | 2 (C2, C3) | 1 (C2) |
+| Meera (Procurement) | C1–C6 (C7 hidden as confidential) | 3 (C1, C3, C4) | 2 (C2, C3) | 1 (C2) |
 | Daniel (Legal) | C1, C2 | 1 | 2 | 1 |
 | Sofia (Finance) | C1, C4, C5 | 2 | 2 | 0 |
 | Lucas (Security) | C3 | 1 | 1 | 0 |
-| Kavya (Owner) | C1, C3, C4 | 3 | 0 | 0 |
+| Kavya (Owner) | C1, C3, C4, C7 | 3 | 0 | 0 |
 | Tom (Owner) | C2, C5, C6 | 0 | 0 | 1 |
-| Nina (Legal) | none | 0 | 0 | 0 |
+| Nina (Legal) | C7 | 0 | 1 | 0 |
+| Admin (Admin) | C1–C7 (all) | 3 | 0 | 1 |

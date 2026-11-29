@@ -36,7 +36,7 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 - **One criterion = one observable outcome.** If a "Then" fails, the criterion name tells you exactly what broke.
 - **Layer tag.** `[UI]` is verified in the browser (or Vitest + Testing Library). `[API]` is verified with pytest or Postman against `/api/v1`. A behaviour that matters on both layers has two criteria.
 - **Type tag.** `P` positive · `N` negative (invalid input) · `E` edge case or system failure · `S` security / permission · `NF` non-functional.
-- **[SCOPED]** criteria run with `VISIBILITY_MODE=SCOPED`. All others run with the MVP1 setting `VISIBILITY_MODE=ALL`.
+- **[SCOPED]** criteria run with `VISIBILITY_MODE=SCOPED` (the current default). Criteria that test open visibility explicitly state `VISIBILITY_MODE=ALL`.
 - **Write calls.** Every PATCH, PUT, version upload and approval decision in these criteria sends `If-Match` with the entity's current version unless the criterion says otherwise (see US-X concurrency criteria).
 
 ### Test baseline
@@ -67,8 +67,9 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 | C4 | NS-2026-0004 | Northwind Cloud – Hosting Services | Kavya | IN_REVIEW | 4 Feb 2027 | 30 | 5 Jan 2027 | 38 | Due soon | Meera DONE, Sofia PENDING | v1 APPROVED |
 | C5 | NS-2026-0005 | Meridian Facilities – Cleaning Services | Tom | ACTIVE | 30 Sep 2027 | 90 | 2 Jul 2027 | 216 | none | Meera DONE, Sofia DONE | v1 APPROVED, signed |
 | C6 | NS-2026-0006 | Helix Print – Office Printing | Tom | ACTIVE | 15 Nov 2026 | 30 | 16 Oct 2026 | expired | none (Expired) | none | none |
+| C7 | NS-2026-0007 | Lexis Partners – Legal Advisory Retainer (confidential) | Kavya | IN_REVIEW | 30 Nov 2027 | 90 | 1 Sep 2027 | 277 | none | Nina PENDING | v1 DRAFT |
 
-**Expected tiles under ALL** – every user sees 6 contracts, Due soon **3** (C1, C3, C4), At risk **1** (C2). Awaiting me is personal:
+**Expected tiles under ALL** – every user sees the 6 non-confidential contracts (C1–C6), and Kavya, Nina, and Admin also see confidential C7 (7 total). Due soon **3** (C1, C3, C4), At risk **1** (C2). Awaiting me is personal:
 
 | User | Awaiting me |
 |---|---|
@@ -76,19 +77,21 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 | Daniel | 2 (C1, C2) |
 | Sofia | 2 (C1, C4) |
 | Lucas | 1 (C3) |
-| Kavya, Tom, Nina, Admin | 0 |
+| Nina | 1 (C7) |
+| Kavya, Tom, Admin | 0 |
 
 **Expected tiles under [SCOPED]**
 
 | User | Visible contracts | Due soon | Awaiting me | At risk |
 |---|---|---|---|---|
-| Meera (Procurement) | 6 (all) | 3 | 2 | 1 |
+| Meera (Procurement) | 6 (C1–C6; C7 hidden as confidential) | 3 | 2 | 1 |
 | Daniel (Legal) | C1, C2 | 1 | 2 | 1 |
 | Sofia (Finance) | C1, C4, C5 | 2 | 2 | 0 |
 | Lucas (Security) | C3 | 1 | 1 | 0 |
-| Kavya (Owner) | C1, C3, C4 | 3 | 0 | 0 |
+| Kavya (Owner) | C1, C3, C4, C7 | 3 | 0 | 0 |
 | Tom (Owner) | C2, C5, C6 | 0 | 0 | 1 |
-| Nina (Legal) | none | 0 | 0 | 0 |
+| Nina (Legal) | C7 | 0 | 1 | 0 |
+| Admin (Admin) | 7 (C1–C7, all) | 3 | 0 | 1 |
 
 ---
 
@@ -120,13 +123,13 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 
 **Then** one new `LOGIN` event exists with her user ID as actor
 
-#### AC-1.4 [API] (P) MVP1 visibility: every user reads every contract
+#### AC-1.4 [API] (P) Open visibility (`ALL`): users read all non-confidential contracts plus assigned confidential
 
-**Given** `VISIBILITY_MODE=ALL` and Nina (no approvals, owns nothing) is signed in
+**Given** `VISIBILITY_MODE=ALL` and Nina (approver on confidential C7, owns nothing) is signed in
 
 **When** she calls `GET /api/v1/contracts`
 
-**Then** the response contains all 6 seed contracts and `total` = 6
+**Then** the response contains all 7 seed contracts (C1–C6 plus C7) and `total` = 7 (while an unassigned user such as Daniel sees the 6 non-confidential contracts)
 
 #### AC-1.5 [API] (S) [SCOPED] Approver sees only their contracts
 
@@ -136,13 +139,13 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 
 **Then** the response contains exactly C1 and C2 and `total` = 2
 
-#### AC-1.6 [API] (S) [SCOPED] Procurement still sees everything
+#### AC-1.6 [API] (S) [SCOPED] Procurement sees all non-confidential contracts
 
 **Given** `VISIBILITY_MODE=SCOPED` and Meera is signed in
 
 **When** she calls `GET /api/v1/contracts`
 
-**Then** the response contains all 6 seed contracts
+**Then** the response contains all 6 non-confidential seed contracts (C1–C6), excluding confidential C7 because she is unassigned
 
 ### Error States
 
@@ -360,7 +363,7 @@ AC-2.6 to AC-2.10 use dedicated test fixtures (status IN_REVIEW, not expired), n
 
 #### AC-2.14 [UI] (E) Empty tile shows an empty-group message
 
-**Given** Nina (no approvals) is signed in
+**Given** Kavya (no approvals) is signed in
 
 **When** she clicks Awaiting me
 
@@ -886,7 +889,7 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **When** `POST /api/v1/suppliers` is called with `{"name":"Delta Consulting","country":"LU","category":"Consulting"}`
 
-**Then** the API returns 201 with `supplier_code` "SUP-0007", `status` "ACTIVE" and an `ETag` header
+**Then** the API returns 201 with `supplier_code` "SUP-0008", `status` "ACTIVE" and an `ETag` header
 
 #### AC-7.2 [API] (P) Supplier creation is audited
 
@@ -1066,7 +1069,7 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **When** `POST /api/v1/contracts` is called with start 1 Apr 2024, expiry 31 Mar 2027, `notice_period_days` 60, type SERVICES, `category` IT_SERVICES
 
-**Then** the API returns 201 with `contract_ref` "NS-2026-0007", `notice_deadline` "2027-01-30", `status` "DRAFT" and an `ETag` header
+**Then** the API returns 201 with `contract_ref` "NS-2026-0008", `notice_deadline` "2027-01-30", `status` "DRAFT" and an `ETag` header
 
 #### AC-8.2 [API] (P) Contract creation is audited
 
@@ -1074,7 +1077,7 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **When** the audit events are read
 
-**Then** one `CONTRACT_CREATED` event exists with Meera as actor and "NS-2026-0007" in its details
+**Then** one `CONTRACT_CREATED` event exists with Meera as actor and "NS-2026-0008" in its details
 
 #### AC-8.3 [UI] (P) The new contract appears in the workspace
 
@@ -1082,7 +1085,7 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **When** Meera opens the workspace
 
-**Then** the list contains NS-2026-0007 with a Due soon badge (63 days)
+**Then** the list contains NS-2026-0008 with a Due soon badge (63 days)
 
 #### AC-8.4 [UI] (P) Wizard step 1 creates the contract
 
@@ -1946,14 +1949,14 @@ Search matches **contract reference, contract title and supplier name**, case-in
 **Assumptions**
 
 - Expected values assume today = 28 Nov 2026 and a freshly seeded database. Tests that create data (AC-7.1, AC-8.1) assume they run first on that database; otherwise SUP and NS numbers shift by the number of records created.
-- AC-2.6 to AC-2.10, AC-3.4, AC-4.6 and the 1,200-contract performance criteria use dedicated fixtures, not the 6 seed contracts.
+- AC-2.6 to AC-2.10, AC-3.4, AC-4.6 and the 1,200-contract performance criteria use dedicated fixtures, not the 7 seed contracts.
 - Performance thresholds are for the local demo environment only.
 
 **Open questions (to confirm with the business owner before MVP2)**
 
 - **Return without a reason.** Q48 says the rejection reason must be kept, but the decision API accepts `RETURNED` with no note today. Should a note be mandatory on RETURNED?
 - **Supplier code and ERP reference in contract search** (AC-4.9 currently asserts they do *not* match). Q75 asks to find a contract "by supplier or ID" in under a minute.
-- **Visibility mode.** All [SCOPED] criteria pass with `VISIBILITY_MODE=SCOPED`, but MVP1 runs `ALL` and there is no confidential flag yet (Q58, Q59).
+- **Visibility mode.** `VISIBILITY_MODE=SCOPED` is now the default, and the `confidential` contract flag is implemented (Q58, Q59). Both `SCOPED` and `ALL` modes are tested.
 
 **Follow-up to this rewrite**
 
