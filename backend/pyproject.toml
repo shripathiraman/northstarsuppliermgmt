@@ -8,8 +8,8 @@ ignore = ["E501", "RUF001"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["S101", "S105", "S106"]
-"app/schemas/auth.py" = ["S105"]
-"app/routers/auth.py" = ["S106"]
+"app/auth/schemas.py" = ["S105"]
+"app/auth/router.py" = ["S106"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -25,3 +25,5 @@ extend-immutable-calls = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

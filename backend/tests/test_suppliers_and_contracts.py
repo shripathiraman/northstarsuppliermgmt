@@ -4,18 +4,18 @@ import uuid
 
 from sqlalchemy import select
 
-from app.models.contract import Contract
-from app.models.supplier import Supplier
-from app.models.user import User
+from app.contracts.models import Contract
+from app.suppliers.models import Supplier
+from app.users.models import User
 
 
-def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
+async def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
     """AC-7.1..AC-7.9: Supplier create, search, duplicate checks, deactivate, and RBAC."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
     legal_hdr = auth_headers("daniel.weber@northstar.test")
 
     # Legal cannot create (403)
-    r_forbid = client.post(
+    r_forbid = await client.post(
         "/api/v1/suppliers",
         json={"name": "Beta Corp", "country": "LU", "category": "IT"},
         headers=legal_hdr,
@@ -24,7 +24,7 @@ def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
     assert r_forbid.json()["error"]["code"] == "FORBIDDEN"
 
     # Procurement creates supplier
-    r_create = client.post(
+    r_create = await client.post(
         "/api/v1/suppliers",
         json={
             "name": "Beta Logistics",
@@ -41,7 +41,7 @@ def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
     assert sup["status"] == "ACTIVE"
 
     # Duplicate name + country (case-insensitive) -> 409 SUPPLIER_DUPLICATE
-    r_dup = client.post(
+    r_dup = await client.post(
         "/api/v1/suppliers",
         json={"name": "beta logistics", "country": "BE", "category": "Logistics"},
         headers=meera_hdr,
@@ -51,7 +51,7 @@ def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
     assert r_dup.json()["error"]["message"] == "A supplier with this name already exists in BE."
 
     # Duplicate ERP reference (including surrounding spaces) -> 409 ERP_REFERENCE_DUPLICATE
-    r_erp = client.post(
+    r_erp = await client.post(
         "/api/v1/suppliers",
         json={"name": "Gamma Co", "country": "FR", "category": "IT", "erp_reference": "  ERP-BETA-01  "},
         headers=meera_hdr,
@@ -64,7 +64,7 @@ def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
     )
 
     # Invalid country / email -> 422 VALIDATION_ERROR
-    r_bad = client.post(
+    r_bad = await client.post(
         "/api/v1/suppliers",
         json={"name": "Delta", "country": "Luxembourg", "category": "IT", "contact_email": "abc"},
         headers=meera_hdr,
@@ -73,7 +73,7 @@ def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
     assert r_bad.json()["error"]["code"] == "VALIDATION_ERROR"
 
     # Deactivate supplier (use ETag from create response)
-    r_patch = client.patch(
+    r_patch = await client.patch(
         f"/api/v1/suppliers/{sup['id']}",
         json={"status": "INACTIVE"},
         headers={**meera_hdr, "If-Match": r_create.headers.get("ETag", f'"{sup["version"]}"')},
@@ -82,22 +82,22 @@ def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
     assert r_patch.json()["status"] == "INACTIVE"
 
     # List & search
-    r_list = client.get("/api/v1/suppliers?q=beta&status=INACTIVE", headers=legal_hdr)
+    r_list = await client.get("/api/v1/suppliers?q=beta&status=INACTIVE", headers=legal_hdr)
     assert r_list.status_code == 200
     assert r_list.json()["total"] == 1
 
     # AC-7.9: Unknown supplier returns 404 SUPPLIER_NOT_FOUND
-    r_unknown = client.get(f"/api/v1/suppliers/{uuid.uuid4()}", headers=legal_hdr)
+    r_unknown = await client.get(f"/api/v1/suppliers/{uuid.uuid4()}", headers=legal_hdr)
     assert r_unknown.status_code == 404
     assert r_unknown.json()["error"]["code"] == "SUPPLIER_NOT_FOUND"
 
 
-def test_supplier_country_iso_alpha2_validation(client, auth_headers):
+async def test_supplier_country_iso_alpha2_validation(client, auth_headers):
     """Supplier country must be a valid ISO 3166-1 alpha-2 code on create and update."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
 
     # Lowercase ISO code with surrounding whitespace is normalized and saved as uppercase alpha-2
-    r_ok = client.post(
+    r_ok = await client.post(
         "/api/v1/suppliers",
         json={"name": "Nordic Freight", "country": " de ", "category": "Logistics"},
         headers=meera_hdr,
@@ -108,7 +108,7 @@ def test_supplier_country_iso_alpha2_validation(client, auth_headers):
 
     # Blank country returns mandatory error message
     for blank_country in ("", "   "):
-        r_blank_create = client.post(
+        r_blank_create = await client.post(
             "/api/v1/suppliers",
             json={"name": "Blank Country Co", "country": blank_country, "category": "IT"},
             headers=meera_hdr,
@@ -121,7 +121,7 @@ def test_supplier_country_iso_alpha2_validation(client, auth_headers):
 
     # Non-ISO 2-letter codes, full country names, and 3-letter codes are rejected with ISO error
     for bad_country in ("XX", "ZZ", "EU", "UK", "Luxembourg", "LUX"):
-        r_bad_create = client.post(
+        r_bad_create = await client.post(
             "/api/v1/suppliers",
             json={"name": f"Bad {bad_country}", "country": bad_country, "category": "IT"},
             headers=meera_hdr,
@@ -145,7 +145,7 @@ def test_supplier_country_iso_alpha2_validation(client, auth_headers):
         ("ZZ", "Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US)."),
         ("Germany", "Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US)."),
     ):
-        r_bad_patch = client.patch(
+        r_bad_patch = await client.patch(
             f"/api/v1/suppliers/{sup_id}",
             json={"country": bad_patch},
             headers=meera_hdr,
@@ -156,8 +156,8 @@ def test_supplier_country_iso_alpha2_validation(client, auth_headers):
         assert err["details"] == [{"field": "country", "issue": expected_msg}]
 
     # Valid PATCH updates country as uppercase ISO alpha-2
-    r_sup_ver = client.get(f"/api/v1/suppliers/{sup_id}", headers=meera_hdr)
-    r_patch_ok = client.patch(
+    r_sup_ver = await client.get(f"/api/v1/suppliers/{sup_id}", headers=meera_hdr)
+    r_patch_ok = await client.patch(
         f"/api/v1/suppliers/{sup_id}",
         json={"country": "gb"},
         headers={**meera_hdr, "If-Match": r_sup_ver.headers.get("ETag", f'"{r_sup_ver.json()["version"]}"')},
@@ -166,17 +166,17 @@ def test_supplier_country_iso_alpha2_validation(client, auth_headers):
     assert r_patch_ok.json()["country"] == "GB"
 
 
-def test_contract_create_update_and_validations(client, db_session, auth_headers):
+async def test_contract_create_update_and_validations(client, db_session, auth_headers):
     """AC-8.1..AC-8.8: Contract creation, notice_deadline recalc, validations, read-only fields, RBAC."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
     finance_hdr = auth_headers("sofia.marques@northstar.test")
 
-    sup = db_session.scalar(select(Supplier).where(Supplier.supplier_code == "SUP-0001"))
-    owner = db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    sup = await db_session.scalar(select(Supplier).where(Supplier.supplier_code == "SUP-0001"))
+    owner = await db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
     assert sup and owner
 
     # AC-8.8: Finance cannot create contract
-    r_forbid = client.post(
+    r_forbid = await client.post(
         "/api/v1/contracts",
         json={
             "title": "Blocked Contract",
@@ -192,7 +192,7 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     assert r_forbid.status_code == 403
 
     # AC-8.1: Create contract
-    r_create = client.post(
+    r_create = await client.post(
         "/api/v1/contracts",
         json={
             "title": "New Test SLA",
@@ -214,10 +214,10 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     assert created["status"] == "DRAFT"
 
     # AC-8.2: Patch notice_period_days on C1 -> recalculates notice_deadline & moves to AT_RISK
-    c1 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
+    c1 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
     assert c1 is not None
-    c1_etag = client.get(f"/api/v1/contracts/{c1.id}", headers=meera_hdr).headers.get("ETag", f'"{c1.version}"')
-    r_patch = client.patch(
+    c1_etag = (await client.get(f"/api/v1/contracts/{c1.id}", headers=meera_hdr)).headers.get("ETag", f'"{c1.version}"')
+    r_patch = await client.patch(
         f"/api/v1/contracts/{c1.id}",
         json={"notice_period_days": 120},
         headers={**meera_hdr, "If-Match": c1_etag},
@@ -231,7 +231,7 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
         ("2026-11-01", "2026-11-01"),
         ("2026-11-01", "2026-10-15"),
     ):
-        r_bad_dates = client.post(
+        r_bad_dates = await client.post(
             "/api/v1/contracts",
             json={
                 "title": "Bad Dates",
@@ -249,7 +249,7 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
         assert r_bad_dates.json()["error"]["message"] == "Expiry date must be after start date."
         assert r_bad_dates.json()["error"]["details"][0]["field"] == "expiry_date"
 
-    r_patch_bad_dates = client.patch(
+    r_patch_bad_dates = await client.patch(
         f"/api/v1/contracts/{c1.id}",
         json={"start_date": "2028-01-01"},
         headers={**meera_hdr, "If-Match": r_patch.headers.get("ETag", f'"{r_patch.json()["version"]}"')},
@@ -258,7 +258,7 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     assert r_patch_bad_dates.json()["error"]["code"] == "INVALID_DATE_RANGE"
 
     # AC-8.4: notice_deadline < start_date -> NOTICE_BEFORE_START
-    r_notice = client.post(
+    r_notice = await client.post(
         "/api/v1/contracts",
         json={
             "title": "Notice Before Start",
@@ -275,7 +275,7 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     assert r_notice.json()["error"]["code"] == "NOTICE_BEFORE_START"
 
     # AC-8.6: Sending read-only notice_deadline -> 422 READ_ONLY_FIELD
-    r_ro = client.patch(
+    r_ro = await client.patch(
         f"/api/v1/contracts/{c1.id}",
         json={"notice_deadline": "2027-01-01"},
         headers=meera_hdr,
@@ -284,9 +284,9 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     assert r_ro.json()["error"]["code"] == "READ_ONLY_FIELD"
 
     # AC-8.5: Inactive supplier -> 422 SUPPLIER_INACTIVE
-    sup_ver = client.get(f"/api/v1/suppliers/{sup.id}", headers=meera_hdr).json()["version"]
-    client.patch(f"/api/v1/suppliers/{sup.id}", json={"status": "INACTIVE"}, headers={**meera_hdr, "If-Match": f'"{sup_ver}"'})
-    r_inactive = client.post(
+    sup_ver = (await client.get(f"/api/v1/suppliers/{sup.id}", headers=meera_hdr)).json()["version"]
+    await client.patch(f"/api/v1/suppliers/{sup.id}", json={"status": "INACTIVE"}, headers={**meera_hdr, "If-Match": f'"{sup_ver}"'})
+    r_inactive = await client.post(
         "/api/v1/contracts",
         json={
             "title": "Inactive Supplier Contract",
@@ -303,7 +303,7 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     assert r_inactive.json()["error"]["code"] == "SUPPLIER_INACTIVE"
 
     # AC-8.5 (unknown supplier) & AC-8.7 (negative notice_period_days, invalid currency)
-    r_unknown_sup = client.post(
+    r_unknown_sup = await client.post(
         "/api/v1/contracts",
         json={
             "title": "Unknown Supplier Contract",
@@ -319,7 +319,7 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     assert r_unknown_sup.status_code == 422
     assert r_unknown_sup.json()["error"]["code"] == "SUPPLIER_NOT_FOUND"
 
-    r_neg_notice = client.post(
+    r_neg_notice = await client.post(
         "/api/v1/contracts",
         json={
             "title": "Negative Notice",
@@ -335,7 +335,7 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     assert r_neg_notice.status_code == 422
     assert r_neg_notice.json()["error"]["code"] == "VALIDATION_ERROR"
 
-    r_bad_currency = client.post(
+    r_bad_currency = await client.post(
         "/api/v1/contracts",
         json={
             "title": "Bad Currency",
@@ -353,19 +353,19 @@ def test_contract_create_update_and_validations(client, db_session, auth_headers
     assert r_bad_currency.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
-def test_q65_contract_status_signed_and_active_preconditions(client, db_session, auth_headers):
+async def test_q65_contract_status_signed_and_active_preconditions(client, db_session, auth_headers):
     """Q65: SIGNED/ACTIVE require completed reviews, approved version, signed copy, and effective date."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
     daniel_hdr = auth_headers("daniel.weber@northstar.test")
 
-    sup = db_session.scalar(select(Supplier).where(Supplier.supplier_code == "SUP-0001"))
-    owner = db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
-    daniel = db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
+    sup = await db_session.scalar(select(Supplier).where(Supplier.supplier_code == "SUP-0001"))
+    owner = await db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    daniel = await db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
     assert sup and owner and daniel
 
     # Cannot create a contract directly in SIGNED or ACTIVE
     for initial_status in ("SIGNED", "ACTIVE"):
-        r_bad_create = client.post(
+        r_bad_create = await client.post(
             "/api/v1/contracts",
             json={
                 "title": f"Bypass {initial_status}",
@@ -383,7 +383,7 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
         assert r_bad_create.json()["error"]["code"] == "INVALID_STATUS_TRANSITION"
 
     # Create contract in DRAFT
-    r_create = client.post(
+    r_create = await client.post(
         "/api/v1/contracts",
         json={
             "title": "Lifecycle Guarded SLA",
@@ -403,7 +403,7 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
 
     # Cannot PATCH to SIGNED or ACTIVE while reviews are missing/incomplete
     for target in ("SIGNED", "ACTIVE"):
-        r_no_rev = client.patch(
+        r_no_rev = await client.patch(
             f"/api/v1/contracts/{cid}",
             json={"status": target},
             headers={**meera_hdr, "If-Match": current_etag},
@@ -413,7 +413,7 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
 
     # Upload DRAFT document & assign Daniel as approver
     pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
-    r_draft = client.post(
+    r_draft = await client.post(
         f"/api/v1/contracts/{cid}/versions",
         data={"version_status": "DRAFT"},
         files={"file": ("sla_v1.pdf", pdf_bytes, "application/pdf")},
@@ -423,7 +423,7 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
     # version upload bumps the ETag
     current_etag = r_draft.headers.get("ETag", current_etag)
 
-    r_assign = client.put(
+    r_assign = await client.put(
         f"/api/v1/contracts/{cid}/approvers",
         json={
             "approvers": [
@@ -441,7 +441,7 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
     current_etag = r_assign.headers.get("ETag", current_etag)
 
     # Still blocked while Daniel's review is IN_REVIEW
-    r_incomplete = client.patch(
+    r_incomplete = await client.patch(
         f"/api/v1/contracts/{cid}",
         json={"status": "SIGNED"},
         headers={**meera_hdr, "If-Match": current_etag},
@@ -450,18 +450,18 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
     assert r_incomplete.json()["error"]["code"] == "REVIEWS_INCOMPLETE"
 
     # Daniel approves -> v1 becomes APPROVED and contract moves to APPROVED
-    r_done = client.post(
+    r_done = await client.post(
         f"/api/v1/contracts/{cid}/approvers/decision",
         json={"decision": "DONE"},
         headers=daniel_hdr,
     )
     assert r_done.status_code == 200
-    assert client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr).json()["status"] == "APPROVED"
+    assert (await client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr)).json()["status"] == "APPROVED"
     # Refresh ETag after approval (contract version bumped)
-    current_etag = client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr).headers.get("ETag", current_etag)
+    current_etag = (await client.get(f"/api/v1/contracts/{cid}", headers=meera_hdr)).headers.get("ETag", current_etag)
 
     # Still blocked from SIGNED/ACTIVE without a signed copy
-    r_no_signed = client.patch(
+    r_no_signed = await client.patch(
         f"/api/v1/contracts/{cid}",
         json={"status": "SIGNED", "effective_date": "2026-11-28"},
         headers={**meera_hdr, "If-Match": current_etag},
@@ -470,7 +470,7 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
     assert r_no_signed.json()["error"]["code"] == "SIGNED_COPY_REQUIRED"
 
     # Upload signed copy
-    r_signed_ver = client.post(
+    r_signed_ver = await client.post(
         f"/api/v1/contracts/{cid}/versions",
         data={"version_status": "DRAFT", "is_signed": "true", "note": "Countersigned PDF"},
         files={"file": ("sla_signed.pdf", pdf_bytes, "application/pdf")},
@@ -481,7 +481,7 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
     current_etag = r_signed_ver.headers.get("ETag", current_etag)
 
     # Still blocked from SIGNED/ACTIVE without effective_date
-    r_no_eff = client.patch(
+    r_no_eff = await client.patch(
         f"/api/v1/contracts/{cid}",
         json={"status": "SIGNED"},
         headers={**meera_hdr, "If-Match": current_etag},
@@ -490,7 +490,7 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
     assert r_no_eff.json()["error"]["code"] == "EFFECTIVE_DATE_REQUIRED"
 
     # Can set SIGNED with a future effective_date, but ACTIVE is blocked until effective_date <= today (2026-11-28)
-    r_signed_ok = client.patch(
+    r_signed_ok = await client.patch(
         f"/api/v1/contracts/{cid}",
         json={"status": "SIGNED", "effective_date": "2026-12-15"},
         headers={**meera_hdr, "If-Match": current_etag},
@@ -500,7 +500,7 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
     assert r_signed_ok.json()["has_signed_copy"] is True
     current_etag = r_signed_ok.headers.get("ETag", f'"{r_signed_ok.json()["version"]}"')
 
-    r_future_active = client.patch(
+    r_future_active = await client.patch(
         f"/api/v1/contracts/{cid}",
         json={"status": "ACTIVE"},
         headers={**meera_hdr, "If-Match": current_etag},
@@ -509,7 +509,7 @@ def test_q65_contract_status_signed_and_active_preconditions(client, db_session,
     assert r_future_active.json()["error"]["code"] == "EFFECTIVE_DATE_IN_FUTURE"
 
     # Setting effective_date <= today allows transition to ACTIVE
-    r_active_ok = client.patch(
+    r_active_ok = await client.patch(
         f"/api/v1/contracts/{cid}",
         json={"status": "ACTIVE", "effective_date": "2026-11-28"},
         headers={**meera_hdr, "If-Match": current_etag},

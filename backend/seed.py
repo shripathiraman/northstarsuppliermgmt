@@ -11,7 +11,7 @@ from docx import Document
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
+from app.core.config import get_core_settings
 from app.models import (
     ApprovalStatus,
     ApproverRole,
@@ -110,7 +110,7 @@ def build_synthetic_docx(title: str, subtitle: str, body_lines: list[str]) -> by
 
 def seed_database() -> None:
     """Populate the Northstar seed dataset if not already present."""
-    settings = get_settings()
+    settings = get_core_settings()
     engine = create_engine(
         settings.admin_database_url,
         connect_args={"options": f"-csearch_path={settings.db_schema},public"},

@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-from app.config import get_settings
+from app.core.config import get_core_settings
 
 revision: str = "0001_initial_northstar"
 down_revision: Union[str, Sequence[str], None] = None
@@ -24,7 +24,7 @@ def _pg_enum(name: str, *values: str) -> postgresql.ENUM:
 
 
 def upgrade() -> None:
-    settings = get_settings()
+    settings = get_core_settings()
     app_pwd = settings.northstar_app_password.replace("'", "''")
 
     op.execute("CREATE SCHEMA IF NOT EXISTS northstar")

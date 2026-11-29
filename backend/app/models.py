@@ -1,0 +1,43 @@
+"""Central ORM model and enum registry (for Alembic metadata discovery and seed scripts)."""
+
+from app.contracts.models import (
+    Contract,
+    ContractApproval,
+    ContractVersion,
+    ContractVersionFile,
+)
+from app.core.audit import AuditEvent
+from app.core.concurrency import IdempotencyKey
+from app.core.enums import (
+    ApprovalStatus,
+    ApproverRole,
+    AssignableApprovalStatus,
+    AuditAction,
+    ContractStatus,
+    ContractType,
+    SupplierStatus,
+    UserRole,
+    VersionStatus,
+)
+from app.suppliers.models import Supplier
+from app.users.models import User
+
+__all__ = [
+    "ApprovalStatus",
+    "ApproverRole",
+    "AssignableApprovalStatus",
+    "AuditAction",
+    "AuditEvent",
+    "Contract",
+    "ContractApproval",
+    "ContractStatus",
+    "ContractType",
+    "ContractVersion",
+    "ContractVersionFile",
+    "IdempotencyKey",
+    "Supplier",
+    "SupplierStatus",
+    "User",
+    "UserRole",
+    "VersionStatus",
+]

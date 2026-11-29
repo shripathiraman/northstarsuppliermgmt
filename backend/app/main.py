@@ -1,16 +1,28 @@
 """FastAPI application entrypoint."""
 
+import asyncio
+import sys
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import get_settings
-from app.errors import register_exception_handlers
-from app.routers import admin_users, approvers, auth, contracts, suppliers, versions, workspace
+from app.auth.router import router as auth_router
+from app.contracts.approvers_router import router as approvers_router
+from app.contracts.router import router as contracts_router
+from app.contracts.versions_router import router as versions_router
+from app.core.config import get_core_settings
+from app.core.exceptions import register_exception_handlers
+from app.suppliers.router import router as suppliers_router
+from app.users.router import router as admin_users_router
+from app.workspace.router import router as workspace_router
+
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 
 def create_app() -> FastAPI:
     """Build and configure the FastAPI application."""
-    settings = get_settings()
+    settings = get_core_settings()
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
@@ -30,17 +42,17 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
 
     @app.get("/health", tags=["Health"])
-    def health() -> dict[str, str]:
+    async def health() -> dict[str, str]:
         return {"status": "ok"}
 
     prefix = settings.api_v1_prefix
-    app.include_router(auth.router, prefix=prefix)
-    app.include_router(admin_users.router, prefix=prefix)
-    app.include_router(workspace.router, prefix=prefix)
-    app.include_router(suppliers.router, prefix=prefix)
-    app.include_router(contracts.router, prefix=prefix)
-    app.include_router(versions.router, prefix=prefix)
-    app.include_router(approvers.router, prefix=prefix)
+    app.include_router(auth_router, prefix=prefix)
+    app.include_router(admin_users_router, prefix=prefix)
+    app.include_router(workspace_router, prefix=prefix)
+    app.include_router(suppliers_router, prefix=prefix)
+    app.include_router(contracts_router, prefix=prefix)
+    app.include_router(versions_router, prefix=prefix)
+    app.include_router(approvers_router, prefix=prefix)
 
     return app
 

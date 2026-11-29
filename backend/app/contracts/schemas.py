@@ -1,0 +1,150 @@
+"""Contract, workspace, version, approval, and activity schemas."""
+
+import uuid
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import Field
+
+from app.auth.schemas import UserSummary
+from app.core.enums import (
+    ApprovalStatus,
+    ApproverRole,
+    AssignableApprovalStatus,
+    ContractStatus,
+    ContractType,
+    VersionStatus,
+)
+from app.core.schemas import OrmSchema, StrictSchema
+from app.suppliers.schemas import SupplierOut
+
+BucketType = Literal["DUE_SOON", "AT_RISK", "EXPIRED"] | None
+BucketFilter = Literal["DUE_SOON", "AWAITING_ME", "AT_RISK"]
+
+
+class WorkspaceSummaryOut(OrmSchema):
+    as_of: date
+    due_soon: int
+    awaiting_me: int
+    at_risk: int
+
+
+class ContractListItemOut(OrmSchema):
+    id: uuid.UUID
+    contract_ref: str
+    title: str
+    supplier_name: str
+    notice_deadline: date
+    days_to_notice: int
+    bucket: BucketType = None
+    awaiting_me: bool
+    status: ContractStatus
+
+
+class NextActionOut(OrmSchema):
+    text: str
+    owner: UserSummary | None = None
+    due_date: date | None = None
+
+
+class ContractVersionOut(OrmSchema):
+    id: uuid.UUID
+    version_no: int
+    version_status: VersionStatus
+    is_signed: bool = False
+    file_name: str
+    mime_type: str
+    size_bytes: int
+    sha256: str
+    note: str | None = None
+    uploaded_by: UserSummary = Field(validation_alias="uploader")
+    uploaded_at: datetime
+
+
+class ApprovalInput(StrictSchema):
+    approver_user_id: uuid.UUID
+    approver_role: ApproverRole
+    sequence: int | None = Field(default=None, ge=1)
+    status: AssignableApprovalStatus = AssignableApprovalStatus.PENDING
+    due_date: date | None = None
+
+
+class ApproversPutRequest(StrictSchema):
+    approvers: list[ApprovalInput]
+
+
+class ApprovalDecisionRequest(StrictSchema):
+    decision: Literal[ApprovalStatus.DONE, ApprovalStatus.RETURNED]
+    note: str | None = Field(default=None, max_length=500)
+    expected_version_id: uuid.UUID | None = None
+
+
+class ApprovalOut(OrmSchema):
+    id: uuid.UUID
+    approver_user_id: uuid.UUID
+    approver_role: ApproverRole
+    sequence: int
+    status: ApprovalStatus
+    due_date: date | None = None
+    approver: UserSummary
+
+
+class ContractDetailOut(ContractListItemOut):
+    supplier: SupplierOut
+    owner: UserSummary
+    contract_type: ContractType
+    start_date: date
+    effective_date: date | None = None
+    expiry_date: date
+    notice_period_days: int
+    is_expired: bool
+    value: float | None = None
+    currency: str | None = None
+    next_action: NextActionOut | None = None
+    current_version: ContractVersionOut | None = None
+    current_version_is_approved: bool
+    has_signed_copy: bool = False
+    signed_version: ContractVersionOut | None = None
+    approvals: list[ApprovalOut] = Field(default_factory=list)
+    version: int = 1
+
+
+class ContractCreate(StrictSchema):
+    title: str = Field(min_length=3, max_length=200)
+    supplier_id: uuid.UUID
+    owner_user_id: uuid.UUID
+    contract_type: ContractType
+    status: ContractStatus = ContractStatus.DRAFT
+    start_date: date
+    effective_date: date | None = None
+    expiry_date: date
+    notice_period_days: int = Field(ge=0, le=730)
+    value: float | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    next_action_text: str | None = Field(default=None, max_length=300)
+    next_action_owner_id: uuid.UUID | None = None
+    next_action_due: date | None = None
+
+
+class ContractUpdate(StrictSchema):
+    title: str | None = Field(default=None, min_length=3, max_length=200)
+    owner_user_id: uuid.UUID | None = None
+    contract_type: ContractType | None = None
+    status: ContractStatus | None = None
+    start_date: date | None = None
+    effective_date: date | None = None
+    expiry_date: date | None = None
+    notice_period_days: int | None = Field(default=None, ge=0, le=730)
+    value: float | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    next_action_text: str | None = Field(default=None, max_length=300)
+    next_action_owner_id: uuid.UUID | None = None
+    next_action_due: date | None = None
+
+
+class ActivityEventOut(OrmSchema):
+    id: uuid.UUID
+    action: str
+    label: str
+    actor: UserSummary
+    occurred_at: datetime

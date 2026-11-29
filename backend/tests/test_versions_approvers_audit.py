@@ -9,18 +9,18 @@ from docx import Document
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.exc import DBAPIError
 
-from app.config import get_settings
-from app.errors import AppError
+from app.auth.config import get_auth_settings
+from app.contracts import approver_service
+from app.contracts.models import Contract, ContractVersion
+from app.contracts.schemas import ApprovalInput
+from app.contracts.version_service import get_storage
+from app.core.audit import AuditEvent
+from app.core.config import get_core_settings
+from app.core.enums import ApprovalStatus, ApproverRole, AuditAction, VersionStatus
+from app.core.exceptions import AppError
+from app.core.storage import PostgresDocumentStorage, StorageUnavailableError
 from app.main import app
-from app.models.audit_event import AuditEvent
-from app.models.contract import Contract
-from app.models.contract_version import ContractVersion
-from app.models.enums import ApprovalStatus, ApproverRole, AuditAction, VersionStatus
-from app.models.user import User
-from app.schemas.contract import ApprovalInput
-from app.services import approver_service
-from app.services.version_service import get_storage
-from app.storage.postgres import PostgresDocumentStorage, StorageUnavailableError
+from app.users.models import User
 
 
 def _make_docx_bytes() -> bytes:
@@ -31,19 +31,19 @@ def _make_docx_bytes() -> bytes:
     return buf.getvalue()
 
 
-def test_version_upload_supersede_and_view_source(client, db_session, auth_headers):
+async def test_version_upload_supersede_and_view_source(client, db_session, auth_headers):
     """AC-6.1..AC-6.5, AC-9.1..AC-9.2, AC-9.7, Q49: Upload DRAFT, approve via reviews, supersede previous, stream PDF/DOCX."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
     daniel_hdr = auth_headers("daniel.weber@northstar.test")
     sofia_hdr = auth_headers("sofia.marques@northstar.test")
-    c1 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
-    c3 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0003"))
+    c1 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
+    c3 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0003"))
     assert c1 and c3
 
     pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 
     # Q49: Direct upload with version_status=APPROVED is rejected without review
-    r_direct_approved = client.post(
+    r_direct_approved = await client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "APPROVED"},
         files={"file": ("Apex_bypass.pdf", pdf_bytes, "application/pdf")},
@@ -53,8 +53,8 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
     assert r_direct_approved.json()["error"]["code"] == "VERSION_APPROVAL_REQUIRES_REVIEW"
 
     # Upload v4 DRAFT PDF -> resets Meera's prior DONE review on v3 to PENDING
-    c1_etag = client.get(f"/api/v1/contracts/{c1.id}", headers=meera_hdr).headers.get("ETag", f'"{c1.version}"')
-    r_v4 = client.post(
+    c1_etag = (await client.get(f"/api/v1/contracts/{c1.id}", headers=meera_hdr)).headers.get("ETag", f'"{c1.version}"')
+    r_v4 = await client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT", "note": "Redline v4"},
         files={"file": ("Apex_v4.pdf", pdf_bytes, "application/pdf")},
@@ -68,7 +68,7 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
 
     # Upload v5 DRAFT PDF
     c1_etag = r_v4.headers.get("ETag", f'"{c1.version + 1}"')
-    r_v5 = client.post(
+    r_v5 = await client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT"},
         files={"file": ("Apex_v5.pdf", pdf_bytes, "application/pdf")},
@@ -81,20 +81,20 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
 
     # All assigned approvers submit DONE -> latest DRAFT (v5) becomes APPROVED, v3 becomes SUPERSEDED
     for hdr in (meera_hdr, daniel_hdr, sofia_hdr):
-        r_dec = client.post(
+        r_dec = await client.post(
             f"/api/v1/contracts/{c1.id}/approvers/decision",
             json={"decision": "DONE"},
             headers=hdr,
         )
         assert r_dec.status_code == 200
 
-    versions = client.get(f"/api/v1/contracts/{c1.id}/versions", headers=meera_hdr).json()
+    versions = (await client.get(f"/api/v1/contracts/{c1.id}/versions", headers=meera_hdr)).json()
     by_no = {v["version_no"]: v for v in versions}
     assert by_no[3]["version_status"] == "SUPERSEDED"
     assert by_no[5]["version_status"] == "APPROVED"
 
     # View source PDF -> inline + DOCUMENT_VIEWED audit event
-    r_pdf = client.get(f"/api/v1/contracts/{c1.id}/versions/{v5['id']}/file", headers=meera_hdr)
+    r_pdf = await client.get(f"/api/v1/contracts/{c1.id}/versions/{v5['id']}/file", headers=meera_hdr)
     assert r_pdf.status_code == 200
     assert r_pdf.content == pdf_bytes
     assert r_pdf.headers["content-type"].startswith("application/pdf")
@@ -102,24 +102,24 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
 
     # AC-6.2: View earlier SUPERSEDED version (C1 v1)
     c1_v1 = next(v for v in c1.versions if v.version_no == 1)
-    r_v1 = client.get(f"/api/v1/contracts/{c1.id}/versions/{c1_v1.id}/file", headers=meera_hdr)
+    r_v1 = await client.get(f"/api/v1/contracts/{c1.id}/versions/{c1_v1.id}/file", headers=meera_hdr)
     assert r_v1.status_code == 200
     assert r_v1.content.startswith(b"%PDF-")
 
-    activity = client.get(f"/api/v1/contracts/{c1.id}/activity?limit=5", headers=meera_hdr).json()
+    activity = (await client.get(f"/api/v1/contracts/{c1.id}/activity?limit=5", headers=meera_hdr)).json()
     assert activity[0]["action"] == "DOCUMENT_VIEWED"
     assert "v1" in activity[0]["label"]
 
     # View source DOCX (C3 v1) -> attachment
-    c3_v1 = c3.versions[0]
-    r_docx = client.get(f"/api/v1/contracts/{c3.id}/versions/{c3_v1.id}/file", headers=meera_hdr)
+    c3_v1 = await db_session.scalar(select(ContractVersion).where(ContractVersion.contract_id == c3.id).order_by(ContractVersion.version_no.desc()).limit(1))
+    r_docx = await client.get(f"/api/v1/contracts/{c3.id}/versions/{c3_v1.id}/file", headers=meera_hdr)
     assert r_docx.status_code == 200
     assert "attachment" in r_docx.headers["content-disposition"]
 
     # Upload valid DOCX as DRAFT
     docx_bytes = _make_docx_bytes()
-    c3_etag = client.get(f"/api/v1/contracts/{c3.id}", headers=meera_hdr).headers.get("ETag", f'"{c3.version}"')
-    r_up_docx = client.post(
+    c3_etag = (await client.get(f"/api/v1/contracts/{c3.id}", headers=meera_hdr)).headers.get("ETag", f'"{c3.version}"')
+    r_up_docx = await client.post(
         f"/api/v1/contracts/{c3.id}/versions",
         data={"version_status": "DRAFT"},
         files={
@@ -136,16 +136,16 @@ def test_version_upload_supersede_and_view_source(client, db_session, auth_heade
     assert r_up_docx.json()["version_status"] == "DRAFT"
 
 
-def test_version_upload_negative_and_storage_errors(client, db_session, auth_headers):
+async def test_version_upload_negative_and_storage_errors(client, db_session, auth_headers):
     """AC-9.3..AC-9.6, AC-9.8, AC-6.6: Spoofed MIME, >20MB, 0-byte, storage 503 rollback, missing bytes 404."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
     legal_hdr = auth_headers("daniel.weber@northstar.test")
-    c1 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
-    meera = db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    c1 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
+    meera = await db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
     assert c1 is not None and meera is not None
 
     # AC-9.8: Legal cannot upload
-    r_forbid = client.post(
+    r_forbid = await client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT"},
         files={"file": ("x.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")},
@@ -154,7 +154,7 @@ def test_version_upload_negative_and_storage_errors(client, db_session, auth_hea
     assert r_forbid.status_code == 403
 
     # AC-9.3: .exe renamed to .pdf -> 415 UNSUPPORTED_FILE_TYPE
-    r_exe = client.post(
+    r_exe = await client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT"},
         files={"file": ("malware.pdf", b"MZ\x90\x00\x03\x00\x00\x00", "application/pdf")},
@@ -164,7 +164,7 @@ def test_version_upload_negative_and_storage_errors(client, db_session, auth_hea
     assert r_exe.json()["error"]["code"] == "UNSUPPORTED_FILE_TYPE"
 
     # AC-9.5: 0-byte file -> 422 EMPTY_FILE
-    r_empty = client.post(
+    r_empty = await client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT"},
         files={"file": ("empty.pdf", b"", "application/pdf")},
@@ -175,7 +175,7 @@ def test_version_upload_negative_and_storage_errors(client, db_session, auth_hea
 
     # AC-9.4: > 20 MB -> 413 FILE_TOO_LARGE
     big = b"%PDF-1.4\n" + (b"0" * (20 * 1024 * 1024 + 10))
-    r_big = client.post(
+    r_big = await client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT"},
         files={"file": ("big.pdf", big, "application/pdf")},
@@ -184,19 +184,21 @@ def test_version_upload_negative_and_storage_errors(client, db_session, auth_hea
     assert r_big.status_code == 413
     assert r_big.json()["error"]["code"] == "FILE_TOO_LARGE"
 
+    c1_id = c1.id
+    meera_id = meera.id
     # AC-9.6: Storage write fails -> 503 STORAGE_UNAVAILABLE and version row rolled back
-    before_count = db_session.scalar(
-        select(func.count(ContractVersion.id)).where(ContractVersion.contract_id == c1.id)
+    before_count = await db_session.scalar(
+        select(func.count(ContractVersion.id)).where(ContractVersion.contract_id == c1_id)
     )
 
     class FailingStorage(PostgresDocumentStorage):
-        def save(self, db, version_id, content):
+        async def save(self, db, version_id, content):
             raise StorageUnavailableError("DB bytea storage error")
 
-    c1_etag = client.get(f"/api/v1/contracts/{c1.id}", headers=meera_hdr).headers.get("ETag", f'"{c1.version}"')
+    c1_etag = (await client.get(f"/api/v1/contracts/{c1_id}", headers=meera_hdr)).headers.get("ETag", f'"{c1.version}"')
     app.dependency_overrides[get_storage] = lambda: FailingStorage()
-    r_503 = client.post(
-        f"/api/v1/contracts/{c1.id}/versions",
+    r_503 = await client.post(
+        f"/api/v1/contracts/{c1_id}/versions",
         data={"version_status": "DRAFT"},
         files={"file": ("v4.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")},
         headers={**meera_hdr, "If-Match": c1_etag},
@@ -204,8 +206,8 @@ def test_version_upload_negative_and_storage_errors(client, db_session, auth_hea
     assert r_503.status_code == 503
     assert r_503.json()["error"]["code"] == "STORAGE_UNAVAILABLE"
 
-    after_count = db_session.scalar(
-        select(func.count(ContractVersion.id)).where(ContractVersion.contract_id == c1.id)
+    after_count = await db_session.scalar(
+        select(func.count(ContractVersion.id)).where(ContractVersion.contract_id == c1_id)
     )
     assert after_count == before_count
 
@@ -214,40 +216,40 @@ def test_version_upload_negative_and_storage_errors(client, db_session, auth_hea
 
     # AC-6.6: Metadata row exists without corresponding contract_version_files row -> 404 FILE_NOT_FOUND
     orphan_ver = ContractVersion(
-        contract_id=c1.id,
+        contract_id=c1_id,
         version_no=99,
         version_status=VersionStatus.DRAFT,
         file_name="orphan.pdf",
         mime_type="application/pdf",
         size_bytes=12,
         sha256=hashlib.sha256(b"orphan").hexdigest(),
-        uploaded_by=meera.id,
+        uploaded_by=meera_id,
     )
     db_session.add(orphan_ver)
-    db_session.flush()
+    await db_session.flush()
 
-    r_missing = client.get(
-        f"/api/v1/contracts/{c1.id}/versions/{orphan_ver.id}/file",
+    r_missing = await client.get(
+        f"/api/v1/contracts/{c1_id}/versions/{orphan_ver.id}/file",
         headers=meera_hdr,
     )
     assert r_missing.status_code == 404
     assert r_missing.json()["error"]["code"] == "FILE_NOT_FOUND"
 
 
-def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth_headers):
+async def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth_headers):
     """AC-10.1..AC-10.6: Replace approvers, reject self-approval and duplicates, enforce RBAC."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
     owner_hdr = auth_headers("kavya.rao@northstar.test")
 
-    c4 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
-    meera = db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
-    sofia = db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
-    lucas = db_session.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
-    kavya = db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    c4 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
+    meera = await db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    sofia = await db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
+    lucas = await db_session.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
+    kavya = await db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
     assert c4 and meera and sofia and lucas and kavya
 
     # AC-10.6: Business owner cannot PUT approvers (RBAC check fires before version check)
-    r_forbid = client.put(
+    r_forbid = await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={"approvers": []},
         headers=owner_hdr,
@@ -255,10 +257,10 @@ def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth
     assert r_forbid.status_code == 403
 
     # Fetch current ETag for version-required calls
-    c4_etag = client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).headers.get("ETag", f'"{c4.version}"')
+    c4_etag = (await client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr)).headers.get("ETag", f'"{c4.version}"')
 
     # AC-10.3: Self-approval (Kavya owns C4)
-    r_self = client.put(
+    r_self = await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
@@ -271,7 +273,7 @@ def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth
     assert r_self.json()["error"]["code"] == "SELF_APPROVAL_NOT_ALLOWED"
 
     # AC-10.4: Duplicate approver
-    r_dup = client.put(
+    r_dup = await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
@@ -284,12 +286,12 @@ def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth
     assert r_dup.status_code == 422
     assert r_dup.json()["error"]["code"] == "DUPLICATE_APPROVER"
 
-    lucas_before = client.get(
+    lucas_before = (await client.get(
         "/api/v1/workspace/summary", headers=auth_headers("lucas.klein@northstar.test")
-    ).json()["awaiting_me"]
+    )).json()["awaiting_me"]
 
     # AC-10.1: Assign Meera IN_REVIEW, Sofia PENDING, Lucas PENDING
-    r_put = client.put(
+    r_put = await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
@@ -303,60 +305,60 @@ def test_approvers_put_self_approval_duplicate_and_rbac(client, db_session, auth
     assert r_put.status_code == 200
     assert len(r_put.json()) == 3
 
-    lucas_summary = client.get("/api/v1/workspace/summary", headers=auth_headers("lucas.klein@northstar.test")).json()
+    lucas_summary = (await client.get("/api/v1/workspace/summary", headers=auth_headers("lucas.klein@northstar.test"))).json()
     assert lucas_summary["awaiting_me"] == lucas_before + 1  # C4 added to Lucas's queue
 
 
-def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
+async def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
     client, db_session, auth_headers, monkeypatch
 ):
     """AC-10.2, AC-10.5: Replacing approvers revokes SCOPED visibility; unknown user or invalid status -> 422."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
     lucas_hdr = auth_headers("lucas.klein@northstar.test")
 
-    c4 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
-    meera = db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
-    sofia = db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
-    lucas = db_session.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
+    c4 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
+    meera = await db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    sofia = await db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
+    lucas = await db_session.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
     assert c4 and meera and sofia and lucas
 
     # Fetch current ETag once; version-bumping calls will update it
-    def _c4_etag() -> str:
-        return client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).headers.get("ETag", f'"{c4.version}"')
+    async def _c4_etag() -> str:
+        return (await client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr)).headers.get("ETag", f'"{c4.version}"')
 
     # AC-10.5: Unknown user -> 422 USER_NOT_FOUND
-    r_unk = client.put(
+    r_unk = await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
                 {"approver_user_id": str(uuid.uuid4()), "approver_role": "LEGAL", "sequence": 1, "status": "PENDING"}
             ]
         },
-        headers={**meera_hdr, "If-Match": _c4_etag()},
+        headers={**meera_hdr, "If-Match": await _c4_etag()},
     )
     assert r_unk.status_code == 422
     assert r_unk.json()["error"]["code"] == "USER_NOT_FOUND"
 
     # AC-10.5: Invalid status "APPROVED" -> 422 VALIDATION_ERROR (caught by schema before service)
-    r_bad_status = client.put(
+    r_bad_status = await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 1, "status": "APPROVED"}
             ]
         },
-        headers={**meera_hdr, "If-Match": _c4_etag()},
+        headers={**meera_hdr, "If-Match": await _c4_etag()},
     )
     assert r_bad_status.status_code == 422
     assert r_bad_status.json()["error"]["code"] == "VALIDATION_ERROR"
 
     # AC-10.5: Decision statuses (DONE / RETURNED) cannot be set via PUT /approvers (no approving on behalf)
-    daniel = db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
+    daniel = await db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
     assert daniel is not None
-    before_approvals = client.get(f"/api/v1/contracts/{c4.id}/approvers", headers=meera_hdr).json()
+    before_approvals = (await client.get(f"/api/v1/contracts/{c4.id}/approvers", headers=meera_hdr)).json()
 
     for forbidden_status in ("DONE", "RETURNED"):
-        r_decision = client.put(
+        r_decision = await client.put(
             f"/api/v1/contracts/{c4.id}/approvers",
             json={
                 "approvers": [
@@ -374,12 +376,12 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
                     },
                 ]
             },
-            headers={**meera_hdr, "If-Match": _c4_etag()},
+            headers={**meera_hdr, "If-Match": await _c4_etag()},
         )
         assert r_decision.status_code == 422
         assert r_decision.json()["error"]["code"] == "VALIDATION_ERROR"
 
-    assert client.get(f"/api/v1/contracts/{c4.id}/approvers", headers=meera_hdr).json() == before_approvals
+    assert (await client.get(f"/api/v1/contracts/{c4.id}/approvers", headers=meera_hdr)).json() == before_approvals
 
     # Service-layer defense-in-depth rejects ApprovalStatus.DONE / RETURNED directly too
     bypass_item = ApprovalInput.model_construct(
@@ -390,16 +392,16 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
         due_date=None,
     )
     with pytest.raises(AppError) as exc_info:
-        approver_service.replace_approvers(
+        await approver_service.replace_approvers(
             db_session, c4.id, [bypass_item], meera, expected_version=c4.version
         )
     assert exc_info.value.status_code == 422
     assert exc_info.value.code == "APPROVAL_DECISION_NOT_ALLOWED"
 
     # AC-10.2: Assign 3 approvers (incl. Lucas), then replace with 2 (without Lucas) under SCOPED
-    monkeypatch.setattr(get_settings(), "visibility_mode", "SCOPED")
-    etag = _c4_etag()
-    r_assign3 = client.put(
+    monkeypatch.setattr(get_auth_settings(), "visibility_mode", "SCOPED")
+    etag = await _c4_etag()
+    r_assign3 = await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
@@ -410,10 +412,10 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
         },
         headers={**meera_hdr, "If-Match": etag},
     )
-    assert client.get(f"/api/v1/contracts/{c4.id}", headers=lucas_hdr).status_code == 200
+    assert (await client.get(f"/api/v1/contracts/{c4.id}", headers=lucas_hdr)).status_code == 200
 
-    etag = r_assign3.headers.get("ETag", _c4_etag())
-    client.put(
+    etag = r_assign3.headers.get("ETag", await _c4_etag())
+    await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
@@ -423,23 +425,22 @@ def test_approvers_replace_removes_visibility_and_rejects_invalid_inputs(
         },
         headers={**meera_hdr, "If-Match": etag},
     )
-    assert client.get(f"/api/v1/contracts/{c4.id}", headers=lucas_hdr).status_code == 404
+    assert (await client.get(f"/api/v1/contracts/{c4.id}", headers=lucas_hdr)).status_code == 404
 
 
-def test_version_upload_holds_contract_row_lock(client, db_session, auth_headers):
+async def test_version_upload_holds_contract_row_lock(client, db_session, auth_headers):
     """AC-9.7: Upload acquires SELECT ... FOR UPDATE lock on the contract row to serialize version_no."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
-    c1 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
+    c1 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
     assert c1 is not None
 
-    settings = get_settings()
     lock_verified = False
 
     class LockInspectingStorage(PostgresDocumentStorage):
-        def save(self, db, version_id, content):
+        async def save(self, db, version_id, content):
             nonlocal lock_verified
-            rec = super().save(db, version_id, content)
-            probe_eng = create_engine(settings.database_url)
+            rec = await super().save(db, version_id, content)
+            probe_eng = create_engine(get_core_settings().database_url)
             try:
                 with probe_eng.connect() as conn:
                     with pytest.raises(DBAPIError):
@@ -452,9 +453,9 @@ def test_version_upload_holds_contract_row_lock(client, db_session, auth_headers
                 probe_eng.dispose()
             return rec
 
-    c1_etag = client.get(f"/api/v1/contracts/{c1.id}", headers=meera_hdr).headers.get("ETag", f'"{c1.version}"')
+    c1_etag = (await client.get(f"/api/v1/contracts/{c1.id}", headers=meera_hdr)).headers.get("ETag", f'"{c1.version}"')
     app.dependency_overrides[get_storage] = lambda: LockInspectingStorage()
-    resp = client.post(
+    resp = await client.post(
         f"/api/v1/contracts/{c1.id}/versions",
         data={"version_status": "DRAFT"},
         files={"file": ("locked.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")},
@@ -464,20 +465,20 @@ def test_version_upload_holds_contract_row_lock(client, db_session, auth_headers
     assert lock_verified is True
 
 
-def test_audit_events_append_only_in_db(db_session):
+async def test_audit_events_append_only_in_db(db_session):
     """AC-X.2: UPDATE and DELETE on northstar.audit_events are refused by PostgreSQL."""
     with pytest.raises(DBAPIError):
-        db_session.execute(text("UPDATE northstar.audit_events SET entity_type = 'TAMPERED'"))
-        db_session.flush()
-    db_session.rollback()
+        await db_session.execute(text("UPDATE northstar.audit_events SET entity_type = 'TAMPERED'"))
+        await db_session.flush()
+    await db_session.rollback()
 
     with pytest.raises(DBAPIError):
-        db_session.execute(text("DELETE FROM northstar.audit_events"))
-        db_session.flush()
-    db_session.rollback()
+        await db_session.execute(text("DELETE FROM northstar.audit_events"))
+        await db_session.flush()
+    await db_session.rollback()
 
 
-def test_failed_permission_attempts_403_and_404_are_audited(
+async def test_failed_permission_attempts_403_and_404_are_audited(
     client, db_session, auth_headers, monkeypatch
 ):
     """Q61: Failed permission attempts (403 FORBIDDEN and 404 SCOPED visibility denials) are audited."""
@@ -486,22 +487,22 @@ def test_failed_permission_attempts_403_and_404_are_audited(
     sofia_hdr = auth_headers("sofia.marques@northstar.test")
     daniel_hdr = auth_headers("daniel.weber@northstar.test")
 
-    c4 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
-    c5 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0005"))
-    kavya = db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
-    sofia = db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
-    daniel = db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
+    c4 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
+    c5 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0005"))
+    kavya = await db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    sofia = await db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
+    daniel = await db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
     assert c4 and c5 and kavya and sofia and daniel
 
     # 1. 403 FORBIDDEN on a contract-scoped route (PUT /contracts/{id}/approvers)
-    r_403_contract = client.put(
+    r_403_contract = await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={"approvers": []},
         headers=kavya_hdr,
     )
     assert r_403_contract.status_code == 403
 
-    contract_403_ev = db_session.scalar(
+    contract_403_ev = await db_session.scalar(
         select(AuditEvent)
         .where(
             AuditEvent.action == AuditAction.PERMISSION_DENIED,
@@ -515,17 +516,17 @@ def test_failed_permission_attempts_403_and_404_are_audited(
     assert contract_403_ev.details["error_code"] == "FORBIDDEN"
     assert contract_403_ev.details["method"] == "PUT"
 
-    c4_activity = client.get(f"/api/v1/contracts/{c4.id}/activity?limit=10", headers=meera_hdr).json()
+    c4_activity = (await client.get(f"/api/v1/contracts/{c4.id}/activity?limit=10", headers=meera_hdr)).json()
     assert any(
         ev["action"] == "PERMISSION_DENIED" and "403 PUT" in ev["label"]
         for ev in c4_activity
     )
 
     # 2. 403 FORBIDDEN on non-contract route (/admin/users)
-    r_403_admin = client.get("/api/v1/admin/users", headers=sofia_hdr)
+    r_403_admin = await client.get("/api/v1/admin/users", headers=sofia_hdr)
     assert r_403_admin.status_code == 403
 
-    admin_403_ev = db_session.scalar(
+    admin_403_ev = await db_session.scalar(
         select(AuditEvent)
         .where(
             AuditEvent.action == AuditAction.PERMISSION_DENIED,
@@ -539,22 +540,22 @@ def test_failed_permission_attempts_403_and_404_are_audited(
     assert admin_403_ev.details["path"] == "/api/v1/admin/users"
 
     # 3. 404 CONTRACT_NOT_FOUND visibility denial under SCOPED mode (detail + file stream)
-    monkeypatch.setattr(get_settings(), "visibility_mode", "SCOPED")
-    r_404_detail = client.get(f"/api/v1/contracts/{c5.id}", headers=daniel_hdr)
+    monkeypatch.setattr(get_auth_settings(), "visibility_mode", "SCOPED")
+    r_404_detail = await client.get(f"/api/v1/contracts/{c5.id}", headers=daniel_hdr)
     assert r_404_detail.status_code == 404
 
-    c5_ver_id = c5.versions[0].id
-    r_404_file = client.get(f"/api/v1/contracts/{c5.id}/versions/{c5_ver_id}/file", headers=daniel_hdr)
+    c5_ver_id = await db_session.scalar(select(ContractVersion.id).where(ContractVersion.contract_id == c5.id).order_by(ContractVersion.version_no.desc()).limit(1))
+    r_404_file = await client.get(f"/api/v1/contracts/{c5.id}/versions/{c5_ver_id}/file", headers=daniel_hdr)
     assert r_404_file.status_code == 404
 
     denied_c5_events = list(
-        db_session.scalars(
+        (await db_session.scalars(
             select(AuditEvent).where(
                 AuditEvent.action == AuditAction.PERMISSION_DENIED,
                 AuditEvent.actor_user_id == daniel.id,
                 AuditEvent.contract_id == c5.id,
             )
-        ).all()
+        )).all()
     )
     assert len(denied_c5_events) >= 2
     assert all(ev.details["status_code"] == 404 for ev in denied_c5_events)
@@ -566,12 +567,12 @@ def test_failed_permission_attempts_403_and_404_are_audited(
 
     # 4. Genuine missing contract UUID returns 404 without FK error
     missing_id = uuid.uuid4()
-    r_missing = client.get(f"/api/v1/contracts/{missing_id}", headers=daniel_hdr)
+    r_missing = await client.get(f"/api/v1/contracts/{missing_id}", headers=daniel_hdr)
     assert r_missing.status_code == 404
     assert r_missing.json()["error"]["code"] == "CONTRACT_NOT_FOUND"
 
 
-def test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval(
+async def test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval(
     client, db_session, auth_headers
 ):
     """Q49: Unassigned reviewers cannot decide, new draft resets stale reviews, signed copy requires approval."""
@@ -580,15 +581,15 @@ def test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval(
     sofia_hdr = auth_headers("sofia.marques@northstar.test")
     lucas_hdr = auth_headers("lucas.klein@northstar.test")
 
-    sup = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
+    sup = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
     assert sup is not None
-    c4 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
+    c4 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
     assert c4 is not None
 
     pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 
     # Non-assigned reviewer (Lucas) cannot submit decision on C4 -> 403 FORBIDDEN
-    r_unassigned = client.post(
+    r_unassigned = await client.post(
         f"/api/v1/contracts/{c4.id}/approvers/decision",
         json={"decision": "DONE"},
         headers=lucas_hdr,
@@ -597,8 +598,8 @@ def test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval(
     assert r_unassigned.json()["error"]["code"] == "FORBIDDEN"
 
     # Signed copy cannot be uploaded before all reviews are DONE
-    c4_etag = client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).headers.get("ETag", f'"{c4.version}"')
-    r_early_signed = client.post(
+    c4_etag = (await client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr)).headers.get("ETag", f'"{c4.version}"')
+    r_early_signed = await client.post(
         f"/api/v1/contracts/{c4.id}/versions",
         data={"version_status": "DRAFT", "is_signed": "true"},
         files={"file": ("C4_signed.pdf", pdf_bytes, "application/pdf")},
@@ -608,57 +609,57 @@ def test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval(
     assert r_early_signed.json()["error"]["code"] == "SIGNED_COPY_REQUIRES_APPROVAL"
 
     # Sofia completes review on C4 (Meera already DONE) -> C4 moves to APPROVED
-    r_sofia_done = client.post(
+    r_sofia_done = await client.post(
         f"/api/v1/contracts/{c4.id}/approvers/decision",
         json={"decision": "DONE", "note": "Budget verified"},
         headers=sofia_hdr,
     )
     assert r_sofia_done.status_code == 200
-    c4_after_done = client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr)
+    c4_after_done = await client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr)
     assert c4_after_done.json()["status"] == "APPROVED"
 
     # Uploading a new non-signed draft resets prior DONE reviews and reverts APPROVED -> IN_REVIEW
     c4_etag = c4_after_done.headers.get("ETag", f'"{c4_after_done.json()["version"]}"')
-    r_new_draft = client.post(
+    r_new_draft = await client.post(
         f"/api/v1/contracts/{c4.id}/versions",
         data={"version_status": "DRAFT", "note": "Updated clause"},
         files={"file": ("C4_v2_draft.pdf", pdf_bytes, "application/pdf")},
         headers={**meera_hdr, "If-Match": c4_etag},
     )
     assert r_new_draft.status_code == 201
-    detail_after_draft = client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).json()
+    detail_after_draft = (await client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr)).json()
     assert detail_after_draft["status"] == "IN_REVIEW"
     assert all(a["status"] == "PENDING" for a in detail_after_draft["approvals"])
 
     # Daniel was never assigned on C4 -> still 403
     assert (
-        client.post(
+        (await client.post(
             f"/api/v1/contracts/{c4.id}/approvers/decision",
             json={"decision": "RETURNED"},
             headers=daniel_hdr,
-        ).status_code
+        )).status_code
         == 403
     )
 
 
-def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
+async def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
     client, db_session, auth_headers
 ):
     """Q61/D2: PUT /approvers preserves retained IDs/decisions, blocks removing decided approvers, locks post-sign, and audits diff."""
     meera_hdr = auth_headers("meera.iyer@northstar.test")
     lucas_hdr = auth_headers("lucas.klein@northstar.test")
 
-    c4 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
-    c5 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0005"))
-    c6 = db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0006"))
-    meera = db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
-    sofia = db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
-    daniel = db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
-    lucas = db_session.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
+    c4 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0004"))
+    c5 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0005"))
+    c6 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0006"))
+    meera = await db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    sofia = await db_session.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
+    daniel = await db_session.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
+    lucas = await db_session.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
     assert c4 and c5 and c6 and meera and sofia and daniel and lucas
 
     # Record initial approval row IDs on C4 (Meera DONE, Sofia PENDING)
-    before = client.get(f"/api/v1/contracts/{c4.id}/approvers", headers=meera_hdr).json()
+    before = (await client.get(f"/api/v1/contracts/{c4.id}/approvers", headers=meera_hdr)).json()
     before_by_user = {row["approver_user_id"]: row for row in before}
     meera_approval_id = before_by_user[str(meera.id)]["id"]
     sofia_approval_id = before_by_user[str(sofia.id)]["id"]
@@ -666,24 +667,24 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
     assert before_by_user[str(sofia.id)]["status"] == "PENDING"
 
     # Helper: get current ETag for C4
-    def _c4_etag() -> str:
-        return client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr).headers.get("ETag", f'"{c4.version}"')
+    async def _c4_etag() -> str:
+        return (await client.get(f"/api/v1/contracts/{c4.id}", headers=meera_hdr)).headers.get("ETag", f'"{c4.version}"')
 
     # D2: Removing an approver who has already decided (DONE) is rejected -> 409 DECIDED_APPROVER_LOCKED
-    r_remove_done = client.put(
+    r_remove_done = await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 1, "status": "PENDING"}
             ]
         },
-        headers={**meera_hdr, "If-Match": _c4_etag()},
+        headers={**meera_hdr, "If-Match": await _c4_etag()},
     )
     assert r_remove_done.status_code == 409
     assert r_remove_done.json()["error"]["code"] == "DECIDED_APPROVER_LOCKED"
 
     # PUT /approvers retains Meera (passing PENDING as required by schema) and replaces undecided Sofia with Lucas
-    r_put = client.put(
+    r_put = await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
@@ -691,7 +692,7 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
                 {"approver_user_id": str(lucas.id), "approver_role": "SECURITY", "sequence": 2, "status": "IN_REVIEW"},
             ]
         },
-        headers={**meera_hdr, "If-Match": _c4_etag()},
+        headers={**meera_hdr, "If-Match": await _c4_etag()},
     )
     assert r_put.status_code == 200
     after_by_user = {row["approver_user_id"]: row for row in r_put.json()}
@@ -703,7 +704,7 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
     assert after_by_user[str(lucas.id)]["status"] == "IN_REVIEW"
 
     # Audit event stores full diff including removed undecided Sofia
-    assign_ev = db_session.scalar(
+    assign_ev = await db_session.scalar(
         select(AuditEvent)
         .where(
             AuditEvent.contract_id == c4.id,
@@ -722,13 +723,13 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
     assert assign_ev.details["updated"] == []
 
     # Lucas submits RETURNED decision; check APPROVAL_DECIDED captures version and previous_status
-    r_ret = client.post(
+    r_ret = await client.post(
         f"/api/v1/contracts/{c4.id}/approvers/decision",
         json={"decision": "RETURNED", "note": "Need SLA cap clarification"},
         headers=lucas_hdr,
     )
     assert r_ret.status_code == 200
-    dec_ev = db_session.scalar(
+    dec_ev = await db_session.scalar(
         select(AuditEvent)
         .where(
             AuditEvent.contract_id == c4.id,
@@ -744,7 +745,7 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
     assert dec_ev.details["note"] == "Need SLA cap clarification"
 
     # D2: Removing an approver who has decided RETURNED is also rejected -> 409 DECIDED_APPROVER_LOCKED
-    r_remove_returned = client.put(
+    r_remove_returned = await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
@@ -752,11 +753,11 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
             ]
         },
-        headers={**meera_hdr, "If-Match": _c4_etag()},
+        headers={**meera_hdr, "If-Match": await _c4_etag()},
     )
     assert r_remove_returned.status_code == 409
     assert r_remove_returned.json()["error"]["code"] == "DECIDED_APPROVER_LOCKED"
-    current_approvals = client.get(f"/api/v1/contracts/{c4.id}/approvers", headers=meera_hdr).json()
+    current_approvals = (await client.get(f"/api/v1/contracts/{c4.id}/approvers", headers=meera_hdr)).json()
     assert {a["approver_user_id"]: a["status"] for a in current_approvals} == {
         str(meera.id): "DONE",
         str(lucas.id): "RETURNED",
@@ -764,14 +765,14 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
 
     # Uploading a new draft resets Meera's DONE and Lucas's RETURNED decisions and records reset_approvals in VERSION_UPLOADED
     pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
-    r_draft = client.post(
+    r_draft = await client.post(
         f"/api/v1/contracts/{c4.id}/versions",
         data={"version_status": "DRAFT", "note": "Clarified SLA cap"},
         files={"file": ("C4_v2.pdf", pdf_bytes, "application/pdf")},
-        headers={**meera_hdr, "If-Match": _c4_etag()},
+        headers={**meera_hdr, "If-Match": await _c4_etag()},
     )
     assert r_draft.status_code == 201
-    ver_ev = db_session.scalar(
+    ver_ev = await db_session.scalar(
         select(AuditEvent)
         .where(
             AuditEvent.contract_id == c4.id,
@@ -796,7 +797,7 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
     ]
 
     # Once the new draft resets approvals to PENDING, removing Lucas succeeds
-    r_put_after_reset = client.put(
+    r_put_after_reset = await client.put(
         f"/api/v1/contracts/{c4.id}/approvers",
         json={
             "approvers": [
@@ -804,14 +805,14 @@ def test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff(
                 {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "sequence": 2, "status": "PENDING"},
             ]
         },
-        headers={**meera_hdr, "If-Match": r_draft.headers.get("ETag", _c4_etag())},
+        headers={**meera_hdr, "If-Match": r_draft.headers.get("ETag", await _c4_etag())},
     )
     assert r_put_after_reset.status_code == 200
 
     # Post-signature/active/terminated contracts lock approver edits (422 APPROVALS_LOCKED)
     for locked_contract in (c5, c6):
-        locked_etag = client.get(f"/api/v1/contracts/{locked_contract.id}", headers=meera_hdr).headers.get("ETag", f'"{locked_contract.version}"')
-        r_locked = client.put(
+        locked_etag = (await client.get(f"/api/v1/contracts/{locked_contract.id}", headers=meera_hdr)).headers.get("ETag", f'"{locked_contract.version}"')
+        r_locked = await client.put(
             f"/api/v1/contracts/{locked_contract.id}/approvers",
             json={
                 "approvers": [
