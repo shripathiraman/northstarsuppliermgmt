@@ -20,6 +20,7 @@ import { DocumentViewer } from "../components/contracts/DocumentViewer";
 import { EditContractModal } from "../components/contracts/EditContractModal";
 import { ManageApproversModal } from "../components/contracts/ManageApproversModal";
 import { UploadVersionModal } from "../components/contracts/UploadVersionModal";
+import { NotificationBell } from "../components/layout/NotificationBell";
 import { ProfileMenu } from "../components/layout/ProfileMenu";
 import { SearchBar } from "../components/common/SearchBar";
 import { Sidebar, type WorkspaceView } from "../components/layout/Sidebar";
@@ -230,6 +231,20 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     handleSelectView("workspace");
   }
 
+  // AC-12.7: one-click link from a notification. Filtering the list to the contract
+  // reference keeps the selection stable even when the contract is not on page 1.
+  function handleOpenContractFromNotification(contractId: string, contractRef: string | null) {
+    setActiveBucket(null);
+    setPage(1);
+    setExtraPages([]);
+    if (contractRef) {
+      setSearchInput(contractRef);
+      setDebouncedQuery(contractRef);
+    }
+    setSelectedContractId(contractId);
+    handleSelectView("workspace");
+  }
+
   const isDetailNotFound =
     detailQuery.isError &&
     detailQuery.error instanceof ApiError &&
@@ -256,7 +271,8 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           )}
         </div>
 
-        <div className="justify-self-end">
+        <div className="flex items-center gap-2 justify-self-end">
+          <NotificationBell userId={user.id} onOpenContract={handleOpenContractFromNotification} />
           <ProfileMenu user={user} onSignOut={onSignOut} />
         </div>
       </header>
