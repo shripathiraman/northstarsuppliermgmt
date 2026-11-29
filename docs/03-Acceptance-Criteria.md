@@ -1,48 +1,94 @@
 ---
 artifact: acceptance-criteria
-version: "1.1"
+version: "2.0"
 created: 2026-11-28
-status: implemented
+updated: 2026-11-29
+status: draft – rewrite for review
+supersedes: "1.1 (kept as 03-Acceptance-Criteria.v1.1.bak.md)"
 ---
 
 # Acceptance Criteria: Northstar Contract Workspace – MVP1
 
 ## Story Context
 
-These criteria cover the eleven MVP1 stories (`02-User-Stories.md`): workspace visibility (`US-1`–`US-6`), supplier & contract registration (`US-7`–`US-10`), and `ADMIN`-only user management + unified email validation (`US-11`). MVP1 has no approval/return workflow or clause search. Business rules BR-1 to BR-12 are defined in `01-PRD.md`.
+These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`:
 
-**Test baseline.** Every scenario below assumes:
+| Story | Slice |
+|---|---|
+| US-1 | Sign in and visibility |
+| US-2 | Status tiles (Due soon / Awaiting me / At risk) |
+| US-3 | Contract list |
+| US-4 | Search |
+| US-5 | Contract detail panel |
+| US-6 | View source (document viewer and version history) |
+| US-7 | Supplier management (UI + API) |
+| US-8 | Contract creation (wizard step 1 + API) |
+| US-9 | Document versions (wizard step 2 + API) |
+| US-10 | Approver assignment and approval controls (wizard step 3 + API) |
+| US-11 | Admin user management and email validation |
 
-- **today = 28 Nov 2026** (business time zone Europe/Luxembourg)
-- the **seed data set** in `05-Data-Model.md` §Seed data
+**Scope boundary.** MVP1 has **no approve / return / sign buttons in the UI**. The approval decision API and the status guards in US-10 exist so the controls in discovery answers Q49 ("no self-approval", "no signature before the required reviews", "no hidden change to an approved document") and Q65 ("what must be complete before Approved or Active") are enforced on the server from day one. Renewal workflow, alerts, RAG and MCP are out of scope for this document.
 
-Expected counts per user under that seed:
+**This file is the only source of acceptance criteria.** The headline criteria in `02-User-Stories.md` are summaries and must link here rather than define their own IDs.
 
-**MVP1: VISIBILITY_MODE=ALL** (decided 28 Nov 2026). Every user sees all 6 contracts, with **Due soon 3 and At risk 1**. Awaiting me is personal:
+### How to read each criterion
 
-| User | Role | Awaiting me |
-|---|---|---|
-| Meera Iyer | PROCUREMENT | 2 (C2, C3) |
-| Daniel Weber | LEGAL | 2 (C1, C2) |
-| Sofia Marques | FINANCE | 2 (C1, C4) |
-| Lucas Klein | SECURITY | 1 (C3) |
-| Kavya Rao | BUSINESS_OWNER | 0 |
-| Tom Becker | BUSINESS_OWNER | 0 |
-| Nina Patel | LEGAL | 0 |
+- **One criterion = one observable outcome.** If a "Then" fails, the criterion name tells you exactly what broke.
+- **Layer tag.** `[UI]` is verified in the browser (or Vitest + Testing Library). `[API]` is verified with pytest or Postman against `/api/v1`. A behaviour that matters on both layers has two criteria.
+- **Type tag.** `P` positive · `N` negative (invalid input) · `E` edge case or system failure · `S` security / permission · `NF` non-functional.
+- **[SCOPED]** criteria run with `VISIBILITY_MODE=SCOPED`. All others run with the MVP1 setting `VISIBILITY_MODE=ALL`.
+- **Write calls.** Every PATCH, PUT, version upload and approval decision in these criteria sends `If-Match` with the entity's current version unless the criterion says otherwise (see US-X concurrency criteria).
 
-**Under VISIBILITY_MODE=SCOPED (built, switched off).** These counts are used by the scenarios marked [SCOPED]:
+### Test baseline
+
+- **Today = 28 Nov 2026**, business time zone Europe/Luxembourg. Automated tests freeze the clock.
+- Fresh database loaded by `seed.py`. All seed users share the password set in `SEED_USER_PASSWORD`.
+
+**Seed users**
+
+| Key | Name | Role | Department |
+|---|---|---|---|
+| U1 | Meera Iyer | PROCUREMENT | Procurement |
+| U2 | Daniel Weber | LEGAL | Legal |
+| U3 | Sofia Marques | FINANCE | Finance |
+| U4 | Lucas Klein | SECURITY | IT Security |
+| U5 | Kavya Rao | BUSINESS_OWNER | IT Operations |
+| U6 | Tom Becker | BUSINESS_OWNER | Facilities |
+| U7 | Admin | ADMIN | IT |
+| U8 | Nina Patel | LEGAL | Legal |
+
+**Seed contracts** (notice deadline = expiry − notice period; days counted from 28 Nov 2026)
+
+| Key | Ref | Title | Owner | Status | Expiry | Notice | Notice deadline | Days | Bucket | Approvals | Versions |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| C1 | NS-2026-0001 | Apex IT Services – Support Renewal | Kavya | IN_REVIEW | 31 Mar 2027 | 60 | 30 Jan 2027 | 63 | Due soon | Meera DONE, Daniel IN_REVIEW, Sofia PENDING | v1 SUPERSEDED, v2 SUPERSEDED, v3 APPROVED |
+| C2 | NS-2026-0002 | Orbit Logistics – Courier SLA | Tom | IN_REVIEW | 31 Jan 2027 | 45 | 17 Dec 2026 | 19 | At risk | Meera PENDING, Daniel PENDING | v1 APPROVED, v2 DRAFT |
+| C3 | NS-2026-0003 | Vertex Software – Licence Renewal | Kavya | IN_REVIEW | 21 May 2027 | 90 | 20 Feb 2027 | 84 | Due soon | Meera PENDING, Lucas PENDING | v1 DRAFT (DOCX) |
+| C4 | NS-2026-0004 | Northwind Cloud – Hosting Services | Kavya | IN_REVIEW | 4 Feb 2027 | 30 | 5 Jan 2027 | 38 | Due soon | Meera DONE, Sofia PENDING | v1 APPROVED |
+| C5 | NS-2026-0005 | Meridian Facilities – Cleaning Services | Tom | ACTIVE | 30 Sep 2027 | 90 | 2 Jul 2027 | 216 | none | Meera DONE, Sofia DONE | v1 APPROVED, signed |
+| C6 | NS-2026-0006 | Helix Print – Office Printing | Tom | ACTIVE | 15 Nov 2026 | 30 | 16 Oct 2026 | expired | none (Expired) | none | none |
+
+**Expected tiles under ALL** – every user sees 6 contracts, Due soon **3** (C1, C3, C4), At risk **1** (C2). Awaiting me is personal:
+
+| User | Awaiting me |
+|---|---|
+| Meera | 2 (C2, C3) |
+| Daniel | 2 (C1, C2) |
+| Sofia | 2 (C1, C4) |
+| Lucas | 1 (C3) |
+| Kavya, Tom, Nina, Admin | 0 |
+
+**Expected tiles under [SCOPED]**
 
 | User | Visible contracts | Due soon | Awaiting me | At risk |
 |---|---|---|---|---|
 | Meera (Procurement) | 6 (all) | 3 | 2 | 1 |
-| Daniel (Legal) | 2 (C1, C2) | 1 | 2 | 1 |
-| Sofia (Finance) | 3 (C1, C4, C5) | 2 | 2 | 0 |
-| Lucas (Security) | 1 (C3) | 1 | 1 | 0 |
-| Kavya (Owner) | 3 (C1, C3, C4) | 3 | 0 | 0 |
-| Tom (Owner) | 3 (C2, C5, C6) | 0 | 0 | 1 |
-| Nina (Legal) | 0 | 0 | 0 | 0 |
-
-Scenario types: **P** = positive, **N** = negative (invalid input), **E** = exception (edge case or system failure), **S** = permission / security, **NF** = non-functional.
+| Daniel (Legal) | C1, C2 | 1 | 2 | 1 |
+| Sofia (Finance) | C1, C4, C5 | 2 | 2 | 0 |
+| Lucas (Security) | C3 | 1 | 1 | 0 |
+| Kavya (Owner) | C1, C3, C4 | 3 | 0 | 0 |
+| Tom (Owner) | C2, C5, C6 | 0 | 0 | 1 |
+| Nina (Legal) | none | 0 | 0 | 0 |
 
 ---
 
@@ -50,52 +96,129 @@ Scenario types: **P** = positive, **N** = negative (invalid input), **E** = exce
 
 ### Happy Path
 
-**AC-1.1 (P) Successful sign-in**
-**Given** Meera Iyer is a seeded user with a valid password
-**When** she signs in
-**Then** the workspace opens and the header shows "Meera Iyer · Procurement"
+#### AC-1.1 [UI] (P) Successful sign-in shows the user's identity
 
-**AC-1.2 (S) [SCOPED] Approver sees only their contracts**
-**Given** Daniel Weber (Legal) is an approver on C1 and C2 only
-**When** the workspace loads
-**Then** exactly C1 and C2 are listed, and no other contract appears in the list, the tiles or the activity
+**Given** Meera is on the sign-in screen
 
-**AC-1.3 (S) Procurement sees all contracts**
-**Given** Meera Iyer has role PROCUREMENT
-**When** the workspace loads
-**Then** all 6 seed contracts are listed
+**When** she enters `meera.iyer@northstar.test` and the seed password and submits
+
+**Then** the workspace opens and the header shows "Meera Iyer" and the role "Procurement"
+
+#### AC-1.2 [API] (P) Sign-in issues a 15-minute token
+
+**Given** Meera's valid credentials
+
+**When** `POST /api/v1/auth/login` is called
+
+**Then** the API returns 200 with a bearer token whose `expires_in` is 900 seconds
+
+#### AC-1.3 [API] (P) Sign-in is audited
+
+**Given** Meera signs in successfully
+
+**When** the audit events for her user are read
+
+**Then** one new `LOGIN` event exists with her user ID as actor
+
+#### AC-1.4 [API] (P) MVP1 visibility: every user reads every contract
+
+**Given** `VISIBILITY_MODE=ALL` and Nina (no approvals, owns nothing) is signed in
+
+**When** she calls `GET /api/v1/contracts`
+
+**Then** the response contains all 6 seed contracts and `total` = 6
+
+#### AC-1.5 [API] (S) [SCOPED] Approver sees only their contracts
+
+**Given** `VISIBILITY_MODE=SCOPED` and Daniel (approver on C1 and C2 only) is signed in
+
+**When** he calls `GET /api/v1/contracts`
+
+**Then** the response contains exactly C1 and C2 and `total` = 2
+
+#### AC-1.6 [API] (S) [SCOPED] Procurement still sees everything
+
+**Given** `VISIBILITY_MODE=SCOPED` and Meera is signed in
+
+**When** she calls `GET /api/v1/contracts`
+
+**Then** the response contains all 6 seed contracts
 
 ### Error States
 
-**AC-1.4 (N) Wrong password**
-**Given** a seeded user
-**When** they sign in with a wrong password
-**Then** the message "Email or password is incorrect" is shown, no token is issued, and the message does not reveal whether the email exists
+#### AC-1.7 [UI] (N) Wrong password
 
-**AC-1.5 (E) Expired session**
-**Given** a token older than 15 minutes
-**When** the user performs any action
-**Then** the API returns 401, and the UI returns to sign-in with "Your session has expired – please sign in again"
+**Given** Meera is on the sign-in screen
 
-**AC-1.6 (S) [SCOPED] Direct access to a contract that is not visible**
-**Given** Daniel Weber is signed in
-**When** he calls `GET /api/v1/contracts/{C5 id}`
-**Then** the API returns 404 `CONTRACT_NOT_FOUND`, the same response as for a non-existent ID
+**When** she submits her email with a wrong password
 
-**AC-1.8 (P) MVP1 – everyone sees all contracts**
-**Given** VISIBILITY_MODE=ALL
-**When** any seeded user (e.g. Daniel, Nina) loads the workspace
-**Then** all 6 contracts are listed; `GET /contracts/{C5}` and its file return 200 for Daniel
+**Then** the message "Email or password is incorrect." is shown, she stays on the sign-in screen, and no token is stored in the browser
 
-**AC-1.9 (S) The mode is a server setting only**
-**Given** any user
-**When** they send `?visibility=ALL` or a similar parameter or header
-**Then** it is ignored; only the server's `VISIBILITY_MODE` decides
+#### AC-1.8 [API] (N) Unknown email gets the same response as a wrong password
 
-**AC-1.7 (S) No token**
-**Given** no Authorization header
-**When** any `/api/v1/` endpoint except `/auth/login` is called
-**Then** the API returns 401
+**Given** an email that does not exist, and separately a real email with a wrong password
+
+**When** `POST /api/v1/auth/login` is called with each
+
+**Then** both return 401 `UNAUTHORIZED` with the identical message "Email or password is incorrect."
+
+#### AC-1.9 [API] (E) Expired token is rejected
+
+**Given** a token issued more than 15 minutes ago
+
+**When** `GET /api/v1/contracts` is called with it
+
+**Then** the API returns 401 `UNAUTHORIZED` with the message "Your session has expired – please sign in again."
+
+#### AC-1.10 [UI] (E) Expired session returns the user to sign-in
+
+**Given** Meera's token has expired while the workspace is open
+
+**When** she clicks any contract
+
+**Then** she is returned to the sign-in screen with the notice "Your session has expired – please sign in again"
+
+#### AC-1.11 [API] (E) Deactivated user's token stops working
+
+**Given** Meera holds a valid token and an Admin then deactivates her account
+
+**When** she calls `GET /api/v1/contracts` with the same token
+
+**Then** the API returns 401 `UNAUTHORIZED`
+
+### Non-Functional: Security
+
+#### AC-1.12 [API] (S) No token, no data
+
+**Given** no `Authorization` header
+
+**When** any `/api/v1/` endpoint other than `/auth/login` is called
+
+**Then** the API returns 401 `UNAUTHORIZED` and no business data in the body
+
+#### AC-1.13 [API] (S) [SCOPED] Invisible contract looks like a missing one
+
+**Given** `VISIBILITY_MODE=SCOPED` and Daniel is signed in
+
+**When** he calls `GET /api/v1/contracts/{C5 id}` and, separately, `GET /api/v1/contracts/{random UUID}`
+
+**Then** both return 404 `CONTRACT_NOT_FOUND` with identical bodies
+
+#### AC-1.14 [API] (S) [SCOPED] Denied access is audited
+
+**Given** the call in AC-1.13 for C5
+
+**When** the audit events are read
+
+**Then** one `PERMISSION_DENIED` event exists with Daniel as actor and C5 as the entity
+
+#### AC-1.15 [API] (S) Visibility cannot be changed by the client
+
+**Given** `VISIBILITY_MODE=SCOPED` and Daniel is signed in
+
+**When** he calls `GET /api/v1/contracts?visibility=ALL` with an extra header `X-Visibility: ALL`
+
+**Then** the response still contains exactly C1 and C2
 
 ---
 
@@ -103,88 +226,157 @@ Scenario types: **P** = positive, **N** = negative (invalid input), **E** = exce
 
 ### Happy Path
 
-**AC-2.1 (P) Tile counts for Procurement**
+#### AC-2.1 [UI] (P) Tile counts for Procurement
+
 **Given** Meera is signed in
+
 **When** the workspace loads
+
 **Then** the tiles show Due soon **3**, Awaiting me **2**, At risk **1**
 
-**AC-2.2 (P) Tile counts differ by user**
-**Given** Daniel is signed in
-**When** the workspace loads
-**Then** the tiles show Due soon **3**, Awaiting me **2**, At risk **1** (under SCOPED: 1 / 2 / 1)
+#### AC-2.2 [API] (P) Awaiting me is personal
 
-**AC-2.3 (P) Tile filters the list**
-**Given** Meera is on the workspace
+**Given** Daniel, Sofia, Lucas and Kavya each sign in
+
+**When** each calls `GET /api/v1/workspace/summary`
+
+**Then** `awaiting_me` is 2, 2, 1 and 0 respectively, and `due_soon` = 3 and `at_risk` = 1 for all four
+
+#### AC-2.3 [UI] (P) Clicking a tile filters the list
+
+**Given** Meera is on the workspace with no filter
+
 **When** she clicks the At risk tile
-**Then** only C2 (Orbit Logistics) is listed and the tile shows as active
 
-**AC-2.4 (P) Clearing the filter**
-**Given** the At risk filter is active
-**When** Meera clicks the At risk tile again
-**Then** the filter is removed and all 6 contracts are listed
+**Then** the list shows exactly 1 row (C2 Orbit Logistics) and the At risk tile is shown as selected
+
+#### AC-2.4 [UI] (P) Clicking the active tile again clears the filter
+
+**Given** the At risk tile is selected
+
+**When** Meera clicks it again
+
+**Then** no tile is selected and the list shows all 6 contracts
+
+#### AC-2.5 [UI] (P) Only one tile is active at a time
+
+**Given** the At risk tile is selected
+
+**When** Meera clicks Due soon
+
+**Then** only Due soon is selected and the list shows exactly C4, C1, C3 in that order
 
 ### Edge Cases
 
-Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
+AC-2.6 to AC-2.10 use dedicated test fixtures (status IN_REVIEW, not expired), not the seed contracts.
 
-**AC-2.5 (E) 30-day boundary**
-**Given** a contract whose notice deadline is today + 30 days
+#### AC-2.6 [API] (E) Notice deadline in 30 days is At risk
+
+**Given** a contract whose notice deadline is 28 Dec 2026 (today + 30)
+
 **When** the summary is calculated
-**Then** it counts in At risk and **not** in Due soon
 
-**AC-2.6 (E) 31-day and 90-day boundaries**
-**Given** contracts whose notice deadlines are today + 31 and today + 90
+**Then** it counts in At risk and not in Due soon
+
+#### AC-2.7 [API] (E) Notice deadline in 31 days is Due soon
+
+**Given** a contract whose notice deadline is 29 Dec 2026 (today + 31)
+
 **When** the summary is calculated
-**Then** both count in Due soon
 
-**AC-2.7 (E) Outside the window**
-**Given** a contract whose notice deadline is today + 91
+**Then** it counts in Due soon and not in At risk
+
+#### AC-2.8 [API] (E) Notice deadline in 90 days is Due soon
+
+**Given** a contract whose notice deadline is 26 Feb 2027 (today + 90)
+
 **When** the summary is calculated
-**Then** it is in no bucket
 
-**AC-2.8 (E) Notice deadline already passed**
-**Given** a contract whose notice deadline was 5 days ago and whose expiry date is in the future
+**Then** it counts in Due soon
+
+#### AC-2.9 [API] (E) Notice deadline in 91 days is in no bucket
+
+**Given** a contract whose notice deadline is 27 Feb 2027 (today + 91)
+
 **When** the summary is calculated
-**Then** it counts in At risk, and the detail shows "Notice deadline passed 5 days ago" in red
 
-**AC-2.9 (E) Expired contract**
-**Given** C6 (expiry 15 Nov 2026)
+**Then** it counts in neither Due soon nor At risk
+
+#### AC-2.10 [API] (E) Passed notice deadline on a live contract is At risk
+
+**Given** a contract whose notice deadline was 23 Nov 2026 (5 days ago) and whose expiry is 31 Dec 2026
+
 **When** the summary is calculated
-**Then** C6 is in no bucket and shows an "Expired" badge
 
-**AC-2.10 (E) Completed approvals do not count**
-**Given** Sofia's approval on C5 has status DONE
+**Then** it counts in At risk
+
+#### AC-2.11 [API] (E) Expired contract is in no bucket
+
+**Given** C6 (expired 15 Nov 2026)
+
+**When** the summary is calculated
+
+**Then** C6 counts in neither Due soon nor At risk
+
+#### AC-2.12 [API] (E) Completed approvals are not "awaiting"
+
+**Given** Sofia's approval on C5 is DONE and on C1 is PENDING
+
 **When** Sofia's summary is calculated
-**Then** C5 is not counted in Awaiting me
 
-**AC-2.11 (E) Overlapping tiles**
+**Then** `awaiting_me` counts C1 and not C5
+
+#### AC-2.13 [API] (E) A contract can be At risk and Awaiting me at once
+
 **Given** C2 is At risk and Meera's approval on C2 is PENDING
-**When** Meera's summary is calculated
-**Then** C2 counts in both At risk and Awaiting me
 
-**AC-2.12 (E) Zero state**
-**Given** Nina Patel (no approvals assigned) is signed in
-**When** the workspace loads
-**Then** the tiles show Due soon 3, Awaiting me 0, At risk 1, and clicking Awaiting me shows "No contracts in this group"
+**When** Meera's summary is calculated
+
+**Then** C2 is counted in both `at_risk` and `awaiting_me`
+
+#### AC-2.14 [UI] (E) Empty tile shows an empty-group message
+
+**Given** Nina (no approvals) is signed in
+
+**When** she clicks Awaiting me
+
+**Then** the tile shows 0 and the list shows "No contracts in this group"
 
 ### Error States
 
-**AC-2.13 (E) Summary service fails**
-**Given** the summary API returns a 5xx error
+#### AC-2.15 [UI] (E) Summary failure does not block the list
+
+**Given** `GET /workspace/summary` returns 500
+
 **When** the workspace loads
-**Then** the tiles show "–" with "Counts unavailable – Retry", and the list still loads
 
-### Non-Functional Criteria
+**Then** the tiles show "–" with "Counts unavailable – Retry", and the contract list still shows 6 rows
 
-**AC-2.14 (NF) Counts agree with the list**
-**Given** any user and any bucket
-**When** the tile count is compared with the number of rows returned by `GET /contracts?bucket=<bucket>`
+#### AC-2.16 [UI] (E) Retry recovers the tiles
+
+**Given** the tiles show "Counts unavailable – Retry" and the summary API has recovered
+
+**When** the user clicks Retry
+
+**Then** the tiles show 3 / 2 / 1 for Meera
+
+### Non-Functional
+
+#### AC-2.17 [API] (NF) Tile counts always match the filtered list
+
+**Given** any seed user and any bucket (`DUE_SOON`, `AWAITING_ME`, `AT_RISK`)
+
+**When** the tile count is compared with `total` from `GET /contracts?bucket=<bucket>`
+
 **Then** the two numbers are equal
 
-**AC-2.15 (NF) Summary speed**
-**Given** 1,000 contracts in the database
-**When** the summary is requested
-**Then** it responds in under 500 ms (p95, local environment)
+#### AC-2.18 [API] (NF) Summary is fast at pilot volume
+
+**Given** 1,200 contracts in the database (Northstar's active volume, Q42)
+
+**When** `GET /workspace/summary` is called 50 times
+
+**Then** the 95th-percentile response time is under 500 ms on the local environment
 
 ---
 
@@ -192,84 +384,249 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 
 ### Happy Path
 
-**AC-3.1 (P) Row content and order**
-**Given** Meera is on the workspace
-**When** the list loads
-**Then** each row shows the title, supplier, notice deadline and bucket badge, sorted by nearest notice deadline: **C2** (17 Dec 2026), **C4** (5 Jan 2027), **C1** (30 Jan 2027), **C3** (20 Feb 2027), **C5** (2 Jul 2027), then the expired **C6** last.
+#### AC-3.1 [UI] (P) Each row shows title, supplier, notice deadline and bucket
 
-**AC-3.2 (P) Default selection**
-**Given** the list has loaded
-**When** no contract is selected yet
-**Then** the first row is selected and its detail is shown
+**Given** Meera is on the workspace
+
+**When** the list loads
+
+**Then** each row shows the contract title, supplier name, notice deadline date and a bucket badge with text ("Due soon", "At risk" or "Expired"; no badge when none applies)
+
+#### AC-3.2 [API] (P) Default order is nearest notice deadline, expired last
+
+**Given** Meera is signed in
+
+**When** `GET /api/v1/contracts` is called with no filter
+
+**Then** the order is C2, C4, C1, C3, C5, C6
+
+#### AC-3.3 [UI] (P) The first row is selected on load
+
+**Given** no contract is selected
+
+**When** the list loads
+
+**Then** C2 is selected and its detail is shown in the detail panel
 
 ### Edge Cases
 
-**AC-3.3 (E) Paging**
-**Given** 60 visible contracts
-**When** the list loads
-**Then** 25 rows are shown and "Load more" fetches the next 25
+#### AC-3.4 [API] (E) Server-side paging of 25
 
-**AC-3.4 (E) Empty list**
-**Given** no contracts are registered yet
-**When** the list loads
-**Then** it shows "No contracts registered yet" and the detail panel is empty
+**Given** 60 visible contracts
+
+**When** `GET /api/v1/contracts?page=1` and then `page=3` are called
+
+**Then** page 1 returns 25 items with `total` = 60, and page 3 returns 10 items
+
+#### AC-3.5 [UI] (E) Load more fetches the next page
+
+**Given** 60 visible contracts and the list shows "Load more (25 of 60)"
+
+**When** the user clicks Load more
+
+**Then** 50 rows are shown and the button reads "Load more (50 of 60)"
+
+#### AC-3.6 [UI] (E) Empty register
+
+**Given** no contracts exist
+
+**When** the workspace loads
+
+**Then** the list shows "No contracts registered yet" and the detail panel is empty
 
 ### Error States
 
-**AC-3.5 (E) List service fails**
-**Given** the list API fails
+#### AC-3.7 [UI] (E) List failure offers a retry
+
+**Given** `GET /contracts` returns 500
+
 **When** the workspace loads
-**Then** the list shows "Contracts could not be loaded – Retry"
+
+**Then** the list shows "Contracts could not be loaded – Retry", and clicking Retry after the API recovers shows the 6 rows
+
+### Non-Functional
+
+#### AC-3.8 [UI] (NF) Workspace first view
+
+**Given** the seed data on the local environment with browser cache cleared
+
+**When** Meera signs in
+
+**Then** tiles and the first page of the list are both visible within 2 seconds of the sign-in response (measured in browser DevTools Performance)
 
 ---
 
 ## US-4 Search
 
+Search matches **contract reference, contract title and supplier name**, case-insensitive, anywhere in the text, after trimming spaces. It needs at least 2 characters and runs 300 ms after the user stops typing. It does **not** search owner names, supplier codes, ERP references or document text in MVP1.
+
 ### Happy Path
 
-**AC-4.1 (P) Search by supplier**
-**Given** Meera is on the workspace
-**When** she types "apex"
-**Then** only C1 is listed
+#### AC-4.1 [UI] (P) Search by supplier name
 
-**AC-4.2 (P) Search by reference**
-**Given** Meera is on the workspace
-**When** she types "NS-2026-0004"
-**Then** only C4 is listed
+**Given** Meera sees all 6 contracts
 
-**AC-4.3 (P) Search by title, case-insensitive and partial**
-**Given** Meera is on the workspace
-**When** she types "LICENCE"
-**Then** C3 "Vertex Software – Licence Renewal" is listed
+**When** she types `apex` and stops typing for 300 ms
 
-**AC-4.4 (P) Search combined with a tile**
-**Given** the Due soon tile is active
-**When** Meera types "north"
-**Then** only C4 Northwind Cloud is listed (Due soon AND matches "north"), and clearing the tile while keeping "north" still lists only C4
+**Then** the list shows exactly 1 row: C1
+
+#### AC-4.2 [UI] (P) Search by full reference
+
+**Given** Meera sees all 6 contracts
+
+**When** she types `NS-2026-0004`
+
+**Then** the list shows exactly 1 row: C4
+
+#### AC-4.3 [UI] (P) Search by partial reference
+
+**Given** Meera sees all 6 contracts
+
+**When** she types `0004`
+
+**Then** the list shows exactly 1 row: C4
+
+#### AC-4.4 [UI] (P) Search by title ignores letter case
+
+**Given** Meera sees all 6 contracts
+
+**When** she types `LICENCE`
+
+**Then** the list shows exactly 1 row: C3
+
+#### AC-4.5 [UI] (P) Leading and trailing spaces are ignored
+
+**Given** Meera sees all 6 contracts
+
+**When** she types `  apex  `
+
+**Then** the list shows exactly 1 row: C1
+
+#### AC-4.6 [API] (P) Search results keep the list order and paging
+
+**Given** 30 test contracts whose titles contain `test`
+
+**When** `GET /api/v1/contracts?q=test` is called
+
+**Then** 25 items are returned in notice-deadline order with `total` = 30, and `page=2` returns the remaining 5
+
+#### AC-4.7 [UI] (P) Search combines with a tile (AND)
+
+**Given** the Due soon tile is selected
+
+**When** Meera types `north`
+
+**Then** the list shows exactly 1 row: C4
+
+#### AC-4.8 [UI] (P) Clearing the tile keeps the search
+
+**Given** the Due soon tile is selected and `north` is in the search box
+
+**When** Meera clicks Due soon again
+
+**Then** no tile is selected, `north` stays in the box, and the list shows exactly 1 row: C4
 
 ### Edge Cases
 
-**AC-4.5 (N) Term too short**
+#### AC-4.9 [UI] (N) Fields outside the search scope do not match
+
+**Given** Meera sees all 6 contracts
+
+**When** she types `Kavya` (owner) and, separately, `SUP-0001` (supplier code)
+
+**Then** each search shows 0 rows and "No contracts match '<term>'"
+
+#### AC-4.10 [UI] (N) Search plus tile with no overlap
+
+**Given** the At risk tile is selected
+
+**When** Meera types `apex`
+
+**Then** the list shows 0 rows and "No contracts match 'apex'"
+
+#### AC-4.11 [UI] (N) One character does not search
+
 **Given** the search box is empty
-**When** the user types one character
-**Then** no search runs, and the hint "Type at least 2 characters" is shown
 
-**AC-4.6 (N) No match**
-**Given** Meera is on the workspace
-**When** she types "zzzz"
-**Then** the list shows "No contracts match 'zzzz'" with a "Clear search" action that restores the full list
+**When** Meera types `a`
 
-**AC-4.7 (E) Special characters**
-**Given** Meera is on the workspace
-**When** she types `%_'";--`
-**Then** no error occurs, the characters are treated as literal text, and the result is "No contracts match"
+**Then** no request is sent to `/contracts` with `q`, all 6 contracts stay listed, and the hint "Type at least 2 characters" is shown
 
-### Permission
+#### AC-4.12 [UI] (N) Shortening a search back to one character restores the list
 
-**AC-4.8 (S) [SCOPED] Search respects visibility** *(under ALL, Daniel finds C5)*
-**Given** Daniel is signed in
-**When** he searches "meridian" (C5, which he cannot see)
-**Then** no results are returned
+**Given** `apex` is in the box and 1 row is shown
+
+**When** Meera deletes back to `a`
+
+**Then** all 6 contracts are listed and the hint "Type at least 2 characters" is shown
+
+#### AC-4.13 [UI] (N) No match offers Clear search
+
+**Given** Meera sees all 6 contracts
+
+**When** she types `zzzz`
+
+**Then** the list shows "No contracts match 'zzzz'" with a "Clear search" button
+
+#### AC-4.14 [UI] (P) Clear search restores the list
+
+**Given** the no-match state from AC-4.13
+
+**When** Meera clicks "Clear search"
+
+**Then** the search box is empty and all 6 contracts are listed
+
+#### AC-4.15 [UI] (E) Selection moves to the first result
+
+**Given** C2 is selected
+
+**When** Meera searches `apex`
+
+**Then** C1 is selected and its detail is shown
+
+### Error States
+
+#### AC-4.16 [API] (N) API rejects a one-character search
+
+**Given** Meera is signed in
+
+**When** `GET /api/v1/contracts?q=a` is called
+
+**Then** the API returns 422 `VALIDATION_ERROR` with a detail for the field `q`
+
+#### AC-4.17 [API] (E) Special characters are treated as plain text
+
+**Given** Meera is signed in
+
+**When** `GET /api/v1/contracts?q=%_'";--` is called (URL-encoded)
+
+**Then** the API returns 200 with 0 items, and no 500 error or SQL error appears in the server log
+
+#### AC-4.18 [UI] (E) Search failure keeps the search term
+
+**Given** `GET /contracts?q=apex` returns 500
+
+**When** Meera types `apex`
+
+**Then** the list shows "Contracts could not be loaded – Retry" and `apex` stays in the search box
+
+### Non-Functional
+
+#### AC-4.19 [API] (S) [SCOPED] Search never returns invisible contracts
+
+**Given** `VISIBILITY_MODE=SCOPED` and Daniel cannot see C5
+
+**When** he calls `GET /api/v1/contracts?q=meridian`
+
+**Then** the API returns 200 with 0 items and `total` = 0, and the text "Meridian" does not appear anywhere in the response
+
+#### AC-4.20 [API] (NF) Search speed
+
+**Given** 1,200 contracts in the database
+
+**When** `GET /api/v1/contracts?q=se` is called 50 times
+
+**Then** the 95th-percentile response time is under 300 ms on the local environment
 
 ---
 
@@ -277,54 +634,113 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 
 ### Happy Path
 
-**AC-5.1 (P) Full detail**
-**Given** Meera selects C1 Apex IT Services
+#### AC-5.1 [UI] (P) Owner
+
+**Given** Meera selects C1
+
 **When** the detail loads
-**Then** it shows:
 
-- **Owner:** Kavya Rao, IT Operations
-- **Expiry:** 31 Mar 2027
-- **Notice deadline:** 30 Jan 2027 · 63 days
-- **Status:** In review
-- **Next:** Finance pricing confirmation · Sofia Marques · due 15 Dec 2026
-- **Approvals:** Procurement · done, Legal · in review, Finance · pending
-- **Version:** "v3 · Approved version"
+**Then** Owner shows "Kavya Rao" and "IT Operations"
 
-**AC-5.2 (P) Activity feed**
-**Given** C1 is selected
+#### AC-5.2 [UI] (P) Key dates
+
+**Given** Meera selects C1
+
+**When** the detail loads
+
+**Then** Expiry shows 31 Mar 2027 and Notice deadline shows 30 Jan 2027 with "63 days left · 60-day notice period"
+
+#### AC-5.3 [UI] (P) Status and next action
+
+**Given** Meera selects C1
+
+**When** the detail loads
+
+**Then** Status shows "In review" and Next action shows "Finance pricing confirmation", "Sofia Marques" and due 15 Dec 2026
+
+#### AC-5.4 [UI] (P) Approvals in sequence order
+
+**Given** Meera selects C1
+
+**When** the detail loads
+
+**Then** Approvals list, in order: Procurement · Meera Iyer · done, Legal · Daniel Weber · in review, Finance · Sofia Marques · pending
+
+#### AC-5.5 [UI] (P) Current version label
+
+**Given** Meera selects C1 (v3 APPROVED)
+
+**When** the detail loads
+
+**Then** Version shows "v3 · Approved version"
+
+#### AC-5.6 [UI] (P) Recent activity, newest first
+
+**Given** C1 has more than 10 audit events
+
 **When** the activity loads
-**Then** up to 10 events are shown, newest first, each with the action, the actor and the date
+
+**Then** exactly 10 events are shown, newest first, each with an action label, the actor's name and a date
 
 ### Edge Cases
 
-**AC-5.3 (E) Notice deadline passed**
-**Given** a contract whose notice deadline has passed but which has not expired
-**When** it is selected
-**Then** the notice deadline shows in red as "passed N days ago"
+#### AC-5.7 [UI] (E) Passed notice deadline is shown in red
 
-**AC-5.4 (E) No next action**
-**Given** a contract without a next action
-**When** it is selected
-**Then** it shows "Next action: not set" in amber
+**Given** a live contract whose notice deadline was 5 days ago
 
-**AC-5.5 (E) No approvers**
-**Given** C6 has no approvers
 **When** it is selected
+
+**Then** the notice deadline reads "Notice deadline passed 5 days ago" in red
+
+#### AC-5.8 [UI] (E) Expired contract
+
+**Given** C6 is selected
+
+**When** the detail loads
+
+**Then** the notice deadline area reads "Expired · 30-day notice period"
+
+#### AC-5.9 [UI] (E) No next action
+
+**Given** C6 (no next action) is selected
+
+**When** the detail loads
+
+**Then** it shows "Next action: not set"
+
+#### AC-5.10 [UI] (E) No approvers
+
+**Given** C6 (no approvers) is selected
+
+**When** the detail loads
+
 **Then** the Approvals section shows "No approvers assigned"
 
-**AC-5.6 (E) No approved version**
-**Given** a contract whose versions are all DRAFT
-**When** it is selected
-**Then** the version label shows "v1 · Draft – not approved" with a warning icon
+#### AC-5.11 [UI] (E) Only a draft exists
 
-**AC-5.7 (P) Review button greyed out**
-**Given** MVP1
-**When** any contract is selected
-**Then**:
+**Given** C3 (v1 DRAFT only) is selected
 
-- the Review contract button is shown disabled, with the tooltip "Coming in MVP2"
-- clicking it does nothing and sends no request
-- it is announced as disabled to screen readers
+**When** the detail loads
+
+**Then** the version reads "v1 · Draft – not approved" with a warning icon
+
+#### AC-5.12 [UI] (E) Draft newer than the approved version
+
+**Given** C2 (v1 APPROVED, v2 DRAFT) is selected
+
+**When** the detail loads
+
+**Then** the version reads "v1 · Approved version" (BR-9: the approved version wins over a newer draft)
+
+### Non-Functional
+
+#### AC-5.13 [UI] (NF) Review contract is visibly unavailable
+
+**Given** any contract is selected
+
+**When** the detail loads
+
+**Then** the "Review contract" button is disabled, shows "Coming in MVP2", sends no request when clicked, and is announced as disabled by a screen reader (`disabled` / `aria-disabled="true"`)
 
 ---
 
@@ -332,312 +748,1049 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 
 ### Happy Path
 
-**AC-6.1 (P) Approved version opens by default**
+#### AC-6.1 [UI] (P) The approved version opens by default
+
 **Given** C1 has v1 SUPERSEDED, v2 SUPERSEDED and v3 APPROVED
-**When** the user clicks View source
-**Then** v3 opens read-only in the viewer, labelled "v3 · Approved version"
 
-**AC-6.2 (P) Earlier version**
-**Given** the viewer is open
-**When** the user selects v1
-**Then** v1 opens with the banner "Superseded – not the current version"
+**When** Meera clicks View source
 
-**AC-6.3 (P) Document views are audited**
-**Given** Meera views C1 v3
-**When** the activity is reloaded
-**Then** the event "Document viewed · v3 · Meera Iyer" is recorded
+**Then** the viewer opens read-only on v3, labelled "v3 · Approved version"
+
+#### AC-6.2 [UI] (P) Version history lists every version
+
+**Given** the viewer is open on C1
+
+**When** Meera looks at the version history
+
+**Then** v3, v2 and v1 are listed with their status (Approved, Superseded, Superseded), upload date and uploader
+
+#### AC-6.3 [UI] (P) An earlier version carries a warning
+
+**Given** the viewer is open on C1
+
+**When** Meera selects v1
+
+**Then** v1 is displayed with the banner "Superseded – not the current version"
+
+#### AC-6.4 [API] (P) Each document view is audited
+
+**Given** Meera opens C1 v3
+
+**When** the audit events for C1 are read
+
+**Then** one new `DOCUMENT_VIEWED` event exists with Meera as actor and version number 3
 
 ### Edge Cases
 
-**AC-6.4 (E) No document**
-**Given** a contract with no versions
-**When** it is selected
+#### AC-6.5 [UI] (E) No document uploaded
+
+**Given** C6 (no versions) is selected
+
+**When** the detail loads
+
 **Then** View source is disabled with the tooltip "No document uploaded"
 
-**AC-6.5 (E) DOCX version**
-**Given** the current version is a DOCX file
-**When** the user clicks View source
-**Then** the DOCX renders inline in the viewer (`mammoth` + HTML sanitization), can also be downloaded with its original name, and the view is audited
+#### AC-6.6 [UI] (E) DOCX renders inline
 
-**AC-6.6 (E) File missing from storage**
-**Given** a version row exists but its file is missing
-**When** the user opens it
-**Then** the message "Document unavailable – contact Procurement" is shown, the API returns 404 `FILE_NOT_FOUND`, and an error is logged
+**Given** C3 (v1 is a DOCX file)
 
-### Permission
+**When** Meera clicks View source
 
-**AC-6.7 (S) [SCOPED] No file access without visibility**
-**Given** Daniel is signed in
-**When** he calls `GET /contracts/{C5}/versions/{v}/file`
-**Then** the API returns 404 and no bytes are streamed
+**Then** the document text is displayed inside the viewer without downloading
+
+#### AC-6.7 [UI] (E) DOCX can be downloaded with its original name
+
+**Given** the viewer shows C3 v1
+
+**When** Meera clicks Download
+
+**Then** the browser saves `Vertex_Licence_Renewal_v1.docx`
+
+#### AC-6.8 [UI] (S) DOCX content is sanitised
+
+**Given** a DOCX version whose text contains `<script>alert(1)</script>`
+
+**When** it is rendered in the viewer
+
+**Then** the text is shown as literal characters and no script runs
+
+### Error States
+
+#### AC-6.9 [API] (E) File missing from storage
+
+**Given** a version row whose file content has been removed
+
+**When** `GET /contracts/{id}/versions/{vid}/file` is called
+
+**Then** the API returns 404 `FILE_NOT_FOUND`
+
+#### AC-6.10 [UI] (E) Missing file message
+
+**Given** the condition in AC-6.9
+
+**When** Meera opens that version in the viewer
+
+**Then** the viewer shows "Document unavailable – contact Procurement."
+
+#### AC-6.11 [API] (E) Unknown version
+
+**Given** C1 exists
+
+**When** `GET /contracts/{C1}/versions/{random UUID}/file` is called
+
+**Then** the API returns 404 `VERSION_NOT_FOUND`
+
+### Non-Functional
+
+#### AC-6.12 [API] (S) [SCOPED] No file bytes without visibility
+
+**Given** `VISIBILITY_MODE=SCOPED` and Daniel cannot see C5
+
+**When** he calls `GET /contracts/{C5}/versions/{C5 v1}/file`
+
+**Then** the API returns 404 `CONTRACT_NOT_FOUND` and the response body contains no PDF bytes
 
 ---
 
-## US-7 Supplier Management API
+## US-7 Supplier management
 
 ### Happy Path
 
-**AC-7.1 (P) Create a supplier**
-**Given** a PROCUREMENT token
-**When** `POST /api/v1/suppliers` is called with `{name:"Apex IT Services", country:"LU", category:"IT Services"}`
-**Then** the API returns 201 with `supplier_code` "SUP-nnnn" and status ACTIVE, and an audit event is written
+#### AC-7.1 [API] (P) Create a supplier
 
-**AC-7.2 (P) List and search**
-**Given** suppliers exist
-**When** `GET /api/v1/suppliers?q=apex` is called
-**Then** matching suppliers are returned, paged
+**Given** Meera's token
 
-**AC-7.3 (P) Deactivate**
-**Given** an ACTIVE supplier
-**When** `PATCH /api/v1/suppliers/{id}` is called with `{status:"INACTIVE"}`
-**Then** the API returns 200 with status INACTIVE, and existing contracts keep their link
+**When** `POST /api/v1/suppliers` is called with `{"name":"Delta Consulting","country":"LU","category":"Consulting"}`
 
-### Negative
+**Then** the API returns 201 with `supplier_code` "SUP-0007", `status` "ACTIVE" and an `ETag` header
 
-**AC-7.4 (N) Missing fields**
-**Given** a body without `name`
-**When** POST is called
-**Then** the API returns 422 `VALIDATION_ERROR` with a field-level detail
+#### AC-7.2 [API] (P) Supplier creation is audited
 
-**AC-7.5 (N) Duplicate name and country**
-**Given** "Apex IT Services" in LU already exists
-**When** it is created again in any letter case
+**Given** the call in AC-7.1
+
+**When** the audit events are read
+
+**Then** one `SUPPLIER_CREATED` event exists with Meera as actor and the new supplier code in its details
+
+#### AC-7.3 [UI] (P) Register a supplier from the Suppliers screen
+
+**Given** Meera is on Suppliers
+
+**When** she clicks "Register new supplier", fills name, country and category, and saves
+
+**Then** the modal closes and the new supplier appears in the table with a SUP code and status Active
+
+#### AC-7.4 [UI] (P) Search suppliers by name or code
+
+**Given** Meera is on Suppliers
+
+**When** she types `SUP-0003` and, separately, `vertex`
+
+**Then** each search shows exactly 1 row: Vertex Software
+
+#### AC-7.5 [UI] (P) Filter suppliers by status
+
+**Given** one supplier is INACTIVE
+
+**When** Meera selects the "Inactive" filter
+
+**Then** only that supplier is listed
+
+#### AC-7.6 [UI] (P) Deactivate a supplier
+
+**Given** Helix Print is Active
+
+**When** Meera clicks Deactivate on its row
+
+**Then** its status shows Inactive and the action changes to Activate
+
+#### AC-7.7 [API] (P) Deactivating keeps existing contract links
+
+**Given** Helix Print (linked to C6) is deactivated
+
+**When** `GET /contracts/{C6}` is called
+
+**Then** C6 still shows supplier Helix Print
+
+### Edge Cases
+
+#### AC-7.8 [API] (N) Name + country must be unique, ignoring case
+
+**Given** "Apex IT Services" in LU exists
+
+**When** a supplier named "APEX IT SERVICES" in LU is created
+
 **Then** the API returns 409 `SUPPLIER_DUPLICATE`
 
-**AC-7.6 (N) Duplicate ERP reference**
-**Given** an ERP reference that already exists
-**When** a supplier is created with it
+#### AC-7.9 [API] (P) Same name in another country is allowed
+
+**Given** "Apex IT Services" in LU exists
+
+**When** "Apex IT Services" in DE is created
+
+**Then** the API returns 201
+
+#### AC-7.10 [API] (N) ERP reference must be unique
+
+**Given** `ERP-VEND-10421` belongs to Apex
+
+**When** a new supplier is created with `erp_reference` `ERP-VEND-10421`
+
 **Then** the API returns 409 `ERP_REFERENCE_DUPLICATE`
 
-**AC-7.7 (N) Invalid email or blank/invalid country**
-**Given** `contact_email` `"abc"`, blank/`null` `country`, or non-ISO `country` (`"Luxembourg"`, `"XX"`, `"ZZ"`)
-**When** POST or PATCH is called
-**Then** the API returns `422 VALIDATION_ERROR`: blank/`null` `country` returns `"Country is mandatory."` and any non-ISO 3166-1 alpha-2 value returns `"Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US)."`
+#### AC-7.11 [API] (N) Inactive supplier cannot get a new contract
 
-### Permission
+**Given** Helix Print is INACTIVE
 
-**AC-7.8 (S) Writes reserved to Procurement and Admin**
-**Given** a LEGAL, FINANCE, SECURITY or BUSINESS_OWNER token
-**When** POST or PATCH is called
-**Then** the API returns 403 `FORBIDDEN`, and GET still works
+**When** `POST /contracts` is called with Helix Print's `supplier_id`
 
-**AC-7.9 (E) Unknown supplier**
-**Given** an ID that does not exist
-**When** `GET /suppliers/{id}` is called
+**Then** the API returns 422 `SUPPLIER_INACTIVE`
+
+### Error States
+
+#### AC-7.12 [API] (N) Missing name
+
+**Given** Meera's token
+
+**When** `POST /suppliers` is called without `name`
+
+**Then** the API returns 422 `VALIDATION_ERROR` with a detail for the field `name`
+
+#### AC-7.13 [API] (N) Missing country
+
+**Given** Meera's token
+
+**When** `POST /suppliers` is called with `country` blank or null
+
+**Then** the API returns 422 `VALIDATION_ERROR` with the message "Country is mandatory."
+
+#### AC-7.14 [API] (N) Country is not an ISO code
+
+**Given** Meera's token
+
+**When** `POST /suppliers` is called with `country` `"Luxembourg"`, `"XX"` or `"ZZ"`
+
+**Then** each returns 422 `VALIDATION_ERROR` with the message "Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US)."
+
+#### AC-7.15 [API] (N) Invalid contact email
+
+**Given** Meera's token
+
+**When** `POST /suppliers` is called with `contact_email` `"abc"`
+
+**Then** the API returns 422 `VALIDATION_ERROR` with a detail for `contact_email`
+
+#### AC-7.16 [UI] (N) Inline errors block saving
+
+**Given** the Register supplier modal is open
+
+**When** Meera clicks save with name empty and email `abc`
+
+**Then** no request is sent, and both fields show an inline error with `aria-invalid="true"`
+
+#### AC-7.17 [API] (E) Unknown supplier
+
+**Given** Meera's token
+
+**When** `GET /suppliers/{random UUID}` is called
+
 **Then** the API returns 404 `SUPPLIER_NOT_FOUND`
 
+#### AC-7.18 [UI] (E) Status change failure
+
+**Given** `PATCH /suppliers/{id}` returns 500
+
+**When** Meera clicks Deactivate
+
+**Then** the row keeps its previous status and the message "Unable to update supplier status. Please try again." is shown
+
+### Non-Functional: Security
+
+#### AC-7.19 [API] (S) Only Procurement and Admin can write
+
+**Given** a LEGAL, FINANCE, SECURITY or BUSINESS_OWNER token
+
+**When** `POST /suppliers` or `PATCH /suppliers/{id}` is called
+
+**Then** the API returns 403 `FORBIDDEN` and a `PERMISSION_DENIED` audit event is written
+
+#### AC-7.20 [API] (S) All signed-in roles can read suppliers
+
+**Given** a BUSINESS_OWNER token
+
+**When** `GET /suppliers` is called
+
+**Then** the API returns 200 with the supplier list
+
+#### AC-7.21 [UI] (S) Write actions are hidden from read-only roles
+
+**Given** Daniel (LEGAL) is signed in
+
+**When** he opens Suppliers
+
+**Then** "Register new supplier", Deactivate and Activate are not shown
+
 ---
 
-## US-8 Contract Creation API
+## US-8 Contract creation
 
 ### Happy Path
 
-**AC-8.1 (P) Create a contract**
-**Given** a PROCUREMENT token, an active supplier and an existing owner
-**When** POST /contracts is called with start 1 Apr 2024, expiry 31 Mar 2027 and notice_period_days 60
-**Then** the API returns 201 with `contract_ref` "NS-2026-nnnn", `notice_deadline` "2027-01-30" and status DRAFT, an audit event is written, and the contract appears in the workspace
+#### AC-8.1 [API] (P) Create a contract
 
-**AC-8.2 (P) Updating dates recalculates the deadline**
-**Given** C1
-**When** PATCH sets notice_period_days to 120
-**Then** `notice_deadline` becomes 2026-12-01 (3 days away), C1 moves from Due soon to **At risk**, and the change appears in the activity
+**Given** Meera's token, active supplier Apex and owner Kavya
 
-### Negative
+**When** `POST /api/v1/contracts` is called with start 1 Apr 2024, expiry 31 Mar 2027, `notice_period_days` 60, type SERVICES
 
-**AC-8.3 (N) Date range**
-**Given** expiry_date ≤ start_date
-**When** POST is called
-**Then** the API returns 422 `INVALID_DATE_RANGE`
+**Then** the API returns 201 with `contract_ref` "NS-2026-0007", `notice_deadline` "2027-01-30", `status` "DRAFT" and an `ETag` header
 
-**AC-8.4 (N) Notice deadline before start**
-**Given** start 1 Nov 2026, expiry 30 Nov 2026 and notice_period_days 60
-**When** POST is called
-**Then** the API returns 422 `NOTICE_BEFORE_START`
+#### AC-8.2 [API] (P) Contract creation is audited
 
-**AC-8.5 (N) Inactive or unknown supplier**
-**Given** supplier_id is INACTIVE or does not exist
-**When** POST is called
-**Then** the API returns 422 `SUPPLIER_INACTIVE` or `SUPPLIER_NOT_FOUND`
+**Given** the call in AC-8.1
 
-**AC-8.6 (N) Read-only notice deadline**
-**Given** the body contains `notice_deadline`
-**When** POST or PATCH is called
+**When** the audit events are read
+
+**Then** one `CONTRACT_CREATED` event exists with Meera as actor and "NS-2026-0007" in its details
+
+#### AC-8.3 [UI] (P) The new contract appears in the workspace
+
+**Given** the contract from AC-8.1 exists
+
+**When** Meera opens the workspace
+
+**Then** the list contains NS-2026-0007 with a Due soon badge (63 days)
+
+#### AC-8.4 [UI] (P) Wizard step 1 creates the contract
+
+**Given** Meera is on Create contract, step "Contract Details"
+
+**When** she fills title, supplier, owner, type, dates and notice period and continues
+
+**Then** the header shows "<ref> created", and the wizard moves to step 2 "Initial Document" showing the reference, title and calculated notice deadline
+
+#### AC-8.5 [UI] (P) Finishing the wizard opens the new contract
+
+**Given** Meera completes step 3
+
+**When** the wizard closes
+
+**Then** the workspace opens with the new contract selected in the detail panel
+
+#### AC-8.6 [API] (P) Changing the notice period recalculates the deadline
+
+**Given** C1 (notice 60, deadline 30 Jan 2027, Due soon)
+
+**When** `PATCH /contracts/{C1}` sets `notice_period_days` to 120
+
+**Then** `notice_deadline` becomes "2026-12-01" and `bucket` becomes "AT_RISK"
+
+#### AC-8.7 [API] (P) Contract updates are audited
+
+**Given** the call in AC-8.6
+
+**When** the activity for C1 is read
+
+**Then** one `CONTRACT_UPDATED` event lists `notice_period_days` as a changed field
+
+### Edge Cases
+
+#### AC-8.8 [API] (N) New contracts start as DRAFT or IN_REVIEW only
+
+**Given** Meera's token
+
+**When** `POST /contracts` is called with `status` APPROVED, SIGNED or ACTIVE
+
+**Then** each returns 422 `INVALID_STATUS_TRANSITION`
+
+#### AC-8.9 [UI] (N) Wizard offers only the allowed starting statuses
+
+**Given** step 1 is open
+
+**When** Meera opens the initial status list
+
+**Then** it contains exactly "Draft" and "In review"
+
+#### AC-8.10 [API] (N) Notice deadline cannot be set directly
+
+**Given** Meera's token
+
+**When** `POST /contracts` or `PATCH /contracts/{id}` includes `notice_deadline`
+
 **Then** the API returns 422 `READ_ONLY_FIELD`
 
-**AC-8.7 (N) Negative notice period and invalid currency**
-**Given** notice_period_days = -1, or currency "EURO"
-**When** POST is called
-**Then** the API returns 422
+### Error States
 
-### Permission
+#### AC-8.11 [API] (N) Expiry must be after start
 
-**AC-8.8 (S) Writes reserved to Procurement and Admin**
+**Given** Meera's token
+
+**When** `POST /contracts` is called with expiry equal to or before start
+
+**Then** the API returns 422 `INVALID_DATE_RANGE`
+
+#### AC-8.12 [API] (N) Notice deadline cannot fall before start
+
+**Given** start 1 Nov 2026, expiry 30 Nov 2026, notice 60 days
+
+**When** `POST /contracts` is called
+
+**Then** the API returns 422 `NOTICE_BEFORE_START`
+
+#### AC-8.13 [UI] (N) Wizard shows date errors inline
+
+**Given** step 1 with expiry before start
+
+**When** Meera clicks continue
+
+**Then** no request is sent and the message "Expiry date must be after start date." is shown
+
+#### AC-8.14 [API] (N) Unknown supplier
+
+**Given** Meera's token
+
+**When** `POST /contracts` uses a `supplier_id` that does not exist
+
+**Then** the API returns 422 `SUPPLIER_NOT_FOUND`
+
+#### AC-8.15 [API] (N) Negative notice period
+
+**Given** Meera's token
+
+**When** `POST /contracts` is called with `notice_period_days` -1
+
+**Then** the API returns 422 `VALIDATION_ERROR` with a detail for `notice_period_days`
+
+#### AC-8.16 [API] (N) Currency must be a 3-letter code
+
+**Given** Meera's token
+
+**When** `POST /contracts` is called with `currency` "EURO"
+
+**Then** the API returns 422 `VALIDATION_ERROR` with a detail for `currency`
+
+#### AC-8.17 [UI] (N) Required fields in step 1
+
+**Given** step 1 is empty
+
+**When** Meera clicks continue
+
+**Then** no request is sent and these messages are shown: "Please select an active supplier.", "Please select a contract owner."
+
+#### AC-8.18 [UI] (E) Server error keeps the form
+
+**Given** `POST /contracts` returns 500
+
+**When** Meera submits step 1
+
+**Then** the wizard stays on step 1 with all entered values kept and shows an error that starts "Failed to register contract"
+
+### Non-Functional
+
+#### AC-8.19 [API] (S) Only Procurement and Admin can create or edit
+
 **Given** a FINANCE token
-**When** POST /contracts is called
-**Then** the API returns 403
+
+**When** `POST /contracts` or `PATCH /contracts/{id}` is called
+
+**Then** the API returns 403 `FORBIDDEN` and a `PERMISSION_DENIED` audit event is written
+
+#### AC-8.20 [UI] (S) Create contract is hidden from read-only roles
+
+**Given** Kavya (BUSINESS_OWNER) is signed in
+
+**When** the sidebar loads
+
+**Then** there is no "Create contract" entry, and opening its URL directly shows the workspace instead
+
+#### AC-8.21 [API] (NF) Retrying step 1 does not create a second contract
+
+**Given** `POST /contracts` succeeded with `Idempotency-Key` K but the response was lost
+
+**When** the same body is sent again with key K
+
+**Then** the API returns the original 201 body with the same `contract_ref` and the header `Idempotency-Replayed: true`, and only one contract exists
 
 ---
 
-## US-9 Version upload API
+## US-9 Document versions
 
 ### Happy Path
 
-**AC-9.1 (P) Upload a new version**
-**Given** C1 has v1 and v2
-**When** a PDF is uploaded with version_status DRAFT
-**Then** the API returns 201 with version_no 3 and a sha256 checksum, and v1 and v2 are unchanged
+#### AC-9.1 [API] (P) Upload a new draft version
 
-**AC-9.2 (P) Approved version via review decision supersedes prior approved version**
-**Given** v3 is `APPROVED` and a new `DRAFT` (v5) is uploaded (resetting prior `DONE`/`RETURNED` reviews to `PENDING`)
-**When** all assigned approvers submit `DONE` via `POST /contracts/{id}/approvers/decision`
-**Then** v3 becomes `SUPERSEDED`, v5 becomes `APPROVED`, and direct upload with `version_status=APPROVED` is rejected (`422 VERSION_APPROVAL_REQUIRES_REVIEW`)
+**Given** C1 has v1, v2 and v3
 
-### Negative
+**When** a valid PDF is uploaded to `POST /contracts/{C1}/versions` with `version_status` DRAFT
 
-**AC-9.3 (N) Unsupported type**
-**Given** a `.exe`, `.png`, or a PDF renamed from `.exe` (MIME sniffed)
-**When** it is uploaded
-**Then** the API returns 415 `UNSUPPORTED_FILE_TYPE` and no version is created
+**Then** the API returns 201 with `version_no` 4, `version_status` "DRAFT" and a 64-character `sha256`
 
-**AC-9.4 (N) File too large**
-**Given** a 21 MB PDF
-**When** it is uploaded
+#### AC-9.2 [API] (P) Earlier versions are never changed
+
+**Given** the upload in AC-9.1
+
+**When** `GET /contracts/{C1}/versions` is called
+
+**Then** v1, v2 and v3 have the same status, file name and `sha256` as before the upload
+
+#### AC-9.3 [API] (P) Upload is audited
+
+**Given** the upload in AC-9.1
+
+**When** the audit events for C1 are read
+
+**Then** one `VERSION_UPLOADED` event exists with `version_no` 4 and the file name
+
+#### AC-9.4 [UI] (P) Wizard step 2 uploads the first document
+
+**Given** step 2 "Initial Document" is open for a new contract
+
+**When** Meera chooses a PDF and clicks "Upload & Continue to Approvers"
+
+**Then** the wizard moves to step 3 and the contract detail later shows "v1 · Draft – not approved"
+
+#### AC-9.5 [UI] (P) Step 2 can be skipped
+
+**Given** step 2 is open
+
+**When** Meera clicks "Skip for now"
+
+**Then** the wizard moves to step 3 and the contract has no versions
+
+#### AC-9.6 [API] (P) New draft resets earlier review decisions
+
+**Given** C4 has Meera's approval DONE and v1 APPROVED
+
+**When** a new DRAFT is uploaded to C4
+
+**Then** Meera's approval returns to PENDING and the upload audit event lists her approval as reset
+
+### Edge Cases
+
+#### AC-9.7 [API] (N) A version cannot be uploaded as already approved
+
+**Given** Meera's token
+
+**When** a file is uploaded with `version_status` APPROVED
+
+**Then** the API returns 422 `VERSION_APPROVAL_REQUIRES_REVIEW` and no version is created
+
+#### AC-9.8 [UI] (N) Wizard offers DRAFT only
+
+**Given** step 2 is open
+
+**When** Meera opens the version status list
+
+**Then** the only option is "DRAFT (Working draft)"
+
+#### AC-9.9 [API] (N) Signed copy needs completed reviews and an approved version
+
+**Given** C2 (Meera and Daniel PENDING)
+
+**When** a file is uploaded with `is_signed` true
+
+**Then** the API returns 422 `SIGNED_COPY_REQUIRES_APPROVAL`
+
+#### AC-9.10 [API] (E) Two uploads at once get consecutive numbers
+
+**Given** C4 has v1 only
+
+**When** two uploads to C4 are sent at the same moment, each with the current `If-Match`
+
+**Then** one returns 201 with `version_no` 2 and the other returns 409 `STALE_CONTRACT_VERSION`; no version number is duplicated or skipped
+
+### Error States
+
+#### AC-9.11 [API] (N) Unsupported file type
+
+**Given** Meera's token
+
+**When** a `.exe`, a `.png`, or an `.exe` renamed to `.pdf` is uploaded
+
+**Then** each returns 415 `UNSUPPORTED_FILE_TYPE` and no version is created
+
+#### AC-9.12 [API] (N) File over 20 MB
+
+**Given** Meera's token
+
+**When** a 21 MB PDF is uploaded
+
 **Then** the API returns 413 `FILE_TOO_LARGE`
 
-**AC-9.5 (N) Empty file**
-**Given** a 0-byte file
-**When** it is uploaded
+#### AC-9.13 [API] (N) Empty file
+
+**Given** Meera's token
+
+**When** a 0-byte file is uploaded
+
 **Then** the API returns 422 `EMPTY_FILE`
 
-### Exception
+#### AC-9.14 [UI] (N) Wizard rejects bad files before upload
 
-**AC-9.6 (E) Storage write fails**
-**Given** the storage write fails
-**When** a file is uploaded
-**Then** the API returns 503 `STORAGE_UNAVAILABLE`, no version row exists (transaction rolled back), and the version number is not consumed
+**Given** step 2 is open
 
-**AC-9.7 (E) Concurrent uploads**
-**Given** two uploads to the same contract at the same moment
-**When** both complete
-**Then** they receive distinct, consecutive version numbers
+**When** Meera picks a `.png`, then a 0-byte PDF, then a 21 MB PDF
 
-### Permission
+**Then** no request is sent and the messages are "Only PDF or DOCX files are supported.", "Selected file is empty (0 bytes).", "File exceeds the 20 MB maximum limit." respectively
 
-**AC-9.8 (S) Writes reserved to Procurement and Admin**
+#### AC-9.15 [API] (E) Storage failure leaves nothing behind
+
+**Given** the document store fails on write
+
+**When** a valid PDF is uploaded to C4
+
+**Then** the API returns 503 `STORAGE_UNAVAILABLE`, no version row exists, and the next successful upload gets `version_no` 2
+
+### Non-Functional: Security
+
+#### AC-9.16 [API] (S) Only Procurement and Admin can upload
+
 **Given** a LEGAL token
+
 **When** a version is uploaded
-**Then** the API returns 403
+
+**Then** the API returns 403 `FORBIDDEN` and a `PERMISSION_DENIED` audit event is written
 
 ---
 
-## US-10 Approver assignment API
+## US-10 Approver assignment and approval controls
 
 ### Happy Path
 
-**AC-10.1 (P) Assign approvers**
-**Given** C4 and the users Meera, Sofia and Lucas
-**When** `PUT /contracts/{C4}/approvers` is called with Procurement Meera IN_REVIEW, Finance Sofia PENDING and Security Lucas PENDING
-**Then** the API returns 200, Lucas's Awaiting me count goes up by 1, C4 becomes visible to Lucas, and an audit event is written
+#### AC-10.1 [API] (P) Assign approvers
 
-**AC-10.2 (P) Diff-update the list without losing history (Q61)**
-**Given** C4 has assigned approvers (including prior `DONE`/`RETURNED` decisions)
-**When** `PUT /contracts/{C4}/approvers` removes undecided approvers, adds, or reorders approvers
-**Then** removed users lose visibility unless another rule (BR-7) applies, retained approvers preserve their existing `ContractApproval` IDs and `DONE`/`RETURNED` decisions, removing an approver who has already decided (`DONE`/`RETURNED`) returns `409 DECIDED_APPROVER_LOCKED`, `SIGNED`/`ACTIVE`/`TERMINATED` contracts return `422 APPROVALS_LOCKED`, and `APPROVERS_ASSIGNED` records full `previous`/`current`/`added`/`removed`/`updated` snapshots
+**Given** C6 has no approvers
 
-**AC-10.7 (P/S) Review decisions, signed copy, and status preconditions (Q49, Q61, Q65)**
-**Given** a contract with assigned approvers and uploaded documents
-**When** assigned approvers call `POST /contracts/{id}/approvers/decision`, a signed copy (`is_signed=true`) is uploaded, or `PATCH /contracts/{id}` targets `SIGNED`/`ACTIVE`
-**Then** unassigned users receive `403 FORBIDDEN` (audited as `PERMISSION_DENIED`), `APPROVAL_DECIDED` records `previous_status` and `version_no`, signed copies require completed reviews + an `APPROVED` version (`422 SIGNED_COPY_REQUIRES_APPROVAL`), and `SIGNED`/`ACTIVE` require completed reviews, an `APPROVED` version, a signed copy, and `effective_date` (`<= today` for `ACTIVE`)
+**When** `PUT /contracts/{C6}/approvers` assigns Meera (PROCUREMENT, PENDING) and Sofia (FINANCE, PENDING)
 
-### Negative
+**Then** the API returns 200 with 2 approvals in sequence 1 and 2
 
-**AC-10.3 (N) No self-approval**
+#### AC-10.2 [API] (P) A new approver sees the contract as awaiting them
+
+**Given** the assignment in AC-10.1
+
+**When** Sofia's summary is calculated
+
+**Then** her `awaiting_me` rises from 2 to 3
+
+#### AC-10.3 [API] (P) Assignment is audited with before and after
+
+**Given** the assignment in AC-10.1
+
+**When** the audit events for C6 are read
+
+**Then** one `APPROVERS_ASSIGNED` event exists whose details include the previous list (empty) and the added approvers
+
+#### AC-10.4 [UI] (P) Wizard step 3 assigns approvers
+
+**Given** step 3 "Assign Approvers" is open
+
+**When** Meera adds Legal · Daniel and Finance · Sofia and submits
+
+**Then** the wizard closes and the detail panel shows both approvers as pending
+
+#### AC-10.5 [API] (P) Updating the list keeps existing decisions
+
+**Given** C1 has Meera DONE, Daniel IN_REVIEW, Sofia PENDING
+
+**When** PUT sends Meera, Daniel and Sofia again with Sofia's due date changed
+
+**Then** Meera is still DONE, all three keep their approval IDs, and only Sofia's due date changed
+
+#### AC-10.6 [API] (P) An undecided approver can be replaced
+
+**Given** C2 has Meera PENDING and Daniel PENDING
+
+**When** PUT sends Meera and Nina (LEGAL) instead of Daniel
+
+**Then** the API returns 200, Daniel's approval is removed, Nina's is added, and the audit event lists Daniel under removed and Nina under added
+
+### Edge Cases
+
+#### AC-10.7 [API] (N) Owner cannot be an approver
+
 **Given** Kavya owns C1
-**When** PUT includes Kavya as an approver
-**Then** the API returns 422 `SELF_APPROVAL_NOT_ALLOWED` and nothing changes
 
-**AC-10.4 (N) Duplicate approver**
-**Given** the same user appears twice in the list
-**When** PUT is called
+**When** PUT includes Kavya as an approver
+
+**Then** the API returns 422 `SELF_APPROVAL_NOT_ALLOWED` and C1's approvers are unchanged
+
+#### AC-10.8 [UI] (N) Owner is not offered as an approver
+
+**Given** step 3 for a contract owned by Kavya
+
+**When** Meera opens the approver user list
+
+**Then** Kavya is not in it
+
+#### AC-10.9 [API] (N) Same user twice
+
+**Given** Meera's token
+
+**When** PUT lists Sofia twice
+
 **Then** the API returns 422 `DUPLICATE_APPROVER`
 
-**AC-10.5 (N) Unknown user, invalid status, or decision status on assignment**
-**Given** a user ID that does not exist, status "APPROVED", or decision status "DONE" / "RETURNED" (approving on another user's behalf)
-**When** PUT is called
-**Then** the API returns 422
+#### AC-10.10 [API] (N) Unknown or inactive user
 
-### Permission
+**Given** Meera's token
 
-**AC-10.6 (S) Writes reserved to Procurement and Admin**
+**When** PUT includes a user ID that does not exist or is deactivated
+
+**Then** the API returns 422 `USER_NOT_FOUND`
+
+#### AC-10.11 [API] (S) Assignment cannot record a decision
+
+**Given** Meera's token
+
+**When** PUT sets an approver's status to DONE or RETURNED
+
+**Then** the API returns 422 `VALIDATION_ERROR` and no approval status changes
+
+#### AC-10.12 [API] (S) A decided approver cannot be removed
+
+**Given** C1 where Meera's approval is DONE
+
+**When** PUT omits Meera
+
+**Then** the API returns 409 `DECIDED_APPROVER_LOCKED` and no approval on C1 is added, removed or changed
+
+#### AC-10.13 [API] (N) Approvers are locked on signed, active or terminated contracts
+
+**Given** C5 (ACTIVE)
+
+**When** PUT is called for C5
+
+**Then** the API returns 422 `APPROVALS_LOCKED`
+
+### Approval controls (API only; no UI buttons in MVP1)
+
+#### AC-10.14 [API] (P) Assigned approver records a decision
+
+**Given** Daniel is IN_REVIEW on C1
+
+**When** he calls `POST /contracts/{C1}/approvers/decision` with `decision` DONE
+
+**Then** the API returns 200 and Daniel's approval is DONE
+
+#### AC-10.15 [API] (P) The decision is audited with the version
+
+**Given** the decision in AC-10.14
+
+**When** the audit events for C1 are read
+
+**Then** one `APPROVAL_DECIDED` event exists with Daniel as actor, `previous_status` IN_REVIEW and `version_no` 3
+
+#### AC-10.16 [API] (P) Last approval promotes the draft and supersedes the old version
+
+**Given** C2 has v1 APPROVED and v2 DRAFT, and Meera has already decided DONE
+
+**When** Daniel decides DONE
+
+**Then** v2 becomes APPROVED, v1 becomes SUPERSEDED, and C2's status becomes APPROVED
+
+#### AC-10.17 [API] (S) Unassigned users cannot decide
+
+**Given** Nina is not an approver on C1
+
+**When** she posts a decision on C1
+
+**Then** the API returns 403 `FORBIDDEN` and a `PERMISSION_DENIED` event is written
+
+#### AC-10.18 [API] (S) Owner cannot decide on their own contract
+
+**Given** Kavya owns C1 and has been made an approver on C1 outside PUT (data fixture)
+
+**When** Kavya posts a decision on C1
+
+**Then** the API returns 422 `SELF_APPROVAL_NOT_ALLOWED`
+
+#### AC-10.19 [API] (N) Nothing to approve
+
+**Given** C6 has approvers but no document
+
+**When** an approver posts `decision` DONE
+
+**Then** the API returns 422 `NO_DOCUMENT_TO_APPROVE`
+
+#### AC-10.20 [API] (E) Decision on an outdated version is rejected
+
+**Given** Daniel reviewed C2 v2 and Meera then uploads v3
+
+**When** Daniel posts DONE with `expected_version_id` = v2's ID
+
+**Then** the API returns 409 `STALE_CONTRACT_VERSION` and his approval is unchanged
+
+#### AC-10.21 [API] (S) APPROVED needs completed reviews
+
+**Given** C1 has approvals that are not all DONE
+
+**When** `PATCH /contracts/{C1}` sets `status` APPROVED
+
+**Then** the API returns 422 `REVIEWS_INCOMPLETE`
+
+#### AC-10.22 [API] (S) SIGNED or ACTIVE needs a signed copy
+
+**Given** a contract with all approvals DONE and an APPROVED version but no signed copy
+
+**When** PATCH sets `status` SIGNED
+
+**Then** the API returns 422 `SIGNED_COPY_REQUIRED`
+
+#### AC-10.23 [API] (S) SIGNED or ACTIVE needs an effective date
+
+**Given** the contract in AC-10.22 now has a signed copy but no effective date
+
+**When** PATCH sets `status` SIGNED
+
+**Then** the API returns 422 `EFFECTIVE_DATE_REQUIRED`
+
+#### AC-10.24 [API] (S) ACTIVE cannot start before the effective date
+
+**Given** the contract is SIGNED with effective date 1 Jan 2027
+
+**When** PATCH sets `status` ACTIVE
+
+**Then** the API returns 422 `EFFECTIVE_DATE_IN_FUTURE`
+
+#### AC-10.25 [API] (P) Full path to ACTIVE succeeds
+
+**Given** all approvals DONE, an APPROVED version, a signed copy uploaded and effective date 28 Nov 2026
+
+**When** PATCH sets `status` SIGNED and then ACTIVE
+
+**Then** both calls return 200 and the contract status is ACTIVE
+
+### Non-Functional: Security
+
+#### AC-10.26 [API] (S) Only Procurement and Admin can assign
+
 **Given** a BUSINESS_OWNER token
+
 **When** PUT is called
-**Then** the API returns 403
+
+**Then** the API returns 403 `FORBIDDEN` and a `PERMISSION_DENIED` event is written
 
 ---
 
-## US-11 Admin User Management & Email Validation
+## US-11 Admin user management and email validation
 
 ### Happy Path
 
-**AC-11.1 (P) Search, filter, and list users**
-**Given** an `ADMIN` user on the `Users` tab or calling `GET /api/v1/admin/users`
-**When** they search `q` (name, email, department) and filter by `role` or `active`
-**Then** matching users are returned paged, active-first, without `password_hash`
+#### AC-11.1 [API] (P) Search and filter users
 
-**AC-11.2 (P) Create user and login**
-**Given** an `ADMIN` submitting a valid user (normalized lowercase email, `password` ≥ 8 chars)
-**When** `POST /api/v1/admin/users` succeeds
-**Then** 201 is returned, a `USER_CREATED` audit event is recorded, and active users can sign in via `POST /api/v1/auth/login`
+**Given** the Admin token
 
-**AC-11.3 (P) Edit user, reset password, and deactivate**
-**Given** an existing non-self user
-**When** the `ADMIN` edits profile/role/department, resets the password, or toggles `active`
-**Then** `PATCH /api/v1/admin/users/{id}` returns 200, writes `USER_UPDATED` (without plaintext password), and deactivating invalidates existing JWTs immediately (`401`)
+**When** `GET /admin/users?q=legal&role=LEGAL&active=true` is called
 
-### Negative
+**Then** exactly Daniel Weber and Nina Patel are returned
 
-**AC-11.4 (N) Case-insensitive duplicate email**
-**Given** a user email already exists in any letter case (`uq_users_lower_email`)
-**When** `POST` or `PATCH /api/v1/admin/users` uses that email
+#### AC-11.2 [API] (P) Password hashes are never returned
+
+**Given** the Admin token
+
+**When** `GET /admin/users` and `GET /admin/users/{id}` are called
+
+**Then** no response contains the key `password_hash` or any bcrypt string
+
+#### AC-11.3 [API] (P) Create a user who can then sign in
+
+**Given** the Admin token
+
+**When** `POST /admin/users` creates `Eva.Lang@Northstar.test` with role FINANCE and an 8-character password
+
+**Then** the API returns 201 with email `eva.lang@northstar.test` (lower case), and signing in with that email and password returns 200
+
+#### AC-11.4 [API] (P) User creation is audited without the password
+
+**Given** the call in AC-11.3
+
+**When** the audit events are read
+
+**Then** one `USER_CREATED` event exists and its details do not contain the password
+
+#### AC-11.5 [API] (P) Edit role and department
+
+**Given** Nina is LEGAL in Legal
+
+**When** the Admin PATCHes her role to FINANCE and department to Finance
+
+**Then** the API returns 200 with the new values and a `USER_UPDATED` event is written
+
+#### AC-11.6 [API] (P) Reset password
+
+**Given** Nina's current password works
+
+**When** the Admin PATCHes a new password for her
+
+**Then** sign-in with the old password returns 401 and with the new password returns 200, and the `USER_UPDATED` event does not contain either password
+
+#### AC-11.7 [UI] (P) Users screen create and edit
+
+**Given** the Admin is on Users
+
+**When** they create a user and then edit the same user's department in the modal
+
+**Then** the table shows the new user with the updated department
+
+### Edge Cases
+
+#### AC-11.8 [API] (N) Duplicate email in any letter case
+
+**Given** `daniel.weber@northstar.test` exists
+
+**When** `POST /admin/users` uses `DANIEL.WEBER@northstar.test`
+
 **Then** the API returns 409 `USER_EMAIL_DUPLICATE`
 
-**AC-11.5 (N) Invalid email format across Login, Supplier, and User forms/APIs**
-**Given** an invalid email (e.g. missing `@`, missing domain dot like `user@nodot`, spaces, or >254 chars)
-**When** submitted in the UI (Login, QuickSupplierModal, UserModal) or sent to `/auth/login`, `/suppliers`, or `/admin/users`
-**Then** the UI blocks submission with an accessible inline field error (`aria-invalid="true"`), and the API returns 422 `VALIDATION_ERROR` with a clean field-level message
+#### AC-11.9 [API] (N) Password shorter than 8 characters
 
-### Permission & Guardrails
+**Given** the Admin token
 
-**AC-11.6 (S) ADMIN-only access and self-lockout protection**
-**Given** a non-`ADMIN` role (`PROCUREMENT`, `LEGAL`, `FINANCE`, `SECURITY`, `BUSINESS_OWNER`)
-**When** viewing the sidebar or calling `/api/v1/admin/users*`
-**Then** the `Users` tab is hidden and the API returns 403 `FORBIDDEN`; an `ADMIN` attempting to deactivate themselves or demote their own role receives 409 `SELF_DEACTIVATION_FORBIDDEN` / `SELF_ROLE_CHANGE_FORBIDDEN`
+**When** a user is created with a 7-character password
+
+**Then** the API returns 422 `VALIDATION_ERROR` with a detail for `password`
+
+#### AC-11.10 [API] (S) Admin cannot deactivate themselves
+
+**Given** the Admin is signed in
+
+**When** they PATCH their own account to `active` false
+
+**Then** the API returns 409 `SELF_DEACTIVATION_FORBIDDEN`
+
+#### AC-11.11 [API] (S) Admin cannot change their own role
+
+**Given** the Admin is signed in
+
+**When** they PATCH their own role to PROCUREMENT
+
+**Then** the API returns 409 `SELF_ROLE_CHANGE_FORBIDDEN`
+
+### Error States: email validation (applies to Login, Supplier and User)
+
+#### AC-11.12 [API] (N) Invalid email format is rejected everywhere
+
+**Given** each of `abc`, `user@nodot`, `us er@northstar.test` and a 255-character address
+
+**When** each is sent to `/auth/login`, `POST /suppliers` (`contact_email`) and `POST /admin/users`
+
+**Then** every call returns 422 `VALIDATION_ERROR` with a field-level detail for the email field
+
+#### AC-11.13 [UI] (N) Invalid email is blocked in the form
+
+**Given** the Login screen, the Register supplier modal and the User modal
+
+**When** `user@nodot` is entered and the form is submitted
+
+**Then** no request is sent and the email field shows an inline error with `aria-invalid="true"`
+
+### Non-Functional: Security
+
+#### AC-11.14 [API] (S) Admin endpoints are Admin-only
+
+**Given** a PROCUREMENT, LEGAL, FINANCE, SECURITY or BUSINESS_OWNER token
+
+**When** any `/admin/users` endpoint is called
+
+**Then** the API returns 403 `FORBIDDEN`
+
+#### AC-11.15 [UI] (S) Users screen is hidden from non-admins
+
+**Given** Meera (PROCUREMENT) is signed in
+
+**When** the sidebar loads
+
+**Then** there is no "Users" entry
 
 ---
 
-## Cross-cutting Non-Functional Criteria
+## US-X Cross-cutting criteria
 
-**AC-X.1 (NF) Error format**
-**Given** any 4xx or 5xx response
-**Then** the body is `{ "error": { "code", "message", "details": [] } }` and contains no stack trace
+### Concurrency and retries (Q62–Q64)
 
-**AC-X.2 (NF) Audit is append-only**
-**Given** the audit_events table
-**When** UPDATE or DELETE is attempted by the application role
-**Then** it is refused (DB permission or trigger)
+#### AC-X.1 [API] (E) Update without If-Match is refused
 
-**AC-X.3 (NF) Accessibility**
-**Given** the workspace
-**Then**:
+**Given** Meera's token
 
-- tiles, list rows, search and View source are reachable and operable by keyboard
-- bucket badges carry text, not colour alone
-- contrast meets WCAG 2.1 AA
+**When** `PATCH /contracts/{C1}` is called without an `If-Match` header
 
-**AC-X.4 (NF) Workspace load**
-**Given** the seed data in the local environment
-**When** the workspace loads
-**Then** the first contentful view (tiles + list) appears in under 2 s
+**Then** the API returns 428 `IF_MATCH_REQUIRED` and C1 is unchanged
+
+#### AC-X.2 [API] (E) Stale update does not overwrite newer work
+
+**Given** two users read C1 at version N and user A saves a title change (C1 is now N+1)
+
+**When** user B saves a different title with `If-Match: "N"`
+
+**Then** the API returns 409 `STALE_CONTRACT_VERSION` and C1 keeps user A's title
+
+#### AC-X.3 [API] (N) Malformed If-Match
+
+**Given** Meera's token
+
+**When** PATCH is called with `If-Match: "abc"`
+
+**Then** the API returns 422 `INVALID_IF_MATCH`
+
+#### AC-X.4 [API] (N) Reusing an idempotency key with a different body
+
+**Given** `POST /contracts` succeeded with key K
+
+**When** a different body is sent with key K
+
+**Then** the API returns 409 `IDEMPOTENCY_KEY_REUSED` and no second contract is created
+
+#### AC-X.5 [UI] (E) Conflict message on a stale save
+
+**Given** another user changed a supplier after Meera loaded it
+
+**When** Meera saves her edit
+
+**Then** she sees a message that the record was changed by another user and her values stay in the form
+
+### Error format and audit
+
+#### AC-X.6 [API] (NF) One error shape for every failure
+
+**Given** any 4xx or 5xx response from `/api/v1`
+
+**When** the body is read
+
+**Then** it is `{"error": {"code", "message", "details": []}}` and contains no stack trace or SQL text
+
+#### AC-X.7 [API] (NF) Audit history cannot be edited
+
+**Given** the application database role used by the API
+
+**When** an UPDATE or DELETE on `audit_events` is attempted with it
+
+**Then** the database refuses the statement
+
+### Accessibility
+
+#### AC-X.8 [UI] (NF) Keyboard-only use
+
+**Given** a keyboard and no mouse
+
+**When** the user tabs through the workspace
+
+**Then** tiles, search, list rows, View source and the viewer's close button can each be reached and activated with Tab, Enter or Space, and focus is always visible
+
+#### AC-X.9 [UI] (NF) Status never shown by colour alone
+
+**Given** the workspace with seed data
+
+**When** bucket badges and the notice deadline are displayed
+
+**Then** each carries text ("Due soon", "At risk", "Expired", "passed N days ago") in addition to colour
+
+#### AC-X.10 [UI] (NF) Automated accessibility check
+
+**Given** the workspace, Suppliers, Create contract and Users screens
+
+**When** each is scanned with axe DevTools (WCAG 2.1 AA rules)
+
+**Then** there are zero serious or critical violations
 
 ---
 
@@ -645,21 +1798,35 @@ Each of AC-2.5 to AC-2.8 is a test fixture contract that is **not** expired.
 
 | Story | P | N | E | S | NF |
 |---|---|---|---|---|---|
-| US-1 Sign-in & visibility | 1.1, 1.8 | 1.4 | 1.5 | 1.2, 1.3, 1.6, 1.7, 1.9 | – |
-| US-2 Tiles | 2.1–2.4 | – | 2.5–2.13 | 1.2 (scope) | 2.14, 2.15 |
-| US-3 List | 3.1, 3.2 | – | 3.3–3.5 | via 1.2 | X.4 |
-| US-4 Search | 4.1–4.4 | 4.5, 4.6 | 4.7 | 4.8 | – |
-| US-5 Detail | 5.1, 5.2, 5.7 | – | 5.3–5.6 | 1.6 | X.3 |
-| US-6 View source | 6.1–6.3 | – | 6.4–6.6 | 6.7 | – |
-| US-7 Supplier API | 7.1–7.3 | 7.4–7.7 | 7.9 | 7.8 | X.1 |
-| US-8 Contract API | 8.1, 8.2 | 8.3–8.7 | – | 8.8 | X.1, X.2 |
-| US-9 Version API | 9.1, 9.2 | 9.3–9.5 | 9.6, 9.7 | 9.8 | – |
-| US-10 Approver API | 10.1, 10.2 | 10.3–10.5 | – | 10.6 | – |
-| US-11 Admin Users & Email | 11.1–11.3 | 11.4, 11.5 | – | 11.6 | X.1, X.2 |
+| US-1 Sign-in & visibility | 1.1–1.4 | 1.7, 1.8 | 1.9–1.11 | 1.5, 1.6, 1.12–1.15 | – |
+| US-2 Tiles | 2.1–2.5 | – | 2.6–2.16 | via 1.5 | 2.17, 2.18 |
+| US-3 List | 3.1–3.3 | – | 3.4–3.7 | via 1.5 | 3.8 |
+| US-4 Search | 4.1–4.8, 4.14 | 4.9–4.13, 4.16 | 4.15, 4.17, 4.18 | 4.19 | 4.20 |
+| US-5 Detail | 5.1–5.6 | – | 5.7–5.12 | via 1.13 | 5.13 |
+| US-6 View source | 6.1–6.4 | – | 6.5–6.7, 6.9–6.11 | 6.8, 6.12 | – |
+| US-7 Suppliers | 7.1–7.7, 7.9 | 7.8, 7.10–7.16 | 7.17, 7.18 | 7.19–7.21 | – |
+| US-8 Contract creation | 8.1–8.7 | 8.8–8.17 | 8.18 | 8.19, 8.20 | 8.21 |
+| US-9 Versions | 9.1–9.6 | 9.7–9.9, 9.11–9.14 | 9.10, 9.15 | 9.16 | – |
+| US-10 Approvers & controls | 10.1–10.6, 10.14–10.16, 10.25 | 10.7–10.10, 10.13, 10.19 | 10.20 | 10.11, 10.12, 10.17, 10.18, 10.21–10.24, 10.26 | – |
+| US-11 Admin users | 11.1–11.7 | 11.8, 11.9, 11.12, 11.13 | – | 11.10, 11.11, 11.14, 11.15 | – |
+| US-X Cross-cutting | – | X.3, X.4 | X.1, X.2, X.5 | – | X.6–X.10 |
 
 ## Notes
 
-- Expected values assume today = 28 Nov 2026. In automated tests, freeze the clock (e.g. `freezegun`) so the results stay stable.
-- AC-2.5 to AC-2.8 use separate boundary fixtures, not the 6 seed contracts.
-- Decided 28 Nov 2026: separate buckets; everyone sees everything (ALL); Review greyed out.
-- Run [SCOPED] scenarios with VISIBILITY_MODE=SCOPED so the scoped rule stays tested.
+**Assumptions**
+
+- Expected values assume today = 28 Nov 2026 and a freshly seeded database. Tests that create data (AC-7.1, AC-8.1) assume they run first on that database; otherwise SUP and NS numbers shift by the number of records created.
+- AC-2.6 to AC-2.10, AC-3.4, AC-4.6 and the 1,200-contract performance criteria use dedicated fixtures, not the 6 seed contracts.
+- Performance thresholds are for the local demo environment only.
+
+**Open questions (to confirm with the business owner before MVP2)**
+
+- **Return without a reason.** Q48 says the rejection reason must be kept, but the decision API accepts `RETURNED` with no note today. Should a note be mandatory on RETURNED?
+- **Supplier code and ERP reference in contract search** (AC-4.9 currently asserts they do *not* match). Q75 asks to find a contract "by supplier or ID" in under a minute.
+- **Visibility mode.** All [SCOPED] criteria pass with `VISIBILITY_MODE=SCOPED`, but MVP1 runs `ALL` and there is no confidential flag yet (Q58, Q59).
+
+**Follow-up to this rewrite**
+
+- Update `02-User-Stories.md` so each story links to its section here instead of carrying its own headline AC IDs.
+- Rename pytest and Vitest tests so each test name carries the AC ID it proves (for example `test_ac_4_16_api_rejects_one_char_search`).
+- Version 1.1 of this file is kept as `03-Acceptance-Criteria.v1.1.bak.md`.
