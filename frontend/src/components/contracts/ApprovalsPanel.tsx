@@ -1,5 +1,5 @@
-import type { Approval, ApprovalStatus } from "../api";
-import { formatApprovalStatus, formatApproverRole, formatDate } from "../utils/format";
+import type { Approval, ApprovalStatus } from "../../api";
+import { formatApprovalStatus, formatApproverRole, formatDate } from "../../utils/format";
 
 interface ApprovalsPanelProps {
   approvals: Approval[] | undefined;

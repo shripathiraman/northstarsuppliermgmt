@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
-import { DocumentViewer } from "../components/DocumentViewer";
+import { DocumentViewer } from "../components/contracts/DocumentViewer";
 import { sanitizeDocxHtml } from "../utils/docxPreview";
 
 const DOCX_MIME =

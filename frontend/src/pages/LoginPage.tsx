@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { isApiError, login, type UserSummary } from "../api";
-import { FieldError } from "../components/FieldError";
+import { FieldError } from "../components/common/FieldError";
 import { formatApiError } from "../utils/format";
 import {
   getFieldInputClass,

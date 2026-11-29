@@ -8,15 +8,15 @@ import {
   withRequestConcurrency,
   type AdminUser,
   type UserRole,
-} from "../api";
-import { isStaleVersionError, useStableIdempotencyKey } from "../utils/concurrency";
-import { formatApiError, formatUserRole } from "../utils/format";
+} from "../../api";
+import { isStaleVersionError, useStableIdempotencyKey } from "../../utils/concurrency";
+import { formatApiError, formatUserRole } from "../../utils/format";
 import {
   getFieldInputClass,
   validateEmailFormat,
   validateRequiredField,
-} from "../utils/validation";
-import { FieldError } from "./FieldError";
+} from "../../utils/validation";
+import { FieldError } from "../common/FieldError";
 
 export const USER_ROLE_OPTIONS: UserRole[] = [
   "PROCUREMENT",

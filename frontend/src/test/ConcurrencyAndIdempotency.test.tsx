@@ -3,8 +3,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
-import { CreateContractWizard } from "../components/CreateContractWizard";
-import { QuickSupplierModal } from "../components/QuickSupplierModal";
+import { CreateContractWizard } from "../components/contracts/CreateContractWizard";
+import { QuickSupplierModal } from "../components/suppliers/QuickSupplierModal";
 
 function renderWithQuery(ui: React.ReactElement) {
   const qc = new QueryClient({

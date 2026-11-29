@@ -1,6 +1,6 @@
 import { AlertCircle, AlertTriangle, Clock, FileText } from "lucide-react";
-import type { BucketFilter, ContractListItem } from "../api";
-import { formatDate } from "../utils/format";
+import type { BucketFilter, ContractListItem } from "../../api";
+import { formatDate } from "../../utils/format";
 
 interface ContractListProps {
   items: ContractListItem[];

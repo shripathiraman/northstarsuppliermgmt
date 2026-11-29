@@ -23,20 +23,20 @@ import {
   type ContractStatus,
   type ContractType,
   type Supplier,
-} from "../api";
-import { isStaleVersionError, useStableIdempotencyKey } from "../utils/concurrency";
-import { getCountryName } from "../utils/countries";
-import { formatApiError, formatDate, formatUserRole } from "../utils/format";
+} from "../../api";
+import { isStaleVersionError, useStableIdempotencyKey } from "../../utils/concurrency";
+import { getCountryName } from "../../utils/countries";
+import { formatApiError, formatDate, formatUserRole } from "../../utils/format";
 import {
   getFieldInputClass,
   validateRequiredField,
-} from "../utils/validation";
-import { FieldError } from "./FieldError";
-import { QuickSupplierModal } from "./QuickSupplierModal";
+} from "../../utils/validation";
+import { FieldError } from "../common/FieldError";
+import { QuickSupplierModal } from "../suppliers/QuickSupplierModal";
 import {
   SearchableSelect,
   type SearchableSelectOption,
-} from "./SearchableSelect";
+} from "../common/SearchableSelect";
 
 const CONTRACT_TYPE_OPTIONS: readonly SearchableSelectOption[] = [
   { value: "SERVICES", label: "Services" },

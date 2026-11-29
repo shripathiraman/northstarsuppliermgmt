@@ -1,4 +1,4 @@
-import type { WorkspaceView } from "../components/Sidebar";
+import type { WorkspaceView } from "../components/layout/Sidebar";
 
 export const VIEW_PATHS: Record<WorkspaceView, string> = {
   workspace: "/workspace",

@@ -12,9 +12,9 @@ import {
   fetchContractVersions,
   fetchVersionFile,
   type ContractVersion,
-} from "../api";
-import { renderDocxToSanitizedHtml } from "../utils/docxPreview";
-import { formatDateTime } from "../utils/format";
+} from "../../api";
+import { renderDocxToSanitizedHtml } from "../../utils/docxPreview";
+import { formatDateTime } from "../../utils/format";
 
 interface DocumentViewerProps {
   contractId: string;

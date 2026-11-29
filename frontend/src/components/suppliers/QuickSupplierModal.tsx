@@ -7,8 +7,8 @@ import {
   updateSupplier,
   withRequestConcurrency,
   type Supplier,
-} from "../api";
-import { isStaleVersionError, useStableIdempotencyKey } from "../utils/concurrency";
+} from "../../api";
+import { isStaleVersionError, useStableIdempotencyKey } from "../../utils/concurrency";
 import {
   COUNTRIES,
   filterCountries,
@@ -16,18 +16,18 @@ import {
   INVALID_COUNTRY_ERROR,
   REQUIRED_COUNTRY_ERROR,
   resolveCountryCode,
-} from "../utils/countries";
-import { formatApiError } from "../utils/format";
+} from "../../utils/countries";
+import { formatApiError } from "../../utils/format";
 import {
   getFieldInputClass,
   validateEmailFormat,
   validateRequiredField,
-} from "../utils/validation";
-import { FieldError } from "./FieldError";
+} from "../../utils/validation";
+import { FieldError } from "../common/FieldError";
 import {
   SearchableSelect,
   type SearchableSelectOption,
-} from "./SearchableSelect";
+} from "../common/SearchableSelect";
 
 const COUNTRY_OPTIONS: SearchableSelectOption[] = COUNTRIES.map((c) => ({
   value: c.code,

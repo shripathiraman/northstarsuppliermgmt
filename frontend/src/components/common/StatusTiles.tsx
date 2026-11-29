@@ -1,5 +1,5 @@
 import { AlertTriangle, ChevronRight, Clock, UserCheck } from "lucide-react";
-import type { BucketFilter, WorkspaceSummary } from "../api";
+import type { BucketFilter, WorkspaceSummary } from "../../api";
 
 interface StatusTilesProps {
   summary: WorkspaceSummary | undefined;

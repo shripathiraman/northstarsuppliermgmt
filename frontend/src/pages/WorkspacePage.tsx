@@ -10,18 +10,18 @@ import {
   type ContractListItem,
   type UserSummary,
 } from "../api";
-import { ActivityFeed } from "../components/ActivityFeed";
-import { ApprovalsPanel } from "../components/ApprovalsPanel";
-import { ContractDetail } from "../components/ContractDetail";
-import { ContractList } from "../components/ContractList";
-import { CreateContractWizard } from "../components/CreateContractWizard";
-import { DocumentViewer } from "../components/DocumentViewer";
-import { ProfileMenu } from "../components/ProfileMenu";
-import { SearchBar } from "../components/SearchBar";
-import { Sidebar, type WorkspaceView } from "../components/Sidebar";
-import { StatusTiles } from "../components/StatusTiles";
-import { SuppliersView } from "../components/SuppliersView";
-import { UsersView } from "../components/UsersView";
+import { ActivityFeed } from "../components/contracts/ActivityFeed";
+import { ApprovalsPanel } from "../components/contracts/ApprovalsPanel";
+import { ContractDetail } from "../components/contracts/ContractDetail";
+import { ContractList } from "../components/contracts/ContractList";
+import { CreateContractWizard } from "../components/contracts/CreateContractWizard";
+import { DocumentViewer } from "../components/contracts/DocumentViewer";
+import { ProfileMenu } from "../components/layout/ProfileMenu";
+import { SearchBar } from "../components/common/SearchBar";
+import { Sidebar, type WorkspaceView } from "../components/layout/Sidebar";
+import { StatusTiles } from "../components/common/StatusTiles";
+import { SuppliersView } from "../components/suppliers/SuppliersView";
+import { UsersView } from "../components/users/UsersView";
 import {
   normalizePathname,
   resolveViewFromPath,

@@ -5,15 +5,15 @@ import {
   FileText,
   Pencil,
 } from "lucide-react";
-import type { ContractDetail as ContractDetailModel } from "../api";
-import { getCountryName } from "../utils/countries";
+import type { ContractDetail as ContractDetailModel } from "../../api";
+import { getCountryName } from "../../utils/countries";
 import {
   formatContractStatus,
   formatContractType,
   formatCurrency,
   formatDate,
   formatUserRole,
-} from "../utils/format";
+} from "../../utils/format";
 
 interface ContractDetailProps {
   contract: ContractDetailModel | undefined;

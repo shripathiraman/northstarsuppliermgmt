@@ -13,11 +13,11 @@ import {
   withRequestConcurrency,
   type Supplier,
   type SupplierStatus,
-} from "../api";
-import { isStaleVersionError } from "../utils/concurrency";
-import { getCountryName } from "../utils/countries";
-import { usePagedSearch } from "../utils/useDebouncedValue";
-import { PaginationBar } from "./PaginationBar";
+} from "../../api";
+import { isStaleVersionError } from "../../utils/concurrency";
+import { getCountryName } from "../../utils/countries";
+import { usePagedSearch } from "../../utils/useDebouncedValue";
+import { PaginationBar } from "../common/PaginationBar";
 import { QuickSupplierModal } from "./QuickSupplierModal";
 
 interface SuppliersViewProps {

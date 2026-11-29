@@ -13,11 +13,11 @@ import {
   withRequestConcurrency,
   type AdminUser,
   type UserRole,
-} from "../api";
-import { isStaleVersionError } from "../utils/concurrency";
-import { formatUserRole } from "../utils/format";
-import { usePagedSearch } from "../utils/useDebouncedValue";
-import { PaginationBar } from "./PaginationBar";
+} from "../../api";
+import { isStaleVersionError } from "../../utils/concurrency";
+import { formatUserRole } from "../../utils/format";
+import { usePagedSearch } from "../../utils/useDebouncedValue";
+import { PaginationBar } from "../common/PaginationBar";
 import { USER_ROLE_OPTIONS, UserModal } from "./UserModal";
 
 interface UsersViewProps {

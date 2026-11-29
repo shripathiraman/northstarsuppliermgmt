@@ -1,5 +1,5 @@
-import type { ActivityEvent } from "../api";
-import { formatDateTime } from "../utils/format";
+import type { ActivityEvent } from "../../api";
+import { formatDateTime } from "../../utils/format";
 
 interface ActivityFeedProps {
   events: ActivityEvent[] | undefined;

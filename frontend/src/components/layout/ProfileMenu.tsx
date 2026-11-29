@@ -1,7 +1,7 @@
 import { LogOut, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { UserSummary } from "../api";
-import { formatUserRole } from "../utils/format";
+import type { UserSummary } from "../../api";
+import { formatUserRole } from "../../utils/format";
 
 interface ProfileMenuProps {
   user: UserSummary;

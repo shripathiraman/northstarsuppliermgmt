@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
-import { CreateContractWizard } from "../components/CreateContractWizard";
+import { CreateContractWizard } from "../components/contracts/CreateContractWizard";
 
 function renderWizard() {
   const qc = new QueryClient({
