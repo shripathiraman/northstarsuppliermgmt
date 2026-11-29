@@ -1,10 +1,14 @@
 """Tests for US-12 / CC-03: in-app notifications and simulated email log."""
 
+from datetime import date
+
 import pytest
+from freezegun import freeze_time
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.contracts.models import Contract
+from app.notifications import service as notification_service
 from app.notifications.models import EmailLog, Notification
 from app.users.models import User
 
@@ -120,3 +124,103 @@ async def test_ac_12_2_returning_contract_notifies_owner_and_logs_email(
     assert "Security terms missing" in notes[0].body
     emails = await _emails_for(db_session, kavya, "CONTRACT_RETURNED")
     assert len(emails) == 1 and emails[0].status == "SIMULATED"
+
+
+async def test_ac_12_3_milestone_reminders_fire_once_per_threshold(db_session):
+    """AC-12.3: 90/60/30 reminders go to owner + next-action owner once; a re-run adds nothing."""
+    admin = await _user(db_session, "admin@northstar.test")
+    tom = await _user(db_session, "tom.becker@northstar.test")  # C2 owner (19 days to notice)
+    meera = await _user(db_session, "meera.iyer@northstar.test")  # C2 next-action owner
+    kavya = await _user(db_session, "kavya.rao@northstar.test")  # C1 (63d), C3 (84d), C4 (38d)
+
+    first = await notification_service.run_reminders(db_session, admin)
+    await db_session.flush()
+
+    assert first["run_date"] == date(2026, 11, 28)
+    assert first["is_monday"] is False
+    assert first["escalation_notifications"] == 0
+
+    tom_30 = await _notifications_for(db_session, tom, "NOTICE_REMINDER_30")
+    assert [n.dedupe_key.split(":")[0] for n in tom_30] == ["NOTICE_REMINDER_30"]
+    # Only the tightest crossed threshold fires (no 60/90 burst for a 19-day contract).
+    assert await _notifications_for(db_session, tom, "NOTICE_REMINDER_90") == []
+    assert len(await _notifications_for(db_session, meera, "NOTICE_REMINDER_30")) == 1
+    assert len(await _emails_for(db_session, meera, "NOTICE_REMINDER_30")) == 1
+    assert len(await _notifications_for(db_session, kavya, "NOTICE_REMINDER_90")) == 2  # C1, C3
+    assert len(await _notifications_for(db_session, kavya, "NOTICE_REMINDER_60")) == 1  # C4
+    assert first["milestone_notifications"] > 0
+
+    second = await notification_service.run_reminders(db_session, admin)
+    await db_session.flush()
+    assert second["milestone_notifications"] == 0
+    assert second["emails_logged"] == 0
+    assert second["duplicates_skipped"] == first["milestone_notifications"]
+    assert len(await _notifications_for(db_session, tom, "NOTICE_REMINDER_30")) == 1
+
+    # Expired contracts (C6) never get reminders.
+    c6 = await _contract(db_session, "NS-2026-0006")
+    c6_notes = await db_session.scalars(select(Notification).where(Notification.contract_id == c6.id))
+    assert list(c6_notes) == []
+
+
+async def test_ac_12_4_monday_escalation_to_procurement_and_admin_weekly(db_session):
+    """AC-12.4: On Mondays At-risk / overdue contracts escalate to Procurement & Admin once per ISO week."""
+    admin = await _user(db_session, "admin@northstar.test")
+    meera = await _user(db_session, "meera.iyer@northstar.test")
+    tom = await _user(db_session, "tom.becker@northstar.test")
+    c2 = await _contract(db_session, "NS-2026-0002")
+
+    with freeze_time("2026-11-30 09:00:00+00:00"):  # Monday, ISO week 49
+        result = await notification_service.run_reminders(db_session, admin)
+        await db_session.flush()
+        assert result["is_monday"] is True
+        assert result["escalation_notifications"] >= 2
+
+        again = await notification_service.run_reminders(db_session, admin)
+        await db_session.flush()
+        assert again["escalation_notifications"] == 0
+
+    for user in (meera, admin):
+        notes = await _notifications_for(db_session, user, "ESCALATION")
+        assert [n.contract_id for n in notes] == [c2.id]
+        assert notes[0].dedupe_key == f"ESCALATION:{c2.id}:2026-W49"
+        assert len(await _emails_for(db_session, user, "ESCALATION")) == 1
+    # Business owners are not escalation recipients.
+    assert await _notifications_for(db_session, tom, "ESCALATION") == []
+
+    with freeze_time("2026-12-07 09:00:00+00:00"):  # next Monday: escalates again
+        await notification_service.run_reminders(db_session, admin)
+        await db_session.flush()
+    meera_notes = [
+        n for n in await _notifications_for(db_session, meera, "ESCALATION") if n.contract_id == c2.id
+    ]
+    assert len(meera_notes) == 2  # (C4 also becomes At risk on 12-07; it is escalated separately)
+    newest = max(meera_notes, key=lambda n: n.dedupe_key)
+    assert newest.dedupe_key.endswith("2026-W50")
+    assert "overdue review" in newest.body  # Meera's C2 review was due 2026-12-03
+
+
+async def test_ac_12_6_escalation_respects_confidential_visibility(db_session):
+    """AC-12.6: A confidential At-risk contract escalates to Admin but not to unassigned Procurement."""
+    admin = await _user(db_session, "admin@northstar.test")
+    meera = await _user(db_session, "meera.iyer@northstar.test")
+    c7 = await _contract(db_session, "NS-2026-0007")
+    c7.expiry_date = date(2027, 1, 10)  # notice deadline 2026-10-12 -> overdue notice, At risk
+    await db_session.flush()
+
+    with freeze_time("2026-11-30 09:00:00+00:00"):
+        await notification_service.run_reminders(db_session, admin)
+        await db_session.flush()
+
+    admin_c7 = await db_session.scalars(
+        select(Notification).where(
+            Notification.user_id == admin.id,
+            Notification.contract_id == c7.id,
+            Notification.event_type == "ESCALATION",
+        )
+    )
+    assert len(list(admin_c7)) == 1
+    meera_c7 = await db_session.scalars(
+        select(EmailLog).where(EmailLog.to_user_id == meera.id, EmailLog.contract_id == c7.id)
+    )
+    assert list(meera_c7) == []

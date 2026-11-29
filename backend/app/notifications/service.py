@@ -6,14 +6,23 @@ email_log row (Q81 - no SMTP in V1). Both are deduplicated by (recipient, dedupe
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import date
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.buckets import business_today, sql_days_to_notice, sql_is_expired
 from app.contracts.models import Contract, ContractApproval
-from app.core.enums import ApprovalStatus
+from app.contracts.repository import visibility_predicate
+from app.core.audit import record_audit_event
+from app.core.enums import ApprovalStatus, AuditAction, UserRole
 from app.notifications import repository
 from app.users.models import User
+
+MILESTONE_THRESHOLDS = (30, 60, 90)  # checked tightest first (D2, Option A)
+AT_RISK_DAYS = 30
+ESCALATION_ROLES = (UserRole.PROCUREMENT, UserRole.ADMIN)
 
 EMAIL_SUBJECT_PREFIX = "[Northstar] "
 BODY_PREVIEW_LIMIT = 500
@@ -117,3 +126,158 @@ async def notify_contract_returned(
         ),
         dedupe_key=f"CONTRACT_RETURNED:{approval.id}:{contract.version}",
     )
+
+
+def milestone_threshold(days_to_notice: int) -> int | None:
+    """Return the tightest 90/60/30 threshold crossed, or None outside 0..90 days."""
+    if days_to_notice < 0:
+        return None
+    return next((t for t in MILESTONE_THRESHOLDS if days_to_notice <= t), None)
+
+
+class _RunCounters:
+    def __init__(self) -> None:
+        self.milestone = 0
+        self.escalation = 0
+        self.emails = 0
+        self.duplicates = 0
+
+    def add(self, result: NotifyResult, *, escalation: bool) -> None:
+        if result.notification_created:
+            if escalation:
+                self.escalation += 1
+            else:
+                self.milestone += 1
+        else:
+            self.duplicates += 1
+        if result.email_logged:
+            self.emails += 1
+
+
+async def _send_milestone_reminders(db: AsyncSession, today: date, counters: _RunCounters) -> None:
+    """S3: one reminder per contract per threshold to the owner and the next-action owner."""
+    days_col = sql_days_to_notice(today)
+    rows = (
+        await db.execute(
+            select(Contract, days_col.label("days"))
+            .where(not_(sql_is_expired(today)), days_col >= 0, days_col <= MILESTONE_THRESHOLDS[-1])
+            .order_by(Contract.notice_deadline.asc())
+        )
+    ).all()
+    users = await _active_users(
+        db,
+        [uid for c, _ in rows for uid in (c.owner_user_id, c.next_action_owner_id)],
+    )
+    for contract, days in rows:
+        threshold = milestone_threshold(int(days))
+        if threshold is None:
+            continue
+        recipient_ids = dict.fromkeys([contract.owner_user_id, contract.next_action_owner_id])
+        for uid in recipient_ids:
+            recipient = users.get(uid)
+            if recipient is None:
+                continue
+            result = await notify(
+                db,
+                recipient,
+                contract=contract,
+                event_type=f"NOTICE_REMINDER_{threshold}",
+                title=f"Notice deadline in {int(days)} days: {contract.contract_ref}",
+                body=(
+                    f"{contract.contract_ref} – {contract.title} reaches its notice deadline on "
+                    f"{contract.notice_deadline.isoformat()} ({threshold}-day reminder). "
+                    "Decide on renewal or termination before then."
+                ),
+                dedupe_key=(
+                    f"NOTICE_REMINDER_{threshold}:{contract.id}:"
+                    f"{contract.notice_deadline.isoformat()}"
+                ),
+            )
+            counters.add(result, escalation=False)
+
+
+def _escalation_body(contract: Contract, days: int, overdue_reviews: int) -> str:
+    reasons: list[str] = []
+    if days < 0:
+        reasons.append(f"notice deadline passed {-days} days ago ({contract.notice_deadline.isoformat()})")
+    elif days <= AT_RISK_DAYS:
+        reasons.append(f"notice deadline in {days} days ({contract.notice_deadline.isoformat()})")
+    if overdue_reviews:
+        plural = "s" if overdue_reviews > 1 else ""
+        reasons.append(f"{overdue_reviews} overdue review{plural}")
+    return f"{contract.contract_ref} – {contract.title} needs attention: {'; '.join(reasons)}."
+
+
+async def _send_monday_escalations(db: AsyncSession, today: date, counters: _RunCounters) -> None:
+    """S4: weekly escalation to Procurement & Admin, scoped by each recipient's visibility."""
+    days_col = sql_days_to_notice(today)
+    overdue_col = (
+        select(func.count(ContractApproval.id))
+        .where(
+            ContractApproval.contract_id == Contract.id,
+            ContractApproval.status.in_([ApprovalStatus.PENDING, ApprovalStatus.IN_REVIEW]),
+            ContractApproval.due_date < today,
+        )
+        .scalar_subquery()
+    )
+    candidate = (not_(sql_is_expired(today)), or_(days_col <= AT_RISK_DAYS, overdue_col > 0))
+    iso = today.isocalendar()
+    week = f"{iso.year}-W{iso.week:02d}"
+
+    recipients = (
+        await db.scalars(
+            select(User)
+            .where(User.role.in_(ESCALATION_ROLES), User.active.is_(True))
+            .order_by(User.email)
+        )
+    ).all()
+    for recipient in recipients:
+        rows = (
+            await db.execute(
+                select(Contract, days_col.label("days"), overdue_col.label("overdue"))
+                .where(*candidate, visibility_predicate(recipient))
+                .order_by(Contract.notice_deadline.asc())
+            )
+        ).all()
+        for contract, days, overdue in rows:
+            result = await notify(
+                db,
+                recipient,
+                contract=contract,
+                event_type="ESCALATION",
+                title=f"Escalation: {contract.contract_ref} needs attention",
+                body=_escalation_body(contract, int(days), int(overdue or 0)),
+                dedupe_key=f"ESCALATION:{contract.id}:{week}",
+            )
+            counters.add(result, escalation=True)
+
+
+async def run_reminders(
+    db: AsyncSession, actor: User, today: date | None = None
+) -> dict[str, Any]:
+    """S3 + S4: create due milestone reminders and (on Mondays) escalations; idempotent per dedupe_key."""
+    run_date = today or business_today()
+    is_monday = run_date.weekday() == 0
+    counters = _RunCounters()
+
+    await _send_milestone_reminders(db, run_date, counters)
+    if is_monday:
+        await _send_monday_escalations(db, run_date, counters)
+
+    summary: dict[str, Any] = {
+        "run_date": run_date,
+        "is_monday": is_monday,
+        "milestone_notifications": counters.milestone,
+        "escalation_notifications": counters.escalation,
+        "emails_logged": counters.emails,
+        "duplicates_skipped": counters.duplicates,
+    }
+    record_audit_event(
+        db,
+        entity_type="NOTIFICATION_JOB",
+        entity_id=actor.id,
+        action=AuditAction.REMINDERS_RUN,
+        actor_user_id=actor.id,
+        details={**summary, "run_date": run_date.isoformat()},
+    )
+    return summary
