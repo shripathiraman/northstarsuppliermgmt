@@ -39,7 +39,6 @@ async def list_contract_versions(
 
 @router.post("", response_model=ContractVersionOut, status_code=status.HTTP_201_CREATED)
 async def upload_contract_version(
-    contract_id: uuid.UUID,
     file: UploadFile = File(...),
     version_status: VersionStatus = Form(default=VersionStatus.DRAFT),
     is_signed: bool = Form(default=False),
@@ -47,6 +46,7 @@ async def upload_contract_version(
     if_match: str | None = Header(default=None, alias="If-Match"),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(WRITE_ROLES),
+    contract: Contract = Depends(valid_visible_contract),
     db: AsyncSession = Depends(get_db),
     storage: PostgresDocumentStorage = Depends(get_storage),
 ):
@@ -56,7 +56,7 @@ async def upload_contract_version(
         # Preserve existing 422 VERSION_APPROVAL_REQUIRES_REVIEW check before reading upload
         await version_service.upload_version(
             db,
-            contract_id=contract_id,
+            contract_id=contract.id,
             upload=file,
             version_status=version_status,
             is_signed=is_signed,
@@ -72,7 +72,7 @@ async def upload_contract_version(
     async def _exec():
         version = await version_service.upload_version(
             db,
-            contract_id=contract_id,
+            contract_id=contract.id,
             version_status=version_status,
             is_signed=is_signed,
             note=note,
@@ -82,7 +82,7 @@ async def upload_contract_version(
             commit=False,
             pre_read=pre_read,
         )
-        contract_ver = await db.scalar(select(Contract.version).where(Contract.id == contract_id))
+        contract_ver = await db.scalar(select(Contract.version).where(Contract.id == contract.id))
         headers = {"ETag": format_etag(int(contract_ver))} if contract_ver is not None else None
         return ContractVersionOut.model_validate(version), headers
 
@@ -90,7 +90,7 @@ async def upload_contract_version(
         db,
         actor=current_user,
         method="POST",
-        path=f"/api/v1/contracts/{contract_id}/versions",
+        path=f"/api/v1/contracts/{contract.id}/versions",
         idempotency_key=idempotency_key,
         request_hash=compute_request_hash(
             {

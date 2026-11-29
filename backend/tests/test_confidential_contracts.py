@@ -190,3 +190,75 @@ async def test_confidential_flag_change_is_audited_and_enforced(
     assert events[0].details.get("confidential") is False
     assert "confidential" in events[1].details.get("changed_fields", [])
     assert events[1].details.get("confidential") is True
+
+
+async def test_confidential_approvers_update_denied_with_404_and_audit(
+    client, db_session, auth_headers
+):
+    """Unassigned Procurement gets 404 + PERMISSION_DENIED on PUT /approvers for confidential C7."""
+    c7 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0007"))
+    meera = await db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    assert c7 is not None and meera is not None
+
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    resp = await client.put(
+        f"/api/v1/contracts/{c7.id}/approvers",
+        headers={**meera_hdr, "If-Match": f'"{c7.version}"'},
+        json={"approvers": [{"approver_user_id": str(meera.id), "approver_role": "PROCUREMENT"}]},
+    )
+    assert resp.status_code == 404
+    assert resp.json()["error"]["code"] == "CONTRACT_NOT_FOUND"
+
+    denials = list(
+        (
+            await db_session.scalars(
+                select(AuditEvent).where(
+                    AuditEvent.action == AuditAction.PERMISSION_DENIED,
+                    AuditEvent.actor_user_id == meera.id,
+                    AuditEvent.contract_id == c7.id,
+                )
+            )
+        ).all()
+    )
+    assert any(
+        ev.details.get("path") == f"/api/v1/contracts/{c7.id}/approvers"
+        and ev.details.get("method") == "PUT"
+        for ev in denials
+    )
+
+
+async def test_confidential_version_upload_denied_with_404_and_audit(
+    client, db_session, auth_headers
+):
+    """Unassigned Procurement gets 404 + PERMISSION_DENIED on POST /versions for confidential C7."""
+    c7 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0007"))
+    meera = await db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    assert c7 is not None and meera is not None
+
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+    resp = await client.post(
+        f"/api/v1/contracts/{c7.id}/versions",
+        headers={**meera_hdr, "If-Match": f'"{c7.version}"'},
+        data={"version_status": "DRAFT"},
+        files={"file": ("Sneak_v2.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert resp.status_code == 404
+    assert resp.json()["error"]["code"] == "CONTRACT_NOT_FOUND"
+
+    denials = list(
+        (
+            await db_session.scalars(
+                select(AuditEvent).where(
+                    AuditEvent.action == AuditAction.PERMISSION_DENIED,
+                    AuditEvent.actor_user_id == meera.id,
+                    AuditEvent.contract_id == c7.id,
+                )
+            )
+        ).all()
+    )
+    assert any(
+        ev.details.get("path") == f"/api/v1/contracts/{c7.id}/versions"
+        and ev.details.get("method") == "POST"
+        for ev in denials
+    )

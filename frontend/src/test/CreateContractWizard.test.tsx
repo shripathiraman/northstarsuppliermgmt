@@ -5,13 +5,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
 import { CreateContractWizard } from "../components/contracts/CreateContractWizard";
 
-function renderWizard() {
+function renderWizard(props: { canSetConfidential?: boolean } = {}) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={qc}>
-      <CreateContractWizard onCancel={vi.fn()} onComplete={vi.fn()} />
+      <CreateContractWizard
+        onCancel={vi.fn()}
+        onComplete={vi.fn()}
+        canSetConfidential={props.canSetConfidential}
+      />
     </QueryClientProvider>,
   );
 }
@@ -461,5 +465,46 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
 
     expect(createSpy).not.toHaveBeenCalled();
     expect(screen.getByText("Please select a contract category.")).toBeInTheDocument();
+  });
+
+  it("shows Confidential checkbox when allowed and sends confidential: true when checked", async () => {
+    const user = userEvent.setup();
+    const createSpy = vi.spyOn(api, "createContract").mockRejectedValue(
+      new Error("stop after payload check"),
+    );
+
+    renderWizard({ canSetConfidential: true });
+    await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+
+    const checkbox = screen.getByLabelText(/Confidential/);
+    expect(checkbox).not.toBeChecked();
+    await user.click(checkbox);
+    expect(checkbox).toBeChecked();
+
+    await user.type(screen.getByLabelText("Contract title *"), "NDA Counsel Retainer");
+    await user.click(screen.getByLabelText("Supplier (active) *"));
+    await user.click(screen.getByRole("option", { name: /Orbit Logistics/ }));
+    await user.click(screen.getByLabelText("Contract owner *"));
+    await user.click(screen.getByRole("option", { name: /Kavya Rao/ }));
+    await user.type(screen.getByLabelText("Start date *"), "2026-01-01");
+    await user.type(screen.getByLabelText("Expiry date *"), "2027-12-31");
+
+    await user.click(screen.getByRole("button", { name: "Save & Continue to Document" }));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "NDA Counsel Retainer",
+        confidential: true,
+      }),
+    );
+  });
+
+  it("hides Confidential checkbox when canSetConfidential is false", async () => {
+    renderWizard({ canSetConfidential: false });
+    await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
+
+    expect(screen.queryByLabelText(/Confidential/)).not.toBeInTheDocument();
   });
 });

@@ -1,7 +1,5 @@
 """Contract list, registration, detail, update, and activity routes."""
 
-import uuid
-
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 

@@ -774,23 +774,23 @@ export function CreateContractWizard({
 
               {canSetConfidential && (
                 <div className="sm:col-span-2">
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3 py-2.5">
+                  <div className="flex items-start gap-2.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3 py-2.5">
                     <input
                       id="c-confidential"
                       type="checkbox"
                       checked={confidential}
                       onChange={(e) => setConfidential(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-[var(--color-border)] accent-[var(--color-accent)]"
+                      className="mt-0.5 h-4 w-4 cursor-pointer rounded border-[var(--color-border)] accent-[var(--color-accent)]"
                     />
-                    <span className="text-xs">
+                    <label htmlFor="c-confidential" className="cursor-pointer text-xs">
                       <span className="block font-semibold text-[var(--color-foreground)]">
                         Confidential
                       </span>
                       <span className="mt-0.5 block text-[var(--color-muted-foreground)]">
                         Restrict access to the owner, creator, assigned approvers, and Admin.
                       </span>
-                    </span>
-                  </label>
+                    </label>
+                  </div>
                 </div>
               )}
 

@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type * as api from "../api";
 import { ContractDetail } from "../components/contracts/ContractDetail";
+import { ContractList } from "../components/contracts/ContractList";
 
 const KAVYA: api.UserSummary = {
   id: "u5",
@@ -90,5 +91,74 @@ describe("ContractDetail category and legacy SharePoint location (AC-8.31, AC-8.
   it("never renders a non-https value as a link", () => {
     renderDetail(buildContract({ source_reference: "javascript:alert(1)" }));
     expect(screen.queryByRole("link", { name: /Legacy SharePoint folder/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("Confidential contract badges", () => {
+  it("shows the Confidential badge in ContractDetail only when confidential is true", () => {
+    const { rerender } = renderDetail(buildContract({ confidential: true }));
+    expect(screen.getByText("Confidential")).toBeInTheDocument();
+
+    rerender(
+      <ContractDetail
+        contract={buildContract({ confidential: false })}
+        isLoading={false}
+        isError={false}
+        isNotFound={false}
+        hasAnyContracts
+        onViewSource={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("Confidential")).not.toBeInTheDocument();
+  });
+
+  it("shows the Confidential badge in ContractList only for confidential rows", () => {
+    const items: api.ContractListItem[] = [
+      {
+        id: "c7",
+        contract_ref: "NS-2026-0007",
+        title: "Lexis Legal – Outside Counsel Retainer",
+        supplier_name: "Lexis Legal",
+        notice_deadline: "2027-02-01",
+        days_to_notice: 65,
+        bucket: "DUE_SOON",
+        awaiting_me: false,
+        status: "IN_REVIEW",
+        confidential: true,
+      },
+      {
+        id: "c1",
+        contract_ref: "NS-2026-0001",
+        title: "Apex IT Services – Support Renewal",
+        supplier_name: "Apex IT Services",
+        notice_deadline: "2027-01-30",
+        days_to_notice: 63,
+        bucket: "DUE_SOON",
+        awaiting_me: false,
+        status: "IN_REVIEW",
+        confidential: false,
+      },
+    ];
+
+    render(
+      <ContractList
+        items={items}
+        total={2}
+        selectedId="c7"
+        activeSearch=""
+        activeBucket={null}
+        isLoading={false}
+        isError={false}
+        isLoadingMore={false}
+        onSelect={vi.fn()}
+        onLoadMore={vi.fn()}
+        onClearSearch={vi.fn()}
+        onRetry={vi.fn()}
+      />,
+    );
+
+    const badges = screen.getAllByTitle("Confidential contract");
+    expect(badges).toHaveLength(1);
+    expect(badges[0]).toHaveTextContent("Confidential");
   });
 });

@@ -220,6 +220,30 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 
 **Then** the response still contains exactly C1 and C2
 
+#### AC-1.16 [API] (S) Confidential contracts are hidden from unassigned users in both visibility modes
+
+**Given** a confidential contract (such as C7, owned by Kavya with Nina as assigned approver) and Meera (Procurement, unassigned) in either `VISIBILITY_MODE=ALL` or `VISIBILITY_MODE=SCOPED`
+
+**When** Meera lists or searches contracts, or calls `GET`, `PATCH`, `PUT /approvers`, `POST /versions`, or `GET /versions/{id}/file` on C7
+
+**Then** C7 is omitted from list/search results, and each direct endpoint returns 404 `CONTRACT_NOT_FOUND` with a `PERMISSION_DENIED` audit event
+
+#### AC-1.17 [API] (S) Confidential contract is visible to Admin, owner, creator, and assigned approvers
+
+**Given** a confidential contract
+
+**When** the Admin, the contract owner, the creator, or an assigned approver lists, searches, or opens the contract or its document versions
+
+**Then** the contract is returned with `confidential: true`
+
+#### AC-1.18 [API] (S) Toggling confidential flag is audited and immediately enforced
+
+**Given** Admin updates a contract's `confidential` flag via `PATCH /api/v1/contracts/{id}`
+
+**When** the update succeeds
+
+**Then** a `CONTRACT_UPDATED` audit event records `"confidential"` in `changed_fields` with the new boolean value, and unassigned users immediately lose (or regain) visibility
+
 ---
 
 ## US-2 Status summary tiles
@@ -1299,6 +1323,22 @@ Search matches **contract reference, contract title and supplier name**, case-in
 **When** the same body is sent again with key K
 
 **Then** the API returns the original 201 body with the same `contract_ref` and the header `Idempotency-Replayed: true`, and only one contract exists
+
+#### AC-8.33 [UI] (P) Wizard step 1 lets Procurement and Admin mark a contract as confidential
+
+**Given** a Procurement or Admin user is on step 1 of the Create Contract wizard
+
+**When** they check "Confidential" and submit step 1
+
+**Then** `POST /api/v1/contracts` is called with `confidential: true` (and the checkbox is hidden when `canSetConfidential` is false)
+
+#### AC-8.34 [UI] (P) Confidential badge appears in the contract list and detail panel
+
+**Given** a contract with `confidential: true`
+
+**When** the contract is rendered in the contract list and detail panel
+
+**Then** both display a "Confidential" badge, whereas non-confidential contracts do not
 
 ---
 

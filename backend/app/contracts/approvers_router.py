@@ -1,7 +1,5 @@
 """Contract approvers routes."""
 
-import uuid
-
 from fastapi import APIRouter, Depends, Header, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,11 +34,11 @@ async def get_contract_approvers(
 
 @router.put("", response_model=list[ApprovalOut])
 async def put_contract_approvers(
-    contract_id: uuid.UUID,
     payload: ApproversPutRequest,
     if_match: str | None = Header(default=None, alias="If-Match"),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(WRITE_ROLES),
+    contract: Contract = Depends(valid_visible_contract),
     db: AsyncSession = Depends(get_db),
 ):
     """Replace the approver list for a contract (PROCUREMENT, ADMIN)."""
@@ -49,13 +47,13 @@ async def put_contract_approvers(
     async def _exec():
         approvals = await approver_service.replace_approvers(
             db,
-            contract_id,
+            contract.id,
             payload.approvers,
             current_user,
             expected_version=expected_version,
             commit=False,
         )
-        contract_ver = await db.scalar(select(Contract.version).where(Contract.id == contract_id))
+        contract_ver = await db.scalar(select(Contract.version).where(Contract.id == contract.id))
         headers = {"ETag": format_etag(int(contract_ver))} if contract_ver is not None else None
         return [ApprovalOut.model_validate(a) for a in approvals], headers
 
@@ -63,7 +61,7 @@ async def put_contract_approvers(
         db,
         actor=current_user,
         method="PUT",
-        path=f"/api/v1/contracts/{contract_id}/approvers",
+        path=f"/api/v1/contracts/{contract.id}/approvers",
         idempotency_key=idempotency_key,
         request_hash=compute_request_hash(
             {"if_match": expected_version, "body": payload.model_dump(mode="json")}
