@@ -386,3 +386,185 @@ async def test_ac_13_6_resubmit_after_return_and_r2_on_contract_approvals(
     )
     assert r2_contract.status_code == 422
     assert r2_contract.json()["error"]["code"] == "RETURN_REASON_REQUIRED"
+
+
+async def _prepare_all_done_c8_case(client, db_session, auth_headers, starter_email="meera.iyer@northstar.test"):
+    c8, case = await _start_c8_renewal(client, db_session, auth_headers, starter_email=starter_email)
+    daniel = await _user(db_session, "daniel.weber@northstar.test")
+    sofia = await _user(db_session, "sofia.marques@northstar.test")
+    ver = await db_session.scalar(
+        select(ContractVersion).where(ContractVersion.contract_id == c8.id)
+    )
+    assert ver is not None
+
+    assigned = (
+        await client.put(
+            f"/api/v1/renewals/{case['id']}/reviewers",
+            json={
+                "reviewers": [
+                    {"user_id": str(sofia.id), "role": "FINANCE"},
+                    {"user_id": str(daniel.id), "role": "LEGAL"},
+                ]
+            },
+            headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{case["version"]}"'},
+        )
+    ).json()
+
+    v = assigned["version"]
+    for email in ("sofia.marques@northstar.test", "daniel.weber@northstar.test"):
+        r = await client.post(
+            f"/api/v1/renewals/{case['id']}/reviews/decision",
+            json={"decision": "DONE", "expected_version_id": str(ver.id)},
+            headers={**auth_headers(email), "If-Match": f'"{v}"'},
+        )
+        assert r.status_code == 200, r.text
+        v = r.json()["version"]
+    return c8, r.json(), ver
+
+
+async def test_ac_13_7_recommendation_owner_and_reviews_done_guards(
+    client, db_session, auth_headers
+):
+    """AC-13.7: Recommendation only by owner and only after all reviews DONE."""
+    c8, case = await _start_c8_renewal(client, db_session, auth_headers)
+    daniel = await _user(db_session, "daniel.weber@northstar.test")
+    sofia = await _user(db_session, "sofia.marques@northstar.test")
+    ver = await db_session.scalar(
+        select(ContractVersion).where(ContractVersion.contract_id == c8.id)
+    )
+    assert ver is not None
+
+    assigned = (
+        await client.put(
+            f"/api/v1/renewals/{case['id']}/reviewers",
+            json={
+                "reviewers": [
+                    {"user_id": str(sofia.id), "role": "FINANCE"},
+                    {"user_id": str(daniel.id), "role": "LEGAL"},
+                ]
+            },
+            headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{case["version"]}"'},
+        )
+    ).json()
+
+    # Cannot recommend before reviews are DONE (409)
+    not_done = await client.post(
+        f"/api/v1/renewals/{case['id']}/recommendation",
+        json={"recommendation": "RENEW", "reason": "Too early"},
+        headers={**auth_headers("kavya.rao@northstar.test"), "If-Match": f'"{assigned["version"]}"'},
+    )
+    assert not_done.status_code == 409
+    assert not_done.json()["error"]["code"] == "REVIEWS_NOT_COMPLETE"
+
+    # Complete reviews
+    v = assigned["version"]
+    for email in ("sofia.marques@northstar.test", "daniel.weber@northstar.test"):
+        r = await client.post(
+            f"/api/v1/renewals/{case['id']}/reviews/decision",
+            json={"decision": "DONE", "expected_version_id": str(ver.id)},
+            headers={**auth_headers(email), "If-Match": f'"{v}"'},
+        )
+        v = r.json()["version"]
+
+    # Non-owner cannot recommend (403)
+    non_owner = await client.post(
+        f"/api/v1/renewals/{case['id']}/recommendation",
+        json={"recommendation": "RENEW", "reason": "Meera cannot recommend"},
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{v}"'},
+    )
+    assert non_owner.status_code == 403
+
+    # Owner recommends RENEW
+    rec = await client.post(
+        f"/api/v1/renewals/{case['id']}/recommendation",
+        json={"recommendation": "RENEW", "reason": "Critical IT support; extend 1 year"},
+        headers={**auth_headers("kavya.rao@northstar.test"), "If-Match": f'"{v}"'},
+    )
+    assert rec.status_code == 200, rec.text
+    assert rec.json()["recommendation"] == "RENEW"
+
+
+async def test_ac_13_8_final_decision_r1_b3_renew_and_double_decision_guard(
+    client, db_session, auth_headers
+):
+    """AC-13.8: Starter Procurement may decide (B3); reviewer -> 403; RENEW updates expiry; 2nd -> 409."""
+    c8, case, _ = await _prepare_all_done_c8_case(
+        client, db_session, auth_headers, starter_email="meera.iyer@northstar.test"
+    )
+    rec = (
+        await client.post(
+            f"/api/v1/renewals/{case['id']}/recommendation",
+            json={"recommendation": "RENEW", "reason": "Extend 12 months"},
+            headers={**auth_headers("kavya.rao@northstar.test"), "If-Match": f'"{case["version"]}"'},
+        )
+    ).json()
+
+    # Reviewer (Daniel) cannot decide (403)
+    rev_decide = await client.post(
+        f"/api/v1/renewals/{case['id']}/decision",
+        json={
+            "decision": "RENEW",
+            "reason": "Self-decision",
+            "new_expiry_date": "2028-01-31",
+        },
+        headers={**auth_headers("daniel.weber@northstar.test"), "If-Match": f'"{rec["version"]}"'},
+    )
+    assert rev_decide.status_code == 403
+
+    # Starter who is Procurement (Meera, B3) records final RENEW decision
+    decided = await client.post(
+        f"/api/v1/renewals/{case['id']}/decision",
+        json={
+            "decision": "RENEW",
+            "reason": "Approved 12-month renewal with 60-day notice",
+            "new_expiry_date": "2028-01-31",
+            "new_notice_period_days": 60,
+        },
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{rec["version"]}"'},
+    )
+    assert decided.status_code == 200, decided.text
+    dec_body = decided.json()
+    assert dec_body["status"] == "DECIDED"
+    assert dec_body["decision"] == "RENEW"
+
+    # Contract expiry_date and notice_deadline updated (R4)
+    detail = (
+        await client.get(
+            f"/api/v1/contracts/{c8.id}", headers=auth_headers("meera.iyer@northstar.test")
+        )
+    ).json()
+    assert detail["expiry_date"] == "2028-01-31"
+    assert detail["notice_deadline"] == "2027-12-02"
+
+    # Double decision -> 409 RENEWAL_ALREADY_DECIDED
+    dup = await client.post(
+        f"/api/v1/renewals/{case['id']}/decision",
+        json={
+            "decision": "RENEGOTIATE",
+            "reason": "Duplicate decision",
+        },
+        headers={**auth_headers("admin@northstar.test"), "If-Match": f'"{dec_body["version"]}"'},
+    )
+    assert dup.status_code == 409
+    assert dup.json()["error"]["code"] == "RENEWAL_ALREADY_DECIDED"
+
+
+async def test_ac_13_9_renegotiate_and_terminate_decisions(
+    client, db_session, auth_headers
+):
+    """AC-13.9: RENEGOTIATE closes case with next action; TERMINATE sets Send termination notice."""
+    c8, case, _ = await _prepare_all_done_c8_case(client, db_session, auth_headers)
+    reneg = await client.post(
+        f"/api/v1/renewals/{case['id']}/decision",
+        json={"decision": "RENEGOTIATE", "reason": "Benchmarking rates first"},
+        headers={**auth_headers("admin@northstar.test"), "If-Match": f'"{case["version"]}"'},
+    )
+    assert reneg.status_code == 200, reneg.text
+    assert reneg.json()["status"] == "DECIDED"
+
+    detail = (
+        await client.get(
+            f"/api/v1/contracts/{c8.id}", headers=auth_headers("meera.iyer@northstar.test")
+        )
+    ).json()
+    assert detail["next_action"]["text"] == "Renegotiate terms - upload new draft"

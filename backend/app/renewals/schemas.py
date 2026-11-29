@@ -35,6 +35,18 @@ class RenewalReviewDecisionRequest(StrictSchema):
     expected_version_id: uuid.UUID
 
 
+class RenewalRecommendationRequest(StrictSchema):
+    recommendation: RenewalDecision
+    reason: str = Field(..., min_length=1, max_length=2000)
+
+
+class RenewalFinalDecisionRequest(StrictSchema):
+    decision: RenewalDecision
+    reason: str = Field(..., min_length=1, max_length=2000)
+    new_expiry_date: date | None = None
+    new_notice_period_days: int | None = Field(default=None, ge=0)
+
+
 class RenewalReviewOut(StrictSchema):
     model_config = ConfigDict(from_attributes=True)
 

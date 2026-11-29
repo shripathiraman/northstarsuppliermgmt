@@ -1,6 +1,6 @@
 """Business logic for the contract renewal workflow (CC-04)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +14,7 @@ from app.core.enums import (
     AuditAction,
     ContractStatus,
     RenewalCaseStatus,
+    RenewalDecision,
     UserRole,
 )
 from app.core.exceptions import AppError
@@ -435,6 +436,226 @@ async def resubmit_renewal(
         title=f"Renewal resubmitted for review: {contract.contract_ref}",
         body=f"The renewal for {contract.title} has been resubmitted for review.",
         dedupe_prefix=f"RENEWAL_RESUBMITTED:{case.id}:v{case.version}",
+    )
+
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    loaded = await repository.get_renewal_case_by_id(db, case.id)
+    return loaded or case
+
+
+async def submit_recommendation(
+    db: AsyncSession,
+    *,
+    case: RenewalCase,
+    contract: Contract,
+    recommendation: RenewalDecision,
+    reason: str,
+    actor: User,
+    expected_version: int,
+    request_path: str,
+    request_method: str,
+    commit: bool = True,
+) -> RenewalCase:
+    """Record the contract owner's recommendation once all reviews are DONE (T3)."""
+    if contract.owner_user_id != actor.id:
+        await record_permission_denied(
+            db,
+            actor=actor,
+            method=request_method,
+            path=request_path,
+            status_code=403,
+            error_code="FORBIDDEN",
+            reason="Only the contract owner can submit a renewal recommendation",
+            entity_type="RENEWAL_CASE",
+            entity_id=case.id,
+            contract_id=contract.id,
+        )
+        raise AppError(
+            403,
+            "FORBIDDEN",
+            "Only the contract owner can submit a renewal recommendation",
+        )
+
+    check_expected_version(case.version, expected_version, entity_label="RenewalCase")
+    if case.status != RenewalCaseStatus.IN_REVIEW.value:
+        raise AppError(
+            409,
+            "INVALID_STATUS",
+            f"Cannot recommend when renewal case is {case.status}",
+        )
+    if not case.reviews or not all(r.status == ApprovalStatus.DONE for r in case.reviews):
+        raise AppError(
+            409,
+            "REVIEWS_NOT_COMPLETE",
+            "All renewal reviews must be DONE before submitting a recommendation",
+        )
+
+    cleaned_reason = reason.strip()
+    if not cleaned_reason:
+        raise AppError(422, "VALIDATION_ERROR", "Recommendation reason cannot be blank")
+
+    case.recommendation = recommendation.value
+    case.recommendation_reason = cleaned_reason
+    case.recommended_by = actor.id
+    case.recommended_at = datetime.now(UTC)
+    case.version += 1
+
+    record_audit_event(
+        db,
+        entity_type="RENEWAL_CASE",
+        entity_id=case.id,
+        contract_id=contract.id,
+        action=AuditAction.RENEWAL_RECOMMENDED,
+        actor_user_id=actor.id,
+        details={"recommendation": recommendation.value, "reason": cleaned_reason},
+    )
+
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    loaded = await repository.get_renewal_case_by_id(db, case.id)
+    return loaded or case
+
+
+def _apply_final_decision_to_contract(
+    contract: Contract,
+    *,
+    decision: RenewalDecision,
+    new_expiry_date: date | None,
+    new_notice_period_days: int | None,
+    actor: User,
+) -> None:
+    if decision == RenewalDecision.RENEW:
+        if new_expiry_date is None or new_expiry_date <= contract.expiry_date:
+            raise AppError(
+                422,
+                "VALIDATION_ERROR",
+                "RENEW requires new_expiry_date strictly after the current expiry_date",
+                details=[{"field": "new_expiry_date", "issue": "must be after current expiry_date"}],
+            )
+        contract.expiry_date = new_expiry_date
+        if new_notice_period_days is not None:
+            contract.notice_period_days = new_notice_period_days
+        contract.next_action_text = "Upload signed renewal copy"
+        contract.next_action_owner_id = contract.owner_user_id
+    elif decision == RenewalDecision.TERMINATE:
+        contract.next_action_text = "Send termination notice"
+        contract.next_action_owner_id = actor.id
+    else:
+        contract.next_action_text = "Renegotiate terms - upload new draft"
+        contract.next_action_owner_id = contract.owner_user_id
+    contract.version += 1
+
+
+async def submit_final_decision(
+    db: AsyncSession,
+    *,
+    case: RenewalCase,
+    contract: Contract,
+    decision: RenewalDecision,
+    reason: str,
+    new_expiry_date: date | None,
+    new_notice_period_days: int | None,
+    actor: User,
+    expected_version: int,
+    request_path: str,
+    request_method: str,
+    commit: bool = True,
+) -> RenewalCase:
+    """Record authorised final renewal decision (R1, R4, B3, Q64)."""
+    if case.status == RenewalCaseStatus.DECIDED.value or case.decision is not None:
+        raise AppError(
+            409,
+            "RENEWAL_ALREADY_DECIDED",
+            "Final renewal decision has already been recorded",
+        )
+
+    reviewer_ids = {r.reviewer_user_id for r in case.reviews}
+    if actor.id == case.recommended_by or actor.id in reviewer_ids:
+        await record_permission_denied(
+            db,
+            actor=actor,
+            method=request_method,
+            path=request_path,
+            status_code=403,
+            error_code="SELF_DECISION_NOT_ALLOWED",
+            reason="Recommending owner or renewal reviewers cannot record the final decision",
+            entity_type="RENEWAL_CASE",
+            entity_id=case.id,
+            contract_id=contract.id,
+        )
+        raise AppError(
+            403,
+            "SELF_DECISION_NOT_ALLOWED",
+            "The recommending owner or a renewal reviewer cannot record the final decision",
+        )
+
+    check_expected_version(case.version, expected_version, entity_label="RenewalCase")
+    if case.status != RenewalCaseStatus.IN_REVIEW.value:
+        raise AppError(
+            409,
+            "INVALID_STATUS",
+            f"Cannot decide when renewal case is {case.status}",
+        )
+    if not case.reviews or not all(r.status == ApprovalStatus.DONE for r in case.reviews):
+        raise AppError(
+            409,
+            "REVIEWS_NOT_COMPLETE",
+            "All renewal reviews must be DONE before recording a final decision",
+        )
+
+    cleaned_reason = reason.strip()
+    if not cleaned_reason:
+        raise AppError(422, "VALIDATION_ERROR", "Decision reason cannot be blank")
+
+    _apply_final_decision_to_contract(
+        contract,
+        decision=decision,
+        new_expiry_date=new_expiry_date,
+        new_notice_period_days=new_notice_period_days,
+        actor=actor,
+    )
+
+    case.status = RenewalCaseStatus.DECIDED.value
+    case.decision = decision.value
+    case.decision_reason = cleaned_reason
+    case.decided_by = actor.id
+    case.decided_at = datetime.now(UTC)
+    case.new_expiry_date = new_expiry_date if decision == RenewalDecision.RENEW else None
+    case.new_notice_period_days = (
+        new_notice_period_days if decision == RenewalDecision.RENEW else None
+    )
+    case.version += 1
+
+    record_audit_event(
+        db,
+        entity_type="RENEWAL_CASE",
+        entity_id=case.id,
+        contract_id=contract.id,
+        action=AuditAction.RENEWAL_DECIDED,
+        actor_user_id=actor.id,
+        details={
+            "decision": decision.value,
+            "reason": cleaned_reason,
+            "new_expiry_date": str(new_expiry_date) if new_expiry_date else None,
+            "new_notice_period_days": new_notice_period_days,
+        },
+    )
+
+    procurement_ids = await repository.get_active_procurement_user_ids(db)
+    recipients = [contract.owner_user_id, *[r.reviewer_user_id for r in case.reviews], *procurement_ids]
+    await _notify_user_ids(
+        db,
+        recipients,
+        contract=contract,
+        event_type="RENEWAL_DECIDED",
+        title=f"Renewal decision recorded ({decision.value}): {contract.contract_ref}",
+        body=f"Final decision {decision.value} recorded by {actor.full_name}: {cleaned_reason}",
+        dedupe_prefix=f"RENEWAL_DECIDED:{case.id}",
     )
 
     if commit:

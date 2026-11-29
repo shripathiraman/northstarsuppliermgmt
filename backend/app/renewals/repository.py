@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.contracts.models import ContractVersion
-from app.core.enums import RenewalCaseStatus
+from app.core.enums import RenewalCaseStatus, UserRole
 from app.renewals.models import RenewalCase, RenewalReview
 from app.users.models import User
 
@@ -75,6 +75,13 @@ async def get_active_users_by_ids(
         )
     ).all()
     return {u.id: u for u in rows}
+
+
+async def get_active_procurement_user_ids(db: AsyncSession) -> list[uuid.UUID]:
+    stmt = select(User.id).where(
+        User.role == UserRole.PROCUREMENT, User.active.is_(True)
+    )
+    return list((await db.scalars(stmt)).all())
 
 
 async def replace_case_reviews(

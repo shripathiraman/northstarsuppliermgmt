@@ -19,6 +19,8 @@ from app.renewals.dependencies import valid_visible_renewal_case
 from app.renewals.models import RenewalCase
 from app.renewals.schemas import (
     RenewalCaseOut,
+    RenewalFinalDecisionRequest,
+    RenewalRecommendationRequest,
     RenewalReviewDecisionRequest,
     RenewalReviewersPutRequest,
     StartRenewalRequest,
@@ -207,6 +209,94 @@ async def resubmit_renewal_case(
         path=f"/api/v1/renewals/{case.id}/resubmit",
         idempotency_key=idempotency_key,
         request_hash=compute_request_hash({"if_match": expected_version}),
+        status_code=status.HTTP_200_OK,
+        execute=_exec,
+    )
+
+
+@router.post("/renewals/{renewal_id}/recommendation", response_model=RenewalCaseOut)
+async def post_renewal_recommendation(
+    payload: RenewalRecommendationRequest,
+    request: Request,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    current_user: User = Depends(get_current_user),
+    resolved: tuple[RenewalCase, Contract] = Depends(valid_visible_renewal_case),
+    db: AsyncSession = Depends(get_db),
+):
+    """Record contract owner's recommendation after all reviews are DONE (T3)."""
+    case, contract = resolved
+    expected_version = parse_if_match(if_match)
+
+    async def _exec():
+        updated = await service.submit_recommendation(
+            db,
+            case=case,
+            contract=contract,
+            recommendation=payload.recommendation,
+            reason=payload.reason,
+            actor=current_user,
+            expected_version=expected_version,
+            request_path=request.url.path,
+            request_method=request.method,
+            commit=False,
+        )
+        return RenewalCaseOut.model_validate(updated), {"ETag": format_etag(updated.version)}
+
+    return await run_idempotent(
+        db,
+        actor=current_user,
+        method="POST",
+        path=f"/api/v1/renewals/{case.id}/recommendation",
+        idempotency_key=idempotency_key,
+        request_hash=compute_request_hash(
+            {"if_match": expected_version, "body": payload.model_dump(mode="json")}
+        ),
+        status_code=status.HTTP_200_OK,
+        execute=_exec,
+    )
+
+
+@router.post("/renewals/{renewal_id}/decision", response_model=RenewalCaseOut)
+async def post_renewal_decision(
+    payload: RenewalFinalDecisionRequest,
+    request: Request,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    current_user: User = Depends(PROCUREMENT_ADMIN),
+    resolved: tuple[RenewalCase, Contract] = Depends(valid_visible_renewal_case),
+    db: AsyncSession = Depends(get_db),
+):
+    """Record authorised final renewal decision (R1, R4, B3)."""
+    case, contract = resolved
+    expected_version = parse_if_match(if_match)
+
+    async def _exec():
+        updated = await service.submit_final_decision(
+            db,
+            case=case,
+            contract=contract,
+            decision=payload.decision,
+            reason=payload.reason,
+            new_expiry_date=payload.new_expiry_date,
+            new_notice_period_days=payload.new_notice_period_days,
+            actor=current_user,
+            expected_version=expected_version,
+            request_path=request.url.path,
+            request_method=request.method,
+            commit=False,
+        )
+        return RenewalCaseOut.model_validate(updated), {"ETag": format_etag(updated.version)}
+
+    return await run_idempotent(
+        db,
+        actor=current_user,
+        method="POST",
+        path=f"/api/v1/renewals/{case.id}/decision",
+        idempotency_key=idempotency_key,
+        request_hash=compute_request_hash(
+            {"if_match": expected_version, "body": payload.model_dump(mode="json")}
+        ),
         status_code=status.HTTP_200_OK,
         execute=_exec,
     )
