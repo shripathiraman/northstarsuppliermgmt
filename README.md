@@ -29,17 +29,21 @@ nothstarsuppliermgmt/
 │   ├── pyproject.toml      # Ruff & Pytest configuration
 │   ├── requirements.txt
 │   └── seed.py             # Idempotent seed script (8 users, 6 suppliers, 6 contracts, synthetic docs)
+├── design-system/          # ui-ux-pro-max design system (northstar/MASTER.md & pages/*.md)
 ├── frontend/               # React + TypeScript + Vite + Tailwind CSS + TanStack React Query
 │   ├── public/             # Northstar SVG favicon
 │   ├── src/
 │   │   ├── api/            # client.ts, auth.ts, contracts.ts, suppliers.ts, users.ts
-│   │   ├── components/     # Sidebar, StatusTiles, SearchBar, ContractList, ContractDetail,
-│   │   │                   # ApprovalsPanel, ActivityFeed, DocumentViewer, CreateContractWizard,
-│   │   │                   # SuppliersView, QuickSupplierModal, UsersView, UserModal,
-│   │   │                   # SearchableSelect, FieldError
+│   │   ├── components/
+│   │   │   ├── common/     # FieldError, PaginationBar, SearchBar, SearchableSelect, StatusTiles
+│   │   │   ├── contracts/  # ActivityFeed, ApprovalsPanel, ContractDetail, ContractList,
+│   │   │   │               # CreateContractWizard/ (WizardHeader, Step2VersionUpload, Step3ApproversReview), DocumentViewer
+│   │   │   ├── layout/     # ProfileMenu, Sidebar
+│   │   │   ├── suppliers/  # QuickSupplierModal, SuppliersView
+│   │   │   └── users/      # UserModal, UsersView
 │   │   ├── pages/          # LoginPage, WorkspacePage
-│   │   ├── test/           # Vitest + Testing Library UI test suite
-│   │   └── utils/          # Date, currency, role, status formatters, ISO country list/validation, required-field & email validation, error formatting
+│   │   ├── test/           # Vitest + Testing Library UI test suite (9 files, 41 tests)
+│   │   └── utils/          # concurrency, countries, docxPreview, format, navigation, useDebouncedValue, validation
 │   ├── eslint.config.js
 │   ├── index.html
 │   ├── package.json
@@ -198,7 +202,7 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 7. **User Management (`ADMIN` only):** Sign in with `admin@northstar.test` / `Northstar#2026`, open the **Users** sidebar tab, and verify user search, role/status filters, creating a new user, editing profile/role/password, and activating/deactivating accounts (with self-deactivation and self-demotion guardrails).
 8. **Verify Tests:**
    - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`30` tests)
-   - Frontend: `npm test` inside `frontend/` (`38` tests across `8` files)
+   - Frontend: `npm test` inside `frontend/` (`41` tests across `9` files)
 
 ---
 
@@ -212,3 +216,4 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 - [06-Flows.md](docs/06-Flows.md) — System and user flows
 - [07-Screen-Designs.md](docs/07-Screen-Designs.md) — Screen designs (`S1`–`S5`)
 - [08-Solution-Design.md](docs/08-Solution-Design.md) — Architecture and solution design
+- [MASTER.md](design-system/northstar/MASTER.md) — UI/UX design system tokens, typography, and component specs (`pages/` for [workspace.md](design-system/northstar/pages/workspace.md) & [login.md](design-system/northstar/pages/login.md))
