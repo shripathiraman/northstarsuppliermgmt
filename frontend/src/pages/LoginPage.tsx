@@ -69,17 +69,19 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-linear-to-br from-[#14213d] via-[#1f2f52] to-[#0b6e4f] p-4">
-      <div className="w-full max-w-[420px] rounded-2xl bg-white p-9 shadow-2xl">
-        <div className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[var(--color-primary)]">
-          <span className="grid h-7 w-7 place-items-center rounded-md bg-[#0b6e4f] text-sm text-white">
+    <main className="grid min-h-screen place-items-center bg-[var(--color-background)] p-4 text-[var(--color-foreground)]">
+      <div className="w-full max-w-[420px] rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] p-8 sm:p-9">
+        <div className="flex items-center gap-2.5 text-base font-bold tracking-tight text-[var(--color-foreground)]">
+          <span className="grid h-7 w-7 place-items-center rounded-[var(--radius-sm)] bg-[var(--color-primary)] text-sm text-[var(--color-on-primary)]">
             ✦
           </span>
           <span>Northstar Contracts</span>
         </div>
 
-        <h1 className="mt-5 text-2xl font-bold text-[var(--color-foreground)]">Sign in</h1>
-        <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">
+        <h1 className="mt-6 text-2xl font-bold tracking-tight text-[var(--color-foreground)]">
+          Sign in
+        </h1>
+        <p className="mt-1.5 text-sm text-[var(--color-muted-foreground)]">
           Supplier contract workspace – review deadlines, owners, and approved
           versions.
         </p>
@@ -87,7 +89,7 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
         {(errorMsg || sessionNotice) && (
           <div
             role="alert"
-            className="mt-5 rounded-lg bg-[#fdecea] px-3.5 py-2.5 text-sm font-medium text-[var(--color-destructive)]"
+            className="mt-5 rounded-[var(--radius-sm)] border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3.5 py-2.5 text-sm font-medium text-[var(--color-danger-fg)]"
           >
             {errorMsg || sessionNotice}
           </div>
@@ -132,7 +134,7 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
               placeholder="meera.iyer@northstar.test"
               className={getFieldInputClass(
                 Boolean(emailError),
-                "mt-1.5 h-10.5 w-full rounded-lg border px-3 text-sm text-[var(--color-foreground)] placeholder:text-[#98a2b3] focus:outline-2 focus:outline-offset-0",
+                "mt-1.5 h-10.5 w-full rounded-[var(--radius-sm)] border bg-[var(--color-card)] px-3 text-sm text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus:outline-2 focus:outline-offset-0",
               )}
             />
             <FieldError id="login-email-error" message={emailError} />
@@ -168,7 +170,7 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
               placeholder="••••••••••••"
               className={getFieldInputClass(
                 Boolean(passwordError),
-                "mt-1.5 h-10.5 w-full rounded-lg border px-3 text-sm text-[var(--color-foreground)] placeholder:text-[#98a2b3] focus:outline-2 focus:outline-offset-0",
+                "mt-1.5 h-10.5 w-full rounded-[var(--radius-sm)] border bg-[var(--color-card)] px-3 text-sm text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus:outline-2 focus:outline-offset-0",
               )}
             />
             <FieldError id="login-password-error" message={passwordError} />
@@ -177,7 +179,7 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="h-11 w-full rounded-lg bg-[var(--color-primary)] text-sm font-semibold text-white transition hover:bg-[#1f2f52] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14213d]"
+            className="h-11 w-full cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-primary)] text-sm font-semibold text-[var(--color-on-primary)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
           >
             {submitting ? "Signing in..." : "Sign in"}
           </button>

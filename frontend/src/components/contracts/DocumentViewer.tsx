@@ -41,7 +41,7 @@ function triggerBrowserDownload(blob: Blob, fileName: string): void {
 function versionBadge(ver: ContractVersion) {
   if (ver.version_status === "APPROVED") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#e6f4ee] px-2 py-0.5 text-[11px] font-semibold text-[#0b6e4f]">
+      <span className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--color-success-border)] bg-[var(--color-success-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-success-fg)]">
         <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
         Approved
       </span>
@@ -49,13 +49,13 @@ function versionBadge(ver: ContractVersion) {
   }
   if (ver.version_status === "DRAFT") {
     return (
-      <span className="inline-flex items-center rounded-full bg-[#fef0e0] px-2 py-0.5 text-[11px] font-semibold text-[#b54708]">
+      <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-warning-fg)]">
         Draft
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center rounded-full bg-[#eef0f3] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-muted-foreground)]">
+    <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-muted-foreground)]">
       Superseded
     </span>
   );
@@ -207,15 +207,20 @@ export function DocumentViewer({
       role="dialog"
       aria-modal="true"
       aria-label={`Document viewer for ${contractTitle}`}
-      className="fixed inset-0 z-50 flex flex-col bg-[var(--color-primary)]/80 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex flex-col bg-[var(--color-overlay)] p-4 backdrop-blur-xs"
     >
-      <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-white shadow-2xl">
+      <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-xl)]">
         {/* Viewer Top Bar */}
-        <div className="flex items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-primary)] px-5 py-3 text-white">
-          <FileText className="h-5 w-5 text-[#10b981]" aria-hidden="true" />
+        <div className="flex items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-card)] px-5 py-3 text-[var(--color-foreground)]">
+          <FileText
+            className="h-5 w-5 text-[var(--color-accent-text)]"
+            aria-hidden="true"
+          />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-semibold">{contractTitle}</h2>
-            <p className="text-xs text-[#cdd6ea]">{contractRef}</p>
+            <p className="text-xs text-[var(--color-muted-foreground)]">
+              {contractRef}
+            </p>
           </div>
           {fileState.downloadBlob && fileState.fileName && (
             <button
@@ -229,7 +234,7 @@ export function DocumentViewer({
                 }
               }}
               aria-label={`Download ${fileState.fileName}`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f2f52] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2a3f6b] focus-visible:outline-2 focus-visible:outline-white"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-foreground)] hover:bg-[var(--color-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-ring)]"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               Download
@@ -239,7 +244,7 @@ export function DocumentViewer({
             type="button"
             onClick={onClose}
             aria-label="Close document viewer"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f2f52] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2a3f6b] focus-visible:outline-2 focus-visible:outline-white"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-foreground)] hover:bg-[var(--color-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-ring)]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
             Close
@@ -250,7 +255,7 @@ export function DocumentViewer({
         {isSupersededSelection ? (
           <div
             role="status"
-            className="flex items-center gap-2 border-b border-[#f7d7b4] bg-[#fef0e0] px-5 py-2.5 text-xs font-semibold text-[#b54708]"
+            className="flex items-center gap-2 border-b border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-5 py-2.5 text-xs font-semibold text-[var(--color-warning-fg)]"
           >
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Superseded – not the current version</span>
@@ -258,7 +263,7 @@ export function DocumentViewer({
         ) : selectedVersion?.version_status === "DRAFT" ? (
           <div
             role="status"
-            className="flex items-center gap-2 border-b border-[#f7d7b4] bg-[#fef0e0] px-5 py-2.5 text-xs font-semibold text-[#b54708]"
+            className="flex items-center gap-2 border-b border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-5 py-2.5 text-xs font-semibold text-[var(--color-warning-fg)]"
           >
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
@@ -266,7 +271,7 @@ export function DocumentViewer({
             </span>
           </div>
         ) : selectedVersion ? (
-          <div className="flex items-center gap-2 border-b border-[var(--color-border)] bg-[#e6f4ee] px-5 py-2 text-xs font-semibold text-[#0b6e4f]">
+          <div className="flex items-center gap-2 border-b border-[var(--color-success-border)] bg-[var(--color-success-bg)] px-5 py-2 text-xs font-semibold text-[var(--color-success-fg)]">
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>v{selectedVersion.version_no} · Approved version</span>
           </div>
@@ -274,14 +279,14 @@ export function DocumentViewer({
 
         {/* Content + Version History */}
         <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_320px]">
-          <div className="flex min-h-0 flex-col bg-[#525659]">
+          <div className="flex min-h-0 flex-col bg-[var(--color-surface-subtle)]">
             {fileState.loading ? (
-              <div className="flex flex-1 items-center justify-center text-sm text-white">
+              <div className="flex flex-1 items-center justify-center text-sm text-[var(--color-muted-foreground)]">
                 Loading document...
               </div>
             ) : fileState.error ? (
               <div className="flex flex-1 items-center justify-center p-6">
-                <div className="max-w-md rounded-xl bg-white p-6 text-center shadow-lg">
+                <div className="max-w-md rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] p-6 text-center shadow-[var(--shadow-lg)]">
                   <AlertTriangle
                     className="mx-auto mb-2 h-8 w-8 text-[var(--color-destructive)]"
                     aria-hidden="true"
@@ -295,14 +300,14 @@ export function DocumentViewer({
               <iframe
                 src={fileState.pdfUrl}
                 title={fileState.fileName || "Contract PDF"}
-                className="h-full w-full flex-1 border-0 bg-white"
+                className="h-full w-full flex-1 border-0 bg-[var(--color-card)]"
               />
             ) : fileState.docxHtml !== null ? (
               <div
                 aria-label={fileState.fileName || "Contract DOCX preview"}
                 className="flex-1 overflow-y-auto p-6"
               >
-                <div className="mx-auto min-h-full w-full max-w-3xl rounded-sm bg-white px-8 py-8 shadow-lg sm:px-12 sm:py-10">
+                <div className="mx-auto min-h-full w-full max-w-3xl rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-8 py-8 sm:px-12 sm:py-10">
                   {fileState.docxHtml.trim().length > 0 ? (
                     <div
                       data-testid="docx-preview"
@@ -318,9 +323,9 @@ export function DocumentViewer({
               </div>
             ) : (
               <div className="flex flex-1 items-center justify-center p-6">
-                <div className="max-w-md rounded-xl bg-white p-6 text-center shadow-lg">
+                <div className="max-w-md rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] p-6 text-center shadow-[var(--shadow-lg)]">
                   <FileText
-                    className="mx-auto mb-3 h-10 w-10 text-[var(--color-accent)]"
+                    className="mx-auto mb-3 h-10 w-10 text-[var(--color-accent-text)]"
                     aria-hidden="true"
                   />
                   <h3 className="text-base font-semibold text-[var(--color-foreground)]">
@@ -341,7 +346,7 @@ export function DocumentViewer({
                           );
                         }
                       }}
-                      className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2f52] focus-visible:outline-2 focus-visible:outline-[#14213d]"
+                      className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-4 py-2 text-xs font-semibold text-[var(--color-on-primary)] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-ring)]"
                     >
                       <Download className="h-4 w-4" aria-hidden="true" />
                       Download file
@@ -354,10 +359,10 @@ export function DocumentViewer({
 
           <aside
             aria-label="Version history"
-            className="flex min-h-0 flex-col border-t border-[var(--color-border)] bg-white lg:border-l lg:border-t-0"
+            className="flex min-h-0 flex-col border-t border-[var(--color-border)] bg-[var(--color-card)] lg:border-l lg:border-t-0"
           >
-            <div className="border-b border-[var(--color-border)] px-4 py-3 text-[11px] font-bold tracking-wider text-[var(--color-muted-foreground)]">
-              VERSION HISTORY
+            <div className="border-b border-[var(--color-border)] px-4 py-3 text-[11px] font-bold tracking-widest text-[var(--color-muted-foreground)] uppercase">
+              Version history
             </div>
             <div className="flex-1 overflow-y-auto">
               {versionsQuery.isLoading ? (
@@ -374,10 +379,10 @@ export function DocumentViewer({
                           type="button"
                           onClick={() => setSelectedVersionId(ver.id)}
                           aria-current={isSelected ? "true" : undefined}
-                          className={`flex w-full items-start gap-2.5 px-4 py-3 text-left text-xs transition focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#1d4ed8] ${
+                          className={`flex w-full cursor-pointer items-start gap-2.5 px-4 py-3 text-left text-xs transition focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--color-ring)] ${
                             isSelected
-                              ? "border-l-[3px] border-l-[#1d4ed8] bg-[#f0f5ff] pl-[13px]"
-                              : "hover:bg-slate-50"
+                              ? "border-l-[3px] border-l-[var(--color-accent)] bg-[var(--color-accent-subtle)] pl-[13px]"
+                              : "hover:bg-[var(--color-surface-subtle)]"
                           }`}
                         >
                           <span className="w-7 shrink-0 font-bold text-[var(--color-foreground)]">

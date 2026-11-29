@@ -27,7 +27,7 @@ export function WizardHeader({ step, createdContract }: WizardHeaderProps) {
           </p>
         </div>
         {createdContract && (
-          <span className="rounded-full bg-[#e6f4ee] px-3 py-1 text-xs font-semibold text-[#0b6e4f]">
+          <span className="rounded-[var(--radius-sm)] border border-[var(--color-success-border)] bg-[var(--color-success-bg)] px-3 py-1 text-xs font-semibold text-[var(--color-success-fg)]">
             {createdContract.contract_ref} created
           </span>
         )}
@@ -40,21 +40,21 @@ export function WizardHeader({ step, createdContract }: WizardHeaderProps) {
           return (
             <li
               key={item.num}
-              className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs font-semibold ${
+              className={`flex items-center gap-2.5 rounded-[var(--radius-sm)] border px-3.5 py-2.5 text-xs font-semibold ${
                 isCurrent
-                  ? "border-[var(--color-accent)] bg-[#f0f5ff] text-[var(--color-accent)]"
+                  ? "border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]"
                   : isDone
-                    ? "border-[#0b6e4f]/30 bg-[#e6f4ee] text-[#0b6e4f]"
-                    : "border-[var(--color-border)] bg-[#fafbfc] text-[var(--color-muted-foreground)]"
+                    ? "border-[var(--color-success-border)] bg-[var(--color-success-bg)] text-[var(--color-success-fg)]"
+                    : "border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-muted-foreground)]"
               }`}
             >
               <span
-                className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold ${
+                className={`grid h-5 w-5 shrink-0 place-items-center rounded-[var(--radius-sm)] text-[11px] font-bold ${
                   isCurrent
-                    ? "bg-[var(--color-accent)] text-white"
+                    ? "bg-[var(--color-accent)] text-[var(--color-on-accent)]"
                     : isDone
-                      ? "bg-[#0b6e4f] text-white"
-                      : "bg-[#e4e7ec] text-[var(--color-muted-foreground)]"
+                      ? "bg-[var(--color-success-fg)] text-[var(--color-on-primary)]"
+                      : "bg-[var(--color-muted)] text-[var(--color-muted-foreground)]"
                 }`}
               >
                 {isDone ? <Check className="h-3 w-3" /> : item.num}

@@ -20,7 +20,7 @@ interface ContractListProps {
 function BucketBadge({ item }: { item: ContractListItem }) {
   if (item.bucket === "AT_RISK") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#fdecea] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-destructive)]">
+      <span className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-danger-fg)]">
         <AlertTriangle className="h-3 w-3" aria-hidden="true" />
         At risk
       </span>
@@ -28,7 +28,7 @@ function BucketBadge({ item }: { item: ContractListItem }) {
   }
   if (item.bucket === "DUE_SOON") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#fef0e0] px-2 py-0.5 text-[11px] font-semibold text-[#b54708]">
+      <span className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-warning-fg)]">
         <Clock className="h-3 w-3" aria-hidden="true" />
         Due soon
       </span>
@@ -36,7 +36,7 @@ function BucketBadge({ item }: { item: ContractListItem }) {
   }
   if (item.bucket === "EXPIRED") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#eef0f3] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-muted-foreground)]">
+      <span className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-muted-foreground)]">
         Expired
       </span>
     );
@@ -63,11 +63,11 @@ export function ContractList({
   return (
     <section
       aria-label="Contracts list"
-      className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-white"
+      className="flex min-h-0 flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)]"
     >
-      <div className="flex items-center border-b border-[var(--color-border)] px-4 py-3 text-[11px] font-bold tracking-wider text-[var(--color-muted-foreground)]">
-        <span>CONTRACTS</span>
-        <span className="ml-auto font-medium tracking-normal">
+      <div className="flex items-center border-b border-[var(--color-border)] px-4 py-3 text-[11px] font-bold tracking-widest text-[var(--color-muted-foreground)] uppercase">
+        <span>Contracts</span>
+        <span className="ml-auto font-medium tracking-normal normal-case">
           {total} · sorted by notice deadline
         </span>
       </div>
@@ -78,7 +78,7 @@ export function ContractList({
             {[1, 2, 3, 4].map((n) => (
               <div
                 key={n}
-                className="h-18 animate-pulse rounded-lg bg-slate-100"
+                className="h-18 animate-pulse rounded-[var(--radius-sm)] bg-[var(--color-muted)]"
               />
             ))}
           </div>
@@ -94,7 +94,7 @@ export function ContractList({
             <button
               type="button"
               onClick={onRetry}
-              className="mt-3 rounded-lg border border-[var(--color-border)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--color-foreground)] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+              className="mt-3 cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-foreground)] hover:bg-[var(--color-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--color-ring)]"
             >
               Retry
             </button>
@@ -102,7 +102,7 @@ export function ContractList({
         ) : items.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center p-6 text-center">
             <FileText
-              className="mb-2 h-8 w-8 text-[#98a2b3]"
+              className="mb-2 h-8 w-8 text-[var(--color-muted-foreground)]"
               aria-hidden="true"
             />
             {activeSearch.trim().length >= 2 ? (
@@ -113,7 +113,7 @@ export function ContractList({
                 <button
                   type="button"
                   onClick={onClearSearch}
-                  className="mt-3 rounded-lg border border-[var(--color-border)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[#f0f5ff] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+                  className="mt-3 cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] hover:bg-[var(--color-accent-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--color-ring)]"
                 >
                   Clear search
                 </button>
@@ -141,10 +141,10 @@ export function ContractList({
                     type="button"
                     onClick={() => onSelect(item.id)}
                     aria-current={isSelected ? "true" : undefined}
-                    className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#1d4ed8] ${
+                    className={`flex w-full cursor-pointer items-start gap-2.5 px-4 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--color-ring)] ${
                       isSelected
-                        ? "border-l-[3px] border-l-[#1d4ed8] bg-[#f0f5ff] pl-[13px]"
-                        : "hover:bg-slate-50"
+                        ? "border-l-[3px] border-l-[var(--color-accent)] bg-[var(--color-accent-subtle)] pl-[13px]"
+                        : "hover:bg-[var(--color-surface-subtle)]"
                     } ${isExpired ? "opacity-75" : ""}`}
                   >
                     <div className="min-w-0 flex-1">
@@ -181,7 +181,7 @@ export function ContractList({
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <BucketBadge item={item} />
                       {item.awaiting_me && (
-                        <span className="inline-flex items-center rounded-full bg-[#e8efff] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-accent)]">
+                        <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-info-fg)]">
                           Awaiting me
                         </span>
                       )}
@@ -195,12 +195,12 @@ export function ContractList({
       </div>
 
       {hasMore && (
-        <div className="border-t border-[var(--color-border)] bg-[#fafbfc] px-4 py-2.5 text-center">
+        <div className="border-t border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-4 py-2.5 text-center">
           <button
             type="button"
             disabled={isLoadingMore}
             onClick={onLoadMore}
-            className="w-full rounded-lg border border-[var(--color-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--color-foreground)] hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+            className="w-full cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-1.5 text-xs font-semibold text-[var(--color-foreground)] hover:bg-[var(--color-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--color-ring)]"
           >
             {isLoadingMore
               ? "Loading..."

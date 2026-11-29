@@ -66,7 +66,7 @@ export function PaginationBar({
           Showing {startItem}–{endItem} of {total} {itemLabel}
         </span>
         {isFetching && (
-          <span className="text-[11px] font-medium text-[var(--color-accent)]">
+          <span className="text-[11px] font-medium text-[var(--color-accent-text)]">
             Loading page...
           </span>
         )}
@@ -79,7 +79,7 @@ export function PaginationBar({
             aria-label="Rows per page"
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            className="h-7.5 rounded-md border border-[var(--color-border)] bg-white px-2 text-xs text-[var(--color-foreground)] focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
+            className="h-7.5 cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-foreground)] focus:border-[var(--color-ring)] focus:outline-2 focus:outline-[var(--color-ring)]"
           >
             {pageSizeOptions.map((opt) => (
               <option key={opt} value={opt}>
@@ -94,7 +94,7 @@ export function PaginationBar({
             type="button"
             disabled={safePage <= 1 || isFetching}
             onClick={() => onPageChange(Math.max(1, safePage - 1))}
-            className="rounded-md border border-[var(--color-border)] bg-white px-2.5 py-1 font-semibold text-[var(--color-foreground)] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1 font-semibold text-[var(--color-foreground)] hover:bg-[var(--color-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Previous
           </button>
@@ -108,16 +108,20 @@ export function PaginationBar({
                 aria-current={token === safePage ? "page" : undefined}
                 disabled={isFetching && token !== safePage}
                 onClick={() => onPageChange(token)}
-                className={`min-w-7 rounded-md border px-2 py-1 font-semibold transition ${
+                className={`min-w-7 cursor-pointer rounded-[var(--radius-sm)] border px-2 py-1 font-semibold transition ${
                   token === safePage
-                    ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
-                    : "border-[var(--color-border)] bg-white text-[var(--color-foreground)] hover:bg-slate-50 disabled:opacity-50"
+                    ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
+                    : "border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-foreground)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-50"
                 }`}
               >
                 {token}
               </button>
             ) : (
-              <span key={token} className="px-1 text-[#98a2b3]" aria-hidden="true">
+              <span
+                key={token}
+                className="px-1 text-[var(--color-muted-foreground)]"
+                aria-hidden="true"
+              >
                 …
               </span>
             ),
@@ -127,7 +131,7 @@ export function PaginationBar({
             type="button"
             disabled={safePage >= totalPages || isFetching}
             onClick={() => onPageChange(Math.min(totalPages, safePage + 1))}
-            className="rounded-md border border-[var(--color-border)] bg-white px-2.5 py-1 font-semibold text-[var(--color-foreground)] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1 font-semibold text-[var(--color-foreground)] hover:bg-[var(--color-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Next
           </button>

@@ -29,12 +29,12 @@ export function validateRequiredField(
  */
 export function getFieldInputClass(
   hasError: boolean,
-  baseClass = "mt-1 h-9.5 w-full rounded-lg border px-3 text-sm focus:outline-2",
+  baseClass = "mt-1 h-9.5 w-full rounded-[var(--radius-sm)] border bg-[var(--color-card)] px-3 text-sm text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus:outline-2 focus:outline-offset-0",
 ): string {
   return `${baseClass} ${
     hasError
-      ? "border-[#b42318] focus:border-[#b42318] focus:outline-[#b42318]/25"
-      : "border-[#d0d5dd] focus:border-[#1d4ed8] focus:outline-[#1d4ed8]/25"
+      ? "border-[var(--color-destructive)] focus:border-[var(--color-destructive)] focus:outline-[var(--color-destructive)]"
+      : "border-[var(--color-border)] focus:border-[var(--color-ring)] focus:outline-[var(--color-ring)]"
   }`;
 }
 

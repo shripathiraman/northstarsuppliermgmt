@@ -42,7 +42,7 @@ export function Step2VersionUpload({
 }: Step2VersionUploadProps) {
   return (
     <form onSubmit={onSubmit} className="space-y-5 p-6">
-      <div className="rounded-lg border border-[#d6e2ff] bg-[#f3f7ff] px-4 py-3 text-xs text-[var(--color-foreground)]">
+      <div className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-4 py-3 text-xs text-[var(--color-foreground)]">
         <strong>{createdContract.contract_ref}</strong> ·{" "}
         {createdContract.title} · Notice deadline{" "}
         <strong>{formatDate(createdContract.notice_deadline)}</strong>
@@ -51,7 +51,7 @@ export function Step2VersionUpload({
       {step2Error && (
         <div
           role="alert"
-          className="rounded-lg bg-[#fdecea] px-4 py-2.5 text-xs font-medium text-[var(--color-destructive)]"
+          className="rounded-[var(--radius-sm)] border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-4 py-2.5 text-xs font-medium text-[var(--color-danger-fg)]"
         >
           {step2Error}
         </div>
@@ -91,16 +91,16 @@ export function Step2VersionUpload({
             const dropped = e.dataTransfer.files?.[0] ?? null;
             handleFileSelect(dropped);
           }}
-          className={`mt-2 flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-colors ${
+          className={`mt-2 flex flex-col items-center justify-center rounded-[var(--radius-md)] border-2 border-dashed p-6 text-center transition-colors ${
             isDraggingFile
-              ? "border-[var(--color-accent)] bg-[#eff4ff]"
-              : "border-[var(--color-border)] bg-[#fafbfc]"
+              ? "border-[var(--color-accent)] bg-[var(--color-accent-subtle)]"
+              : "border-[var(--color-border)] bg-[var(--color-surface-subtle)]"
           }`}
         >
           <FileUp
             className={`mb-2 h-8 w-8 ${
               isDraggingFile
-                ? "text-[var(--color-accent)]"
+                ? "text-[var(--color-accent-text)]"
                 : "text-[var(--color-muted-foreground)]"
             }`}
             aria-hidden="true"
@@ -115,10 +115,10 @@ export function Step2VersionUpload({
             type="file"
             accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             onChange={(e) => handleFileSelect(e.target.files?.[0] ?? null)}
-            className="text-xs text-[var(--color-muted-foreground)] file:mr-3 file:rounded-lg file:border-0 file:bg-[var(--color-primary)] file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[#1f2f52]"
+            className="text-xs text-[var(--color-muted-foreground)] file:mr-3 file:cursor-pointer file:rounded-[var(--radius-sm)] file:border-0 file:bg-[var(--color-primary)] file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-[var(--color-on-primary)] hover:file:opacity-90"
           />
           {selectedFile && (
-            <div className="mt-2.5 flex items-center gap-2 text-xs font-medium text-[#0b6e4f]">
+            <div className="mt-2.5 flex items-center gap-2 text-xs font-medium text-[var(--color-success-fg)]">
               <span>
                 Selected: {selectedFile.name} (
                 {(selectedFile.size / 1024).toFixed(1)} KB)
@@ -126,7 +126,7 @@ export function Step2VersionUpload({
               <button
                 type="button"
                 onClick={() => handleFileSelect(null)}
-                className="rounded border border-[var(--color-border)] bg-white px-2 py-0.5 text-[11px] font-semibold text-[var(--color-muted-foreground)] hover:bg-slate-50"
+                className="cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-muted-foreground)] hover:bg-[var(--color-surface-subtle)]"
               >
                 Remove
               </button>
@@ -188,7 +188,7 @@ export function Step2VersionUpload({
             value={versionNote}
             onChange={(e) => setVersionNote(e.target.value)}
             placeholder="Initial signed or review copy"
-            className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
+            className="mt-1 h-9.5 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-sm text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)]"
           />
         </div>
       </div>
@@ -197,14 +197,14 @@ export function Step2VersionUpload({
         <button
           type="button"
           onClick={onSkip}
-          className="h-9.5 rounded-lg border border-[var(--color-border)] bg-white px-4 text-xs font-semibold text-[var(--color-muted-foreground)] hover:bg-slate-50"
+          className="h-9.5 cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-xs font-semibold text-[var(--color-muted-foreground)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-foreground)]"
         >
           Skip for now
         </button>
         <button
           type="submit"
           disabled={step2Submitting}
-          className="h-9.5 rounded-lg bg-[var(--color-primary)] px-5 text-xs font-semibold text-white hover:bg-[#1f2f52] disabled:opacity-60"
+          className="h-9.5 cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-5 text-xs font-semibold text-[var(--color-on-primary)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {step2Submitting
             ? "Uploading..."

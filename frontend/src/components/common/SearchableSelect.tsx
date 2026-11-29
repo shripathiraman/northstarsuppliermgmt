@@ -303,12 +303,12 @@ export function SearchableSelect({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           autoComplete="off"
-          className={`w-full rounded-lg border bg-white pr-8 focus:outline-2 ${
+          className={`w-full rounded-[var(--radius-sm)] border bg-[var(--color-card)] pr-8 text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus:outline-2 focus:outline-offset-0 ${
             compact ? "h-9 pl-2.5 text-xs" : "h-9.5 pl-3 text-sm"
           } ${
             error
-              ? "border-[var(--color-destructive)] focus:border-[var(--color-destructive)] focus:outline-[#b42318]/25"
-              : "border-[var(--color-border)] focus:border-[var(--color-accent)] focus:outline-[#1d4ed8]/25"
+              ? "border-[var(--color-destructive)] focus:border-[var(--color-destructive)] focus:outline-[var(--color-destructive)]"
+              : "border-[var(--color-border)] focus:border-[var(--color-ring)] focus:outline-[var(--color-ring)]"
           }`}
         />
         <button
@@ -327,7 +327,7 @@ export function SearchableSelect({
               inputRef.current?.focus();
             }
           }}
-          className="absolute inset-y-0 right-0 flex items-center px-2.5 text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+          className="absolute inset-y-0 right-0 flex cursor-pointer items-center px-2.5 text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
         >
           <ChevronDown
             className={`h-4 w-4 transition-transform ${
@@ -343,7 +343,7 @@ export function SearchableSelect({
           id={listboxId}
           role="listbox"
           aria-label={listboxLabel}
-          className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-[var(--color-border)] bg-white py-1 shadow-lg"
+          className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] py-1 shadow-[var(--shadow-lg)]"
         >
           {filteredOptions.length === 0 ? (
             <li className="px-3 py-2 text-xs text-[var(--color-muted-foreground)]">
@@ -366,8 +366,8 @@ export function SearchableSelect({
                     onMouseEnter={() => setActiveIndex(idx)}
                     className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left text-xs ${
                       isActive
-                        ? "bg-[#eff4ff] text-[var(--color-primary)]"
-                        : "text-[var(--color-foreground)] hover:bg-slate-50"
+                        ? "bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]"
+                        : "text-[var(--color-foreground)] hover:bg-[var(--color-surface-subtle)]"
                     }`}
                   >
                     <span className="truncate">
@@ -380,7 +380,7 @@ export function SearchableSelect({
                     </span>
                     {isSelected && (
                       <Check
-                        className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent)]"
+                        className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]"
                         aria-hidden="true"
                       />
                     )}

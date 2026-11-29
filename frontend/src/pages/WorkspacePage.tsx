@@ -210,9 +210,9 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   return (
     <div className="flex h-screen flex-col bg-[var(--color-background)] text-[var(--color-foreground)]">
       {/* Header */}
-      <header className="grid h-15 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,36rem)_minmax(max-content,1fr)] items-center gap-4 bg-[var(--color-primary)] px-6 text-white">
-        <div className="flex items-center gap-2.5 justify-self-start text-base font-bold tracking-tight">
-          <span className="grid h-6.5 w-6.5 place-items-center rounded-md bg-[#0b6e4f] text-sm text-white">
+      <header className="grid h-15 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,36rem)_minmax(max-content,1fr)] items-center gap-4 border-b border-[var(--color-border)] bg-[var(--color-card)] px-4 text-[var(--color-foreground)] sm:px-6">
+        <div className="flex items-center gap-2.5 justify-self-start text-sm font-bold tracking-tight sm:text-base">
+          <span className="grid h-6.5 w-6.5 place-items-center rounded-[var(--radius-sm)] bg-[var(--color-primary)] text-xs text-[var(--color-on-primary)]">
             ✦
           </span>
           <span>Northstar Contracts</span>
@@ -264,7 +264,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
               onRetry={() => void summaryQuery.refetch()}
             />
 
-            <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 px-6 py-4 lg:grid-cols-[340px_1fr_340px]">
+            <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto px-4 py-4 sm:px-6 lg:grid-cols-[340px_1fr_340px] lg:overflow-hidden">
               <ContractList
                 items={firstPageItems}
                 total={totalContracts}

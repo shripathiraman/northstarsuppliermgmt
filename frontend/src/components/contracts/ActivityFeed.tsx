@@ -10,16 +10,16 @@ export function ActivityFeed({ events, isLoading }: ActivityFeedProps) {
   return (
     <section
       aria-label="Recent activity"
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-white"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)]"
     >
-      <div className="shrink-0 border-b border-[var(--color-border)] px-4 py-3 text-[11px] font-bold tracking-wider text-[var(--color-muted-foreground)]">
-        RECENT ACTIVITY
+      <div className="shrink-0 border-b border-[var(--color-border)] px-4 py-3 text-[11px] font-bold tracking-widest text-[var(--color-muted-foreground)] uppercase">
+        Recent activity
       </div>
       <div className="flex-1 overflow-y-auto">
         {isLoading ? (
           <div className="space-y-2 p-4">
-            <div className="h-9 animate-pulse rounded bg-slate-100" />
-            <div className="h-9 animate-pulse rounded bg-slate-100" />
+            <div className="h-9 animate-pulse rounded-[var(--radius-sm)] bg-[var(--color-muted)]" />
+            <div className="h-9 animate-pulse rounded-[var(--radius-sm)] bg-[var(--color-muted)]" />
           </div>
         ) : !events || events.length === 0 ? (
           <p className="px-4 py-4 text-xs text-[var(--color-muted-foreground)]">No activity yet</p>

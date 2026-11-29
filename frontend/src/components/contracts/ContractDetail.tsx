@@ -38,14 +38,14 @@ export function ContractDetail({
     return (
       <section
         aria-label="Contract detail"
-        className="flex flex-col gap-4 rounded-xl border border-[var(--color-border)] bg-white p-6"
+        className="flex flex-col gap-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] p-6"
       >
-        <div className="h-7 w-2/3 animate-pulse rounded bg-slate-100" />
+        <div className="h-7 w-2/3 animate-pulse rounded-[var(--radius-sm)] bg-[var(--color-muted)]" />
         <div className="grid grid-cols-2 gap-3">
-          <div className="h-20 animate-pulse rounded-lg bg-slate-100" />
-          <div className="h-20 animate-pulse rounded-lg bg-slate-100" />
-          <div className="h-20 animate-pulse rounded-lg bg-slate-100" />
-          <div className="h-20 animate-pulse rounded-lg bg-slate-100" />
+          <div className="h-20 animate-pulse rounded-[var(--radius-sm)] bg-[var(--color-muted)]" />
+          <div className="h-20 animate-pulse rounded-[var(--radius-sm)] bg-[var(--color-muted)]" />
+          <div className="h-20 animate-pulse rounded-[var(--radius-sm)] bg-[var(--color-muted)]" />
+          <div className="h-20 animate-pulse rounded-[var(--radius-sm)] bg-[var(--color-muted)]" />
         </div>
       </section>
     );
@@ -55,7 +55,7 @@ export function ContractDetail({
     return (
       <section
         aria-label="Contract detail"
-        className="flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-white p-6 text-center"
+        className="flex items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] p-6 text-center"
       >
         <div>
           <h2 className="text-base font-semibold text-[var(--color-foreground)]">
@@ -73,7 +73,7 @@ export function ContractDetail({
     return (
       <section
         aria-label="Contract detail"
-        className="flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-white p-6 text-center"
+        className="flex items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] p-6 text-center"
       >
         <p className="text-sm font-medium text-[var(--color-destructive)]">
           Unable to load contract details.
@@ -86,7 +86,7 @@ export function ContractDetail({
     return (
       <section
         aria-label="Contract detail"
-        className="flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-white p-6 text-center"
+        className="flex items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] p-6 text-center"
       >
         <p className="text-sm text-[var(--color-muted-foreground)]">
           {hasAnyContracts
@@ -104,11 +104,13 @@ export function ContractDetail({
   return (
     <section
       aria-label="Contract detail"
-      className="flex min-h-0 flex-col overflow-y-auto rounded-xl border border-[var(--color-border)] bg-white p-6"
+      className="flex min-h-0 flex-col overflow-y-auto rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] p-6"
     >
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-bold text-[var(--color-foreground)]">{contract.title}</h2>
+          <h2 className="text-xl font-bold tracking-tight text-[var(--color-foreground)]">
+            {contract.title}
+          </h2>
           <p className="mt-1 text-xs text-[var(--color-muted-foreground)]">
             {contract.contract_ref} ·{" "}
             {formatContractType(contract.contract_type)} ·{" "}
@@ -121,25 +123,25 @@ export function ContractDetail({
 
         {currentVersion ? (
           contract.current_version_is_approved ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e6f4ee] px-3 py-1 text-xs font-semibold text-[#0b6e4f]">
+            <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-success-border)] bg-[var(--color-success-bg)] px-3 py-1 text-xs font-semibold text-[var(--color-success-fg)]">
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />v
               {currentVersion.version_no} · Approved version
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fef0e0] px-3 py-1 text-xs font-semibold text-[#b54708]">
+            <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-3 py-1 text-xs font-semibold text-[var(--color-warning-fg)]">
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />v
               {currentVersion.version_no} · Draft – not approved
             </span>
           )
         ) : (
-          <span className="inline-flex items-center rounded-full bg-[#eef0f3] px-3 py-1 text-xs font-semibold text-[var(--color-muted-foreground)]">
+          <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-1 text-xs font-semibold text-[var(--color-muted-foreground)]">
             No document uploaded
           </span>
         )}
       </div>
 
       <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border border-[var(--color-border)] px-3.5 py-3">
+        <div className="rounded-[var(--radius-sm)] border border-[var(--color-border)] px-3.5 py-3">
           <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted-foreground)]">
             Owner
           </div>
@@ -151,7 +153,7 @@ export function ContractDetail({
           </div>
         </div>
 
-        <div className="rounded-lg border border-[var(--color-border)] px-3.5 py-3">
+        <div className="rounded-[var(--radius-sm)] border border-[var(--color-border)] px-3.5 py-3">
           <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted-foreground)]">
             Status
           </div>
@@ -166,9 +168,9 @@ export function ContractDetail({
         </div>
 
         <div
-          className={`rounded-lg border px-3.5 py-3 ${
+          className={`rounded-[var(--radius-sm)] border px-3.5 py-3 ${
             noticePassed
-              ? "border-[#f5c2bd] bg-[#fff8f7]"
+              ? "border-[var(--color-danger-border)] bg-[var(--color-danger-bg)]"
               : "border-[var(--color-border)]"
           }`}
         >
@@ -177,14 +179,14 @@ export function ContractDetail({
           </div>
           <div
             className={`mt-1 text-sm font-semibold ${
-              noticePassed ? "text-[var(--color-destructive)]" : "text-[var(--color-foreground)]"
+              noticePassed ? "text-[var(--color-danger-fg)]" : "text-[var(--color-foreground)]"
             }`}
           >
             {formatDate(contract.notice_deadline)}
           </div>
           <div
             className={`mt-0.5 text-xs ${
-              noticePassed ? "font-semibold text-[var(--color-destructive)]" : "text-[var(--color-muted-foreground)]"
+              noticePassed ? "font-semibold text-[var(--color-danger-fg)]" : "text-[var(--color-muted-foreground)]"
             }`}
           >
             {contract.is_expired
@@ -195,7 +197,7 @@ export function ContractDetail({
           </div>
         </div>
 
-        <div className="rounded-lg border border-[var(--color-border)] px-3.5 py-3">
+        <div className="rounded-[var(--radius-sm)] border border-[var(--color-border)] px-3.5 py-3">
           <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted-foreground)]">
             Expiry
           </div>
@@ -209,14 +211,14 @@ export function ContractDetail({
       </div>
 
       {contract.next_action ? (
-        <div className="mt-4 flex items-center gap-3 rounded-lg border border-[#d6e2ff] bg-[#f3f7ff] px-4 py-3.5">
+        <div className="mt-4 flex items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-4 py-3.5">
           <ArrowRight
-            className="h-5 w-5 shrink-0 text-[var(--color-accent)]"
+            className="h-5 w-5 shrink-0 text-[var(--color-info-fg)]"
             aria-hidden="true"
           />
           <div className="min-w-0">
-            <div className="text-[11px] font-bold tracking-wider text-[var(--color-accent)]">
-              NEXT ACTION
+            <div className="text-[11px] font-bold tracking-widest text-[var(--color-info-fg)] uppercase">
+              Next action
             </div>
             <div className="mt-0.5 text-sm font-semibold text-[var(--color-foreground)]">
               {contract.next_action.text}
@@ -236,7 +238,7 @@ export function ContractDetail({
           </div>
         </div>
       ) : (
-        <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-[#f7d7b4] bg-[#fffaf3] px-4 py-3 text-sm font-medium text-[#b54708]">
+        <div className="mt-4 flex items-center gap-2.5 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-4 py-3 text-sm font-medium text-[var(--color-warning-fg)]">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Next action: not set</span>
         </div>
@@ -250,7 +252,7 @@ export function ContractDetail({
           onClick={() => {
             if (currentVersion) onViewSource(currentVersion.id);
           }}
-          className="inline-flex h-9.5 items-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 text-sm font-semibold text-white hover:bg-[#1f2f52] disabled:cursor-not-allowed disabled:bg-[#f2f4f7] disabled:text-[#98a2b3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14213d]"
+          className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-4 text-sm font-semibold text-[var(--color-on-primary)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[var(--color-muted)] disabled:text-[var(--color-muted-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
         >
           <FileText className="h-4 w-4" aria-hidden="true" />
           View source
@@ -261,7 +263,7 @@ export function ContractDetail({
           disabled
           aria-disabled="true"
           title="Coming in MVP2"
-          className="inline-flex h-9.5 cursor-not-allowed items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[#f2f4f7] px-4 text-sm font-semibold text-[#98a2b3]"
+          className="inline-flex h-9.5 cursor-not-allowed items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-sm font-semibold text-[var(--color-muted-foreground)]"
         >
           <Pencil className="h-4 w-4" aria-hidden="true" />
           Review contract

@@ -210,9 +210,9 @@ export function QuickSupplierModal({
           ? `Edit supplier ${supplier.supplier_code}`
           : "Register new supplier"
       }
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-primary)]/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-overlay)] p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-lg rounded-xl border border-[var(--color-border)] bg-white shadow-2xl">
+      <div className="w-full max-w-lg rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-xl)]">
         <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-3.5">
           <h3 className="text-base font-bold text-[var(--color-foreground)]">
             {isEditing
@@ -223,7 +223,7 @@ export function QuickSupplierModal({
             type="button"
             onClick={onClose}
             aria-label="Close supplier modal"
-            className="rounded-lg p-1 text-[var(--color-muted-foreground)] hover:bg-slate-100 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+            className="cursor-pointer rounded-[var(--radius-sm)] p-1 text-[var(--color-muted-foreground)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-[var(--color-ring)]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -233,7 +233,7 @@ export function QuickSupplierModal({
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-lg bg-[#fdecea] px-3.5 py-2 text-xs font-medium text-[var(--color-destructive)]"
+              className="rounded-[var(--radius-sm)] border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3.5 py-2 text-xs font-medium text-[var(--color-danger-fg)]"
             >
               {errorMsg}
             </div>
@@ -377,7 +377,7 @@ export function QuickSupplierModal({
                 value={erpReference}
                 onChange={(e) => setErpReference(e.target.value)}
                 placeholder="ERP-VEND-10427"
-                className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                className={getFieldInputClass(false)}
               />
             </div>
 
@@ -395,7 +395,7 @@ export function QuickSupplierModal({
                 value={contactName}
                 onChange={(e) => setContactName(e.target.value)}
                 placeholder="Marc Schmit"
-                className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                className={getFieldInputClass(false)}
               />
             </div>
           </div>
@@ -430,11 +430,7 @@ export function QuickSupplierModal({
                 )
               }
               placeholder="contracts@supplier.test"
-              className={`mt-1 h-9.5 w-full rounded-lg border px-3 text-sm focus:outline-2 ${
-                contactEmailError
-                  ? "border-[var(--color-destructive)] focus:border-[var(--color-destructive)] focus:outline-[#b42318]/25"
-                  : "border-[var(--color-border)] focus:border-[var(--color-accent)] focus:outline-[#1d4ed8]/25"
-              }`}
+              className={getFieldInputClass(Boolean(contactEmailError))}
             />
             {contactEmailError && (
               <p
@@ -451,14 +447,14 @@ export function QuickSupplierModal({
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-lg border border-[var(--color-border)] bg-white px-4 text-xs font-semibold text-[var(--color-muted-foreground)] hover:bg-slate-50"
+              className="h-9 cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-xs font-semibold text-[var(--color-muted-foreground)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-foreground)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="h-9 rounded-lg bg-[var(--color-primary)] px-4 text-xs font-semibold text-white hover:bg-[#1f2f52] disabled:opacity-60"
+              className="h-9 cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-4 text-xs font-semibold text-[var(--color-on-primary)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting
                 ? "Saving..."

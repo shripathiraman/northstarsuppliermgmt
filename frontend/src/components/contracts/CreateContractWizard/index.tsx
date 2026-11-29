@@ -497,8 +497,8 @@ export function CreateContractWizard({
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-6">
-      <div className="mx-auto max-w-4xl rounded-xl border border-[var(--color-border)] bg-white shadow-xs">
+    <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+      <div className="mx-auto max-w-4xl rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)]">
         <WizardHeader step={step} createdContract={createdContract} />
 
         {/* Step 1: Contract Details */}
@@ -507,7 +507,7 @@ export function CreateContractWizard({
             {step1Error && (
               <div
                 role="alert"
-                className="rounded-lg bg-[#fdecea] px-4 py-2.5 text-xs font-medium text-[var(--color-destructive)]"
+                className="rounded-[var(--radius-sm)] border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-4 py-2.5 text-xs font-medium text-[var(--color-danger-fg)]"
               >
                 {step1Error}
               </div>
@@ -565,7 +565,7 @@ export function CreateContractWizard({
                   <button
                     type="button"
                     onClick={() => setShowSupplierModal(true)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-accent)] hover:underline"
+                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[var(--color-accent-text)] hover:underline"
                   >
                     <Plus className="h-3 w-3" aria-hidden="true" />
                     New supplier
@@ -748,7 +748,7 @@ export function CreateContractWizard({
                   aria-describedby={
                     sourceReferenceError ? "c-source-ref-error" : "c-source-ref-hint"
                   }
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                  className={getFieldInputClass(Boolean(sourceReferenceError))}
                 />
                 {sourceReferenceError ? (
                   <p
@@ -924,12 +924,12 @@ export function CreateContractWizard({
                   Notice deadline (auto-calculated)
                 </span>
                 <div
-                  className={`mt-1 flex min-h-9.5 items-center rounded-lg border px-3 py-1.5 text-xs ${
+                  className={`mt-1 flex min-h-9.5 items-center rounded-[var(--radius-sm)] border px-3 py-1.5 text-xs ${
                     noticeCalc.error
-                      ? "border-[#f5c2bd] bg-[#fff8f7] text-[var(--color-destructive)]"
+                      ? "border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] text-[var(--color-danger-fg)]"
                       : noticeCalc.deadline
-                        ? "border-[#d6e2ff] bg-[#f3f7ff] text-[var(--color-foreground)]"
-                        : "border-[var(--color-border)] bg-[#fafbfc] text-[var(--color-muted-foreground)]"
+                        ? "border-[var(--color-info-border)] bg-[var(--color-info-bg)] text-[var(--color-foreground)]"
+                        : "border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-muted-foreground)]"
                   }`}
                 >
                   {noticeCalc.error ? (
@@ -995,7 +995,7 @@ export function CreateContractWizard({
                   value={valueAmount}
                   onChange={(e) => setValueAmount(e.target.value)}
                   placeholder="185000"
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                  className={getFieldInputClass(false)}
                 />
               </div>
 
@@ -1014,7 +1014,10 @@ export function CreateContractWizard({
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value.toUpperCase())}
                   placeholder="EUR"
-                  className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm uppercase focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                  className={getFieldInputClass(
+                    false,
+                    "mt-1 h-9.5 w-full rounded-[var(--radius-sm)] border bg-[var(--color-card)] px-3 text-sm uppercase text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus:outline-2 focus:outline-offset-0",
+                  )}
                 />
               </div>
             </div>
@@ -1038,7 +1041,7 @@ export function CreateContractWizard({
                     value={nextActionText}
                     onChange={(e) => setNextActionText(e.target.value)}
                     placeholder="Finance pricing confirmation"
-                    className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                    className={getFieldInputClass(false)}
                   />
                 </div>
                 <div>
@@ -1090,7 +1093,7 @@ export function CreateContractWizard({
                     type="date"
                     value={nextActionDue}
                     onChange={(e) => setNextActionDue(e.target.value)}
-                    className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
+                    className="mt-1 h-9.5 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-sm text-[var(--color-foreground)]"
                   />
                 </div>
               </div>
@@ -1100,14 +1103,14 @@ export function CreateContractWizard({
               <button
                 type="button"
                 onClick={onCancel}
-                className="h-9.5 rounded-lg border border-[var(--color-border)] bg-white px-4 text-xs font-semibold text-[var(--color-muted-foreground)] hover:bg-slate-50"
+                className="h-9.5 cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-xs font-semibold text-[var(--color-muted-foreground)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-foreground)]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={step1Submitting}
-                className="h-9.5 rounded-lg bg-[var(--color-primary)] px-5 text-xs font-semibold text-white hover:bg-[#1f2f52] disabled:opacity-60"
+                className="h-9.5 cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-5 text-xs font-semibold text-[var(--color-on-primary)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {step1Submitting
                   ? "Creating contract..."

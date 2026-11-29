@@ -391,8 +391,16 @@ describe("WorkspacePage (S2–S5)", () => {
 
     const approvalsCard = within(aside).getByRole("region", { name: "Approvals" });
     const activityCard = within(aside).getByRole("region", { name: "Recent activity" });
-    expect(approvalsCard).toHaveClass("rounded-xl", "border", "bg-white");
-    expect(activityCard).toHaveClass("rounded-xl", "border", "bg-white");
+    expect(approvalsCard).toHaveClass(
+      "rounded-[var(--radius-md)]",
+      "border",
+      "bg-[var(--color-card)]",
+    );
+    expect(activityCard).toHaveClass(
+      "rounded-[var(--radius-md)]",
+      "border",
+      "bg-[var(--color-card)]",
+    );
   });
 
   it("updates URL pathname on sidebar navigation, handles browser popstate, and redirects unauthorized routes", async () => {

@@ -63,7 +63,7 @@ export function Sidebar({
   return (
     <aside
       aria-label="Primary navigation"
-      className={`flex shrink-0 flex-col border-r border-[var(--color-border)] bg-white transition-all duration-200 ${
+      className={`flex shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-card)] transition-all duration-150 ${
         collapsed ? "w-16" : "w-56"
       }`}
     >
@@ -73,8 +73,8 @@ export function Sidebar({
         }`}
       >
         {!collapsed && (
-          <span className="text-[11px] font-bold tracking-wider text-[var(--color-muted-foreground)]">
-            NAVIGATION
+          <span className="text-[11px] font-bold tracking-widest text-[var(--color-muted-foreground)] uppercase">
+            Navigation
           </span>
         )}
         <button
@@ -83,7 +83,7 @@ export function Sidebar({
           aria-expanded={!collapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-muted-foreground)] hover:bg-slate-100 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-muted-foreground)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
         >
           {collapsed ? (
             <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
@@ -104,12 +104,12 @@ export function Sidebar({
               onClick={() => onSelectView(item.id)}
               aria-current={isActive ? "page" : undefined}
               title={collapsed ? item.label : undefined}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-[#1d4ed8] ${
+              className={`flex w-full cursor-pointer items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)] ${
                 collapsed ? "justify-center px-0" : ""
               } ${
                 isActive
-                  ? "bg-[#f0f5ff] font-semibold text-[var(--color-accent)]"
-                  : "text-[var(--color-muted-foreground)] hover:bg-slate-100 hover:text-[var(--color-foreground)]"
+                  ? "border-l-2 border-[var(--color-accent)] bg-[var(--color-accent-subtle)] font-semibold text-[var(--color-accent-text)]"
+                  : "text-[var(--color-muted-foreground)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-foreground)]"
               }`}
             >
               <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
