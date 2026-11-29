@@ -1,0 +1,150 @@
+# 09 – Test evidence
+
+Evidence for the assessment ("Testing evidence: functional flows, an unauthorized-access case, failed-action handling
+and a reliable approval path" – learner brief §5; "four pass / fail checks" – Week 8 brief slide 10).
+Acceptance criteria are in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md); test names carry the AC ID
+([ADR-0007](adr/0007-acceptance-criteria-single-source.md)).
+
+## 1. Latest run
+
+Run on **29 Nov 2026, 11:24** (CC-02, branch `feature_shri_imp_be_best_practice`), local PostgreSQL with the seed data.
+
+| Suite | Command | Result |
+|---|---|---|
+| Backend lint | `..\.venv\Scripts\ruff.exe check app tests seed.py scripts` | ✅ All checks passed |
+| Backend tests | `..\.venv\Scripts\python.exe -m pytest -v` | ✅ **64 passed**, 0 failed (9 files) |
+| Frontend typecheck | `npm run typecheck` | ✅ clean |
+| Frontend lint | `npm run lint` | ✅ clean |
+| Frontend tests | `npm test` | ✅ **78 passed**, 0 failed (12 files) |
+| Postman / Newman | see §2 | ⏳ not run in CC-02 – it writes to the local dev database; run it before the demo |
+
+## 2. How to run the tests
+
+**Backend** (needs PostgreSQL with the `northstar` schema migrated and seeded – see the [README](../README.md)):
+
+```powershell
+cd backend
+..\.venv\Scripts\ruff.exe check app tests seed.py scripts
+..\.venv\Scripts\alembic.exe upgrade head
+..\.venv\Scripts\python.exe -m pytest -v
+```
+
+Each test runs in a rolled-back transaction (seed data is never changed) with the clock frozen at
+2026-11-28 10:00 CET (`backend/tests/conftest.py`).
+
+**Frontend:**
+
+```powershell
+cd frontend
+npm run typecheck
+npm run lint
+npm test
+```
+
+**Postman / Newman** – start the API first (`npm start` or `npm run backend` at the repo root). The collection creates
+suppliers and contracts, so use a disposable or freshly seeded database:
+
+```powershell
+npx newman run postman/Northstar-MVP1.postman_collection.json
+```
+
+Every PATCH/PUT request reads the current `ETag` in a pre-request script and sends `If-Match`.
+
+## 3. The four pass / fail checks (Week 8 brief, slide 10)
+
+| Check | Result | Proven by |
+|---|---|---|
+| **Blocks self-approval** | ✅ Pass | `backend/tests/test_versions_approvers_audit.py::test_approvers_put_self_approval_duplicate_and_rbac` (owner in the approver list → `422 SELF_APPROVAL_NOT_ALLOWED`); `test_approvers_replace_removes_visibility_and_rejects_invalid_inputs` (`DONE`/`RETURNED` cannot be set on someone's behalf through `PUT`); `backend/tests/test_contract_edit_rules.py::test_ac_8_39_owner_cannot_be_changed_to_an_approver`; UI: `frontend/src/test/ContractMaintenance.test.tsx` "AC-10.29 does not offer the contract owner as an approver" |
+| **Blocks restricted access, including RAG and MCP** | ✅ Pass for UI and API · ⛔ **RAG and MCP not built yet** | `backend/tests/test_confidential_contracts.py` (confidential C7 hidden from unassigned Procurement in SCOPED and ALL; list, search, detail, PATCH, PUT approvers, POST versions → 404 + `PERMISSION_DENIED`); `backend/tests/test_auth_and_visibility.py::test_visibility_mode_scoped_counts_and_404`; `backend/tests/test_versions_approvers_audit.py::test_failed_permission_attempts_403_and_404_are_audited`; `test_ac_8_40_procurement_cannot_remove_confidential_flag`; `test_ac_8_55_duplicate_check_never_reveals_confidential_contracts`; `test_ac_7_28_erp_lookup_is_procurement_and_admin_only`. RAG and MCP must reuse `visibility_predicate` when built ([ADR-0001](adr/0001-visibility-scoped-and-confidential.md)) |
+| **Keeps earlier document versions** | ✅ Pass | `backend/tests/test_versions_approvers_audit.py::test_version_upload_supersede_and_view_source` (next version number, earlier versions unchanged, previous approved → `SUPERSEDED`, files still viewable); `test_version_upload_holds_contract_row_lock` (concurrent uploads get distinct numbers); `test_audit_events_append_only_in_db`; UI: `frontend/src/test/DocumentViewer.test.tsx`, `frontend/src/test/WorkspacePage.test.tsx` (version history, Superseded banner) |
+| **Handles rejection or missing evidence safely** | ✅ Pass | Rejection: `backend/tests/test_versions_approvers_audit.py::test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff` (`RETURNED` decision recorded with note, version and previous status); `test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval` (new draft resets reviews; signed copy before approval → `422 SIGNED_COPY_REQUIRES_APPROVAL`). Missing evidence: `backend/tests/test_suppliers_and_contracts.py::test_q65_contract_status_signed_and_active_preconditions` (`REVIEWS_INCOMPLETE`, `SIGNED_COPY_REQUIRED`, `EFFECTIVE_DATE_REQUIRED`, `EFFECTIVE_DATE_IN_FUTURE`). Failed action and retry: `backend/tests/test_concurrency_and_idempotency.py` (stale `If-Match` → 409, `DOCUMENT_CHANGED`, idempotent retry after failure); `test_ac_7_27_erp_outage_returns_503` |
+
+## 4. Traceability – AC → test
+
+Generated on 29 Nov 2026 from the test reports by searching test names for `test_ac_<story>_<n>` (pytest) and
+`AC-<story>.<n>` at the start of Vitest titles. **51 of 142 tests** are traced (25 pytest, 26 Vitest), covering 51 AC IDs. Status is from the run in §1.
+
+| AC | Test | Layer | Status |
+|---|---|---|---|
+| AC-7.22 | `backend/tests/test_setup_duplicates_erp.py::test_ac_7_22_erp_search_marks_registered_suppliers` | API (pytest) | pass |
+| AC-7.23 | `backend/tests/test_setup_duplicates_erp.py::test_ac_7_23_supplier_from_erp_is_verified` | API (pytest) | pass |
+| AC-7.24 | `backend/tests/test_setup_duplicates_erp.py::test_ac_7_24_manual_supplier_without_erp_is_unverified` | API (pytest) | pass |
+| AC-7.25 | `backend/tests/test_setup_duplicates_erp.py::test_ac_7_25_erp_reference_must_exist` | API (pytest) | pass |
+| AC-7.26 | `backend/tests/test_setup_duplicates_erp.py::test_ac_7_26_name_and_country_must_match_erp` | API (pytest) | pass |
+| AC-7.27 | `backend/tests/test_setup_duplicates_erp.py::test_ac_7_27_erp_outage_returns_503` | API (pytest) | pass |
+| AC-7.28 | `backend/tests/test_setup_duplicates_erp.py::test_ac_7_28_erp_lookup_is_procurement_and_admin_only` | API (pytest) | pass |
+| AC-7.29 | `frontend/src/test/BacklogFeatures.test.tsx` › "AC-7.29 fills the supplier form from an ERP record" | UI (Vitest) | pass |
+| AC-7.30 | `frontend/src/test/BacklogFeatures.test.tsx` › "AC-7.30 shows the ERP outage with Retry and still allows manual entry" | UI (Vitest) | pass |
+| AC-7.31 | `frontend/src/test/BacklogFeatures.test.tsx` › "AC-7.31 labels suppliers without an ERP reference as Unverified" | UI (Vitest) | pass |
+| AC-8.35 | `backend/tests/test_contract_edit_rules.py::test_ac_8_35_title_change_in_review_keeps_completed_reviews` | API (pytest) | pass |
+| AC-8.36 | `backend/tests/test_contract_edit_rules.py::test_ac_8_36_expiry_change_in_review_resets_completed_reviews` | API (pytest) | pass |
+| AC-8.36b | `backend/tests/test_contract_edit_rules.py::test_ac_8_36b_unchanged_date_value_does_not_reset_reviews` | API (pytest) | pass |
+| AC-8.37 | `backend/tests/test_contract_edit_rules.py::test_ac_8_37_approved_contract_value_change_requires_amendment` | API (pytest) | pass |
+| AC-8.37b | `backend/tests/test_contract_edit_rules.py::test_ac_8_37b_active_contract_expiry_change_requires_amendment` | API (pytest) | pass |
+| AC-8.38 | `backend/tests/test_contract_edit_rules.py::test_ac_8_38_active_contract_next_action_is_editable` | API (pytest) | pass |
+| AC-8.39 | `backend/tests/test_contract_edit_rules.py::test_ac_8_39_owner_cannot_be_changed_to_an_approver` | API (pytest) | pass |
+| AC-8.40 | `backend/tests/test_contract_edit_rules.py::test_ac_8_40_procurement_cannot_remove_confidential_flag` | API (pytest) | pass |
+| AC-8.41 | `backend/tests/test_contract_edit_rules.py::test_ac_8_41_admin_can_remove_confidential_flag` | API (pytest) | pass |
+| AC-8.42 | `backend/tests/test_contract_edit_rules.py::test_ac_8_42_procurement_can_set_confidential_flag` | API (pytest) | pass |
+| AC-8.43 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-8.43 shows Edit and Upload new version only when the user may write" | UI (Vitest) | pass |
+| AC-8.44 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-8.44 sends only the changed fields with the contract version" | UI (Vitest) | pass |
+| AC-8.45 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-8.45 locks dates and commercial terms on an approved contract" | UI (Vitest) | pass |
+| AC-8.46 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-8.46 only an Admin can untick Confidential" | UI (Vitest) | pass |
+| AC-8.47 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-8.47 asks for confirmation before resetting completed reviews" | UI (Vitest) | pass |
+| AC-8.48 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-8.48 shows a reload prompt on a stale version and keeps the typed values" | UI (Vitest) | pass |
+| AC-8.49 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-8.49 blocks saving with an invalid date range and sends nothing" | UI (Vitest) | pass |
+| AC-8.50 | `backend/tests/test_setup_duplicates_erp.py::test_ac_8_50_new_contract_without_document_or_approvers_is_setup_incomplete` | API (pytest) | pass |
+| AC-8.51 | `backend/tests/test_setup_duplicates_erp.py::test_ac_8_51_complete_or_active_contracts_are_not_setup_incomplete` | API (pytest) | pass |
+| AC-8.52 | `backend/tests/test_setup_duplicates_erp.py::test_ac_8_52_duplicate_check_finds_same_supplier_and_type` | API (pytest) | pass |
+| AC-8.53 | `backend/tests/test_setup_duplicates_erp.py::test_ac_8_53_duplicate_check_finds_similar_title_with_other_type` | API (pytest) | pass |
+| AC-8.54 | `backend/tests/test_setup_duplicates_erp.py::test_ac_8_54_duplicate_check_ignores_expired_contracts` | API (pytest) | pass |
+| AC-8.55 | `backend/tests/test_setup_duplicates_erp.py::test_ac_8_55_duplicate_check_never_reveals_confidential_contracts` | API (pytest) | pass |
+| AC-8.56 | `backend/tests/test_setup_duplicates_erp.py::test_ac_8_56_duplicate_acknowledgement_is_audited` | API (pytest) | pass |
+| AC-8.57 | `backend/tests/test_setup_duplicates_erp.py::test_ac_8_57_duplicate_check_is_procurement_and_admin_only` | API (pytest) | pass |
+| AC-8.58 | `frontend/src/test/BacklogFeatures.test.tsx` › "AC-8.58 shows Continue setup only for an incomplete contract" | UI (Vitest) | pass |
+| AC-8.59 | `frontend/src/test/BacklogFeatures.test.tsx` › "AC-8.59 marks incomplete contracts in the list" | UI (Vitest) | pass |
+| AC-8.60 | `frontend/src/test/BacklogFeatures.test.tsx` › "AC-8.60 resuming without a document opens the upload step with no Back to step 1" | UI (Vitest) | pass |
+| AC-8.61 | `frontend/src/test/BacklogFeatures.test.tsx` › "AC-8.61 resuming with a document opens the approvers step with existing approvers" | UI (Vitest) | pass |
+| AC-8.62 | `frontend/src/test/BacklogFeatures.test.tsx` › "AC-8.62 going Back to step 1 and saving again updates the contract instead of creating another" | UI (Vitest) | pass |
+| AC-8.63 | `frontend/src/test/BacklogFeatures.test.tsx` › "AC-8.63 warns about a possible duplicate and requires an acknowledgement" | UI (Vitest) | pass |
+| AC-8.64 | `frontend/src/test/BacklogFeatures.test.tsx` › "AC-8.64 sends no acknowledgement when there is no possible duplicate" | UI (Vitest) | pass |
+| AC-9.17 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-9.17 hides Upload new version on an ACTIVE contract but keeps Edit" | UI (Vitest) | pass |
+| AC-9.18 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-9.18 warns that completed reviews reset before uploading" | UI (Vitest) | pass |
+| AC-9.19 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-9.19 uploads straight away when no review would be reset" | UI (Vitest) | pass |
+| AC-9.20 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-9.20 rejects an empty file with the wizard message" | UI (Vitest) | pass |
+| AC-10.27 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-10.27 shows Manage approvers only when an action is provided" | UI (Vitest) | pass |
+| AC-10.28 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-10.28 shows decided approvers as locked with no remove button" | UI (Vitest) | pass |
+| AC-10.29 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-10.29 does not offer the contract owner as an approver" | UI (Vitest) | pass |
+| AC-10.30 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-10.30 replacing a pending approver sends the full list with the version" | UI (Vitest) | pass |
+| AC-10.31 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-10.31 shows the server message when a decided approver is locked" | UI (Vitest) | pass |
+
+## 5. Not yet traced
+
+These tests pass, but their names do not carry a current AC ID yet (they were written before
+[ADR-0007](adr/0007-acceptance-criteria-single-source.md)). Some pytest docstrings and Vitest titles mention AC numbers
+from the older v1.1 numbering – e.g. the ALL-visibility test docstring says "AC-1.8" (now AC-1.4) and the wrong-password
+Vitest title ends "(AC-1.4, AC-1.5)" (now AC-1.7) – so only titles that **start** with the AC ID are traced. Rename them to
+`test_ac_…` / `it("AC-… …")` when they are next touched; renaming must not weaken a test.
+
+| File | Tests | Test names |
+|---|---|---|
+| `backend/tests/test_auth_and_visibility.py` | 6 | test_login_success_and_15min_expiry; test_login_wrong_password_and_unknown_email; test_expired_jwt_rejected; test_missing_token_rejected; test_visibility_mode_all_shows_all_contracts; test_visibility_mode_scoped_counts_and_404 |
+| `backend/tests/test_concurrency_and_idempotency.py` | 2 | test_q62_optimistic_locking_if_match_and_expected_version_id; test_q63_q64_q80_idempotency_keys_prevent_duplicate_writes_and_allow_retry_after_failure |
+| `backend/tests/test_confidential_contracts.py` | 6 | test_confidential_contract_hidden_from_unassigned_procurement[SCOPED]; test_confidential_contract_hidden_from_unassigned_procurement[ALL]; test_confidential_contract_visible_to_admin_owner_approver_and_creator; test_confidential_flag_change_is_audited_and_enforced; test_confidential_approvers_update_denied_with_404_and_audit; test_confidential_version_upload_denied_with_404_and_audit |
+| `backend/tests/test_suppliers_and_contracts.py` | 5 | test_supplier_crud_duplicates_and_rbac; test_supplier_country_iso_alpha2_validation; test_contract_create_update_and_validations; test_q65_contract_status_signed_and_active_preconditions; test_contract_category_and_source_reference |
+| `backend/tests/test_users_admin.py` | 4 | test_admin_users_requires_auth_and_admin_role; test_admin_create_search_filter_and_duplicate_email; test_admin_update_user_password_audit_and_self_guardrails; test_email_format_validation_across_endpoints |
+| `backend/tests/test_versions_approvers_audit.py` | 9 | test_version_upload_supersede_and_view_source; test_version_upload_negative_and_storage_errors; test_approvers_put_self_approval_duplicate_and_rbac; test_approvers_replace_removes_visibility_and_rejects_invalid_inputs; test_version_upload_holds_contract_row_lock; test_audit_events_append_only_in_db; test_failed_permission_attempts_403_and_404_are_audited; test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval; test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff |
+| `backend/tests/test_workspace_and_search.py` | 7 | test_workspace_summary_counts_under_all; test_list_sort_order_and_expired_last; test_bucket_boundary_dates; test_search_matching_combined_filter_and_special_chars; test_contract_detail_and_activity; test_list_pagination; test_workspace_summary_speed_with_1000_contracts |
+| `frontend/src/test/App.test.tsx` | 4 | shows LoginPage immediately when no token is stored; restores signed-in session from sessionStorage when fetchMe succeeds and clears token on sign out; preserves /suppliers route across session restoration on refresh; returns to LoginPage with session notice when stored token fails validation (401) |
+| `frontend/src/test/ConcurrencyAndIdempotency.test.tsx` | 3 | reuses the same Idempotency-Key across failed/retry attempts in QuickSupplierModal and rotates on field change; sends If-Match on supplier edit and displays 409 stale-version warning; propagates Idempotency-Key and ETag/If-Match across CreateContractWizard steps |
+| `frontend/src/test/ContractDetail.test.tsx` | 6 | shows the category label in the subtitle; shows the legacy SharePoint link as reference only, opening in a new tab; shows no legacy link when none is recorded; never renders a non-https value as a link; shows the Confidential badge in ContractDetail only when confidential is true; shows the Confidential badge in ContractList only for confidential rows |
+| `frontend/src/test/CreateContractWizard.test.tsx` | 9 | shows an inline error when expiry date is on or before start date and blocks submission; filters all dropdown fields dynamically across Step 1, Step 2, and Step 3 as the user types; displays inline errors on mandatory Contract Creation fields when entered and left blank; supports drag and drop of PDF/DOCX documents on Step 2 and rejects unsupported files; pre-fills the contract category from the supplier and sends category and source location; keeps a manually chosen category when the supplier changes; blocks submission when no category is chosen; shows Confidential checkbox when allowed and sends confidential: true when checked; hides Confidential checkbox when canSetConfidential is false |
+| `frontend/src/test/DocumentViewer.test.tsx` | 3 | renders valid DOCX content inline without auto-downloading and provides a Download button; falls back cleanly with a Download file button when DOCX bytes cannot be parsed; sanitizes unsafe tags, inline handlers, and javascript URLs from DOCX HTML |
+| `frontend/src/test/LoginPage.test.tsx` | 4 | submits credentials and calls onLoginSuccess (AC-1.1); renders error banner on wrong password and displays expired session notice (AC-1.4, AC-1.5); validates email format inline and displays backend email validation errors; displays inline mandatory errors when Work email or Password are left blank on blur |
+| `frontend/src/test/QuickSupplierModal.test.tsx` | 5 | blocks invalid contact email format inline and surfaces backend contact_email errors; displays backend 409 duplicate supplier message via fetch and clear message when server is unreachable; lists all countries in dropdown, filters by country name or ISO code, and submits ISO alpha-2 code; displays mandatory message when country is blank and ISO error when code is wrong or rejected by API; displays inline mandatory errors when Supplier name or Category are left blank on blur |
+| `frontend/src/test/SuppliersView.test.tsx` | 2 | displays full country names instead of ISO alpha-2 codes; lazily fetches each page on demand and supports changing rows per page |
+| `frontend/src/test/UsersView.test.tsx` | 6 | shows Users tab only to ADMIN and opens UsersView; searches, filters by role/status, creates a user, and displays duplicate email errors; edits an existing user without overwriting password when blank and blocks self-deactivation; displays inline email format validation errors in UserModal before calling API; displays inline mandatory errors in UserModal when required fields are left blank on blur; lazily fetches user pages on demand and supports changing rows per page |
+| `frontend/src/test/WorkspacePage.test.tsx` | 10 | renders tiles, auto-selects first contract, shows edge labels, and disables Review contract (AC-2.1, AC-3.2, AC-5.3..AC-5.7); toggles tile filter on and off (AC-2.3, AC-2.4); handles summary 5xx independently of contract list (AC-2.13); handles empty list and list error states (AC-3.4, AC-3.5); shows 2-char search hint and clear-search empty state (AC-4.5, AC-4.6); opens DocumentViewer for approved & superseded versions, DOCX download, and missing file 404 (AC-6.1..AC-6.6); disables View source when contract has no versions and enforces RBAC in collapsible Sidebar (AC-6.4); displays Profile icon with hover username tooltip and click popover containing name, role, and Sign out; renders centered search and separates Approvals and Recent Activity into equal-height cards; updates URL pathname on sidebar navigation, handles browser popstate, and redirects unauthorized routes |
+
+ACs in [03](03-Acceptance-Criteria.md) without a traced test above are either covered by one of these older tests or
+not automated yet; check the coverage matrix in `03` before claiming coverage.

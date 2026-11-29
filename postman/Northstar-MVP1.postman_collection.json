@@ -21,7 +21,8 @@
     { "key": "c1_id", "value": "" },
     { "key": "c5_id", "value": "" },
     { "key": "c5_ver_id", "value": "" },
-    { "key": "version_id", "value": "" }
+    { "key": "version_id", "value": "" },
+    { "key": "current_etag", "value": "" }
   ],
   "item": [
     {
@@ -376,6 +377,22 @@
           "name": "Deactivate supplier (PATCH INACTIVE)",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Read the current ETag so the update carries a valid If-Match (ADR-0008).",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/suppliers/' + pm.collectionVariables.get('supplier_id'),",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token_meera') }",
+                  "}, function (err, res) {",
+                  "  pm.collectionVariables.set('current_etag', res.headers.get('ETag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "exec": [
@@ -392,7 +409,8 @@
             "method": "PATCH",
             "header": [
               { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "{{current_etag}}" }
             ],
             "body": {
               "mode": "raw",
@@ -404,6 +422,22 @@
         {
           "name": "Re-activate supplier (PATCH ACTIVE)",
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Read the current ETag so the update carries a valid If-Match (ADR-0008).",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/suppliers/' + pm.collectionVariables.get('supplier_id'),",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token_meera') }",
+                  "}, function (err, res) {",
+                  "  pm.collectionVariables.set('current_etag', res.headers.get('ETag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -421,7 +455,8 @@
             "method": "PATCH",
             "header": [
               { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "{{current_etag}}" }
             ],
             "body": {
               "mode": "raw",
@@ -621,6 +656,22 @@
           "name": "Read-only notice_deadline rejected (422 READ_ONLY_FIELD)",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Read the current ETag so the update carries a valid If-Match (ADR-0008).",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/contracts/' + pm.collectionVariables.get('contract_id'),",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token_meera') }",
+                  "}, function (err, res) {",
+                  "  pm.collectionVariables.set('current_etag', res.headers.get('ETag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "exec": [
@@ -637,7 +688,8 @@
             "method": "PATCH",
             "header": [
               { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "{{current_etag}}" }
             ],
             "body": {
               "mode": "raw",
@@ -729,6 +781,22 @@
           "name": "Assign approvers (200 OK)",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Read the current ETag so the update carries a valid If-Match (ADR-0008).",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/contracts/' + pm.collectionVariables.get('contract_id'),",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token_meera') }",
+                  "}, function (err, res) {",
+                  "  pm.collectionVariables.set('current_etag', res.headers.get('ETag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "exec": [
@@ -745,7 +813,8 @@
             "method": "PUT",
             "header": [
               { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "{{current_etag}}" }
             ],
             "body": {
               "mode": "raw",
@@ -757,6 +826,22 @@
         {
           "name": "Self-approval rejected (422 SELF_APPROVAL_NOT_ALLOWED)",
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Read the current ETag so the update carries a valid If-Match (ADR-0008).",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/contracts/' + pm.collectionVariables.get('contract_id'),",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token_meera') }",
+                  "}, function (err, res) {",
+                  "  pm.collectionVariables.set('current_etag', res.headers.get('ETag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -774,7 +859,8 @@
             "method": "PUT",
             "header": [
               { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "{{current_etag}}" }
             ],
             "body": {
               "mode": "raw",
@@ -786,6 +872,22 @@
         {
           "name": "Duplicate approver rejected (422 DUPLICATE_APPROVER)",
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Read the current ETag so the update carries a valid If-Match (ADR-0008).",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/contracts/' + pm.collectionVariables.get('contract_id'),",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token_meera') }",
+                  "}, function (err, res) {",
+                  "  pm.collectionVariables.set('current_etag', res.headers.get('ETag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -803,7 +905,8 @@
             "method": "PUT",
             "header": [
               { "key": "Authorization", "value": "Bearer {{token_meera}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "{{current_etag}}" }
             ],
             "body": {
               "mode": "raw",
@@ -815,6 +918,22 @@
         {
           "name": "Business owner PUT refused (403 FORBIDDEN)",
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Read the current ETag so the update carries a valid If-Match (ADR-0008).",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/contracts/' + pm.collectionVariables.get('contract_id'),",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token_meera') }",
+                  "}, function (err, res) {",
+                  "  pm.collectionVariables.set('current_etag', res.headers.get('ETag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -832,7 +951,8 @@
             "method": "PUT",
             "header": [
               { "key": "Authorization", "value": "Bearer {{token_kavya}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "{{current_etag}}" }
             ],
             "body": {
               "mode": "raw",
