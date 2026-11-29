@@ -4,31 +4,30 @@ The brief asks each team to "explain which features are real, which are simulate
 (learner brief §4). Discovery set the line: "Contract records, dates, approvals and permissions must really work";
 "Simulate ERP supplier feed, emails and signature service"; "Test users can stand in for corporate SSO" (Q81).
 
-State as of 29 Nov 2026 (CC-02). Update this page whenever something moves between the tables.
+State as of 29 Nov 2026 (CC-06). Update this page whenever something moves between the tables.
 
 ## Real – built, persisted in PostgreSQL, enforced by the API and tested
 
 | Capability | What works | Source | Evidence |
 |---|---|---|---|
-| Contract records | Create, read, edit with after-approval rules, generated `NS-YYYY-nnnn` | Q53, Q60, Q81 | AC-8.x, [ADR-0002](adr/0002-edit-rules-after-approval.md) |
+| Contract records | Create (`DRAFT`), read, edit with after-approval rules, generated `NS-YYYY-nnnn`, `uplift`, `auto_renewal` | Q53, Q60, Q81 | AC-8.x, [ADR-0002](adr/0002-edit-rules-after-approval.md) |
 | Key dates and notice deadline | Generated `notice_deadline`; Due soon / At risk / Expired buckets; Europe/Luxembourg "today" | Q51, Q52, Q32 | AC-2.6–2.11 |
 | Owner and next action | Named owner, next action text/owner/due on every contract | Q02, Q45 | AC-5.1–5.3 |
 | Document versions | PDF/DOCX upload, immutable versions, one approved version, earlier versions viewable, SHA-256 | Q50, Q23 | AC-6.x, AC-9.x |
-| Approvals | Approver assignment, diff-update, decided approvers locked, review decisions `DONE`/`RETURNED` (API), promotion to `APPROVED` | Q46, Q48, Q61 | AC-10.x |
+| Unified ReviewCycle workflow (CC-06) | One `ReviewCycle` model across `INITIAL_APPROVAL`, `AMENDMENT`, and `RENEWAL`: explicit `Submit for review` entry gate, required-role evaluation (`LEGAL` always; `FINANCE` > `FINANCE_REVIEW_THRESHOLD`; `SECURITY` for IT/Software/Cloud), default notice-buffer due dates, sequential step execution (`Awaiting me` only on active `IN_REVIEW` step), Reviewer screen (diff card, key-terms card, role checklists, `Approve` / `Return` + category + reason / `Reject`, current-round `Recorded:` banner), selective return-resubmit loop, Admin decision block (`403 ADMIN_CANNOT_APPROVE`) + audited delegation, signed-copy auto-activation (`ACTIVE`), amendment auto-apply, renewal outcome (`RENEW`/`RENEGOTIATE`/`TERMINATE` + notice proof), 2-day pre-due reminders & <=14d/overdue escalations | Q15–Q16, Q26–Q27, Q46–Q49, Q71, CC-06 | AC-16.1–16.44, [ADR-0012](adr/0012-unified-review-cycle.md) |
 | Lifecycle guards | APPROVED / SIGNED / ACTIVE need completed reviews, approved version, signed copy, effective date | Q65, Q49 | `test_q65_contract_status_signed_and_active_preconditions` |
-| No self-approval | Owner cannot be an approver or decide; owner cannot become an approver | Q49, BR-11 | [09 §3](09-Test-Evidence.md#3-the-four-pass--fail-checks-week-8-brief-slide-10) |
+| No self-approval | Owner cannot be a reviewer or become one; renewal final decision excludes reviewers and Admin | Q49, BR-11 | [09 §3](09-Test-Evidence.md#3-the-four-pass--fail-checks-week-8-brief-slide-10) |
 | Visibility | `SCOPED` by default; 404 for invisible contracts; same predicate for lists, counts, search, duplicate check | Q58, Q73 | [ADR-0001](adr/0001-visibility-scoped-and-confidential.md) |
 | Confidential contracts | Hidden from unassigned users incl. Procurement; only Admin removes the flag | Q59, Q68 | [ADR-0004](adr/0004-confidential-unset-admin-only.md) |
-| Audit | Append-only events for every write, login, document view and failed permission attempt | Q61, Q60 | `test_audit_events_append_only_in_db`, `test_failed_permission_attempts_403_and_404_are_audited` |
+| Audit | Append-only events for every write, delegation, cycle round event, login, document view and failed permission attempt | Q61, Q60 | `test_audit_events_append_only_in_db`, `test_failed_permission_attempts_403_and_404_are_audited` |
 | Concurrency and retries | `If-Match` (428/409), `Idempotency-Key` replay | Q62, Q63, Q64 | [ADR-0008](adr/0008-optimistic-locking-and-idempotency.md) |
 | Duplicate warning | Same supplier + type / similar title, warn and record acknowledgement | Q14, Q34 | [ADR-0005](adr/0005-duplicate-warning-not-block.md) |
 | Supplier management | Register, edit, deactivate; ISO country; duplicate name+country blocked | Q53, Q34 | AC-7.x |
 | Resume unfinished setup | Setup incomplete badge, Continue setup, Back without second create | Q64 | AC-8.50–8.62 |
-| Role-based access | Procurement/Admin write; Admin-only user management | Q60, Q57 | AC-11.x, AC-1.x |
-| In-app notifications and renewal alerts (CC-03) | Header bell with unread badge; notifications on approver assignment and RETURNED; 90/60/30-day notice reminders once per threshold; Monday escalation of At-risk / overdue reviews to Procurement & Admin; deduplicated; visibility-scoped | Q76, OD-6 | AC-12.1–12.9, [ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md) |
-| Renewal workflow and Review UI (CC-04) | Start renewal on eligible contracts (R3, B4), assign Finance/Legal reviewers, version-bound Review contract panel (approvals & renewal reviews) with mandatory return reason (R2), resubmit after return (B2), owner recommendation, authorised final decision (`RENEW`/`RENEGOTIATE`/`TERMINATE`, R1/B3/R4), notice proof with On-time/Late flag, and `GET /renewals/due` | Q26, Q27, Q48, Q70, Q78, Q80 | AC-13.1–13.15, [ADR-0011](adr/0011-renewal-workflow-model.md) |
-| Workspace | Tiles, list, search, detail, View source, "Renewal open" badge | Q75, Q71 ("what is waiting for me") | AC-2.x–6.x, AC-13.15 |
-| Tests | 90 backend + 94 frontend automated tests, Postman collection | Q81 | [09](09-Test-Evidence.md) |
+| Role-based access | Procurement/Admin write; Admin-only user management; Admin blocked from review decisions | Q60, Q57 | AC-11.x, AC-1.x, AC-16.5 |
+| In-app notifications and renewal alerts (CC-03 + CC-06) | Header bell with unread badge; sequential submission, return/reject, delegation notifications; 90/60/30-day reminders; 2-day pre-due step reminders; <=14d/overdue cycle escalations; Monday escalations; visibility-scoped | Q76, OD-6 | AC-12.1–12.9, AC-16.28–16.32, [ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md) |
+| Workspace | Tiles, list, search, detail, View source, "Renewal open" badge | Q75, Q71 | AC-2.x–6.x, AC-13.15 |
+| Tests | 82 backend + 104 frontend automated tests, Postman collection | Q81 | [09](09-Test-Evidence.md) |
 
 ## Simulated – stands in for a real system
 
@@ -55,14 +54,10 @@ State as of 29 Nov 2026 (CC-02). Update this page whenever something moves betwe
 | Notification preferences, mute and digests | Deferred to V2 of CC-03 | Q76 |
 | RAG – clause search with citations | Must filter by `visibility_predicate`; cite file, clause and version | Q66–Q69, Q80, Q81, learner brief §4 |
 | MCP tools (e.g. `list_due_renewals`, `get_contract`, `create_review_task`) | Same authorization layer; person confirms sensitive actions | Q71–Q73, Q81, Week 8 brief slide 7 |
-| Delegation and leave cover | Named delegates with a reassignment record (OD-1) | Q16, supporting table 3 |
-| Value thresholds and routing | Who approves by value, category, risk, division (OD-1) | Q15, Q47 |
-| Amendments | Change dates or commercial terms of an approved contract | Q26, [ADR-0002](adr/0002-edit-rules-after-approval.md) |
+| Parallel multi-approver quorum | Deferred in V1 (sequential routing chosen in CC-06 D1) | CC-06 |
 | Obligations and SLA tracking | Supplier duties and own commitments | Q35, Q37 |
 | Certificate and insurance expiry dates | Extra tracked dates per contract | Q51, Q13 |
 | Division-level visibility | Contracts have no division yet (OD-2) | Q58 |
 | Supplier code / ERP ID in contract search | OD-4 | Q75 |
-| Mandatory reason on RETURNED | OD-3 | Q48 |
 | Supplier self-service portal | Out of scope for v1 | Q79 |
-| Version comparison ("what changed between the last two versions") | | Q71 |
 | Dashboards and cycle-time reporting | Baselines are estimates today | Q33, Q74, Q43 |

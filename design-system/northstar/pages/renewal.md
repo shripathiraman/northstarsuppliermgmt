@@ -1,6 +1,6 @@
-# Renewal Section & Dialogs Page Rules
+# Renewal Section & Dialogs Page Rules (Superseded by CC-06)
 
-> Overrides [MASTER.md](../MASTER.md) where specified. Applies to `RenewalSection`, `RenewalDialogs`, and `ReviewPanelModal` on the Contract Detail panel.
+> **Superseded by [review-cycle.md](review-cycle.md) (CC-06 / ADR-0012).** Legacy `RenewalSection` and `RenewalDialogs` have been replaced by `ReviewCyclePanel`, `ReviewPanelModal`, `RenewalOutcomeModal`, and `RecordNoticeModal`. Kept only for historical reference.
 
 ## Layout & Placement
 - Rendered inside `ContractDetail` below the action bar when the contract is `APPROVED`, `SIGNED`, `ACTIVE`, or has existing renewal cases.

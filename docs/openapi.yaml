@@ -763,53 +763,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/contracts/{contract_id}/submit:
-    post:
-      tags:
-      - Contracts
-      - Workspace
-      summary: Submit Contract For Review
-      description: Submit a DRAFT contract for review (PROCUREMENT, ADMIN).
-      operationId: submit_contract_for_review_api_v1_contracts__contract_id__submit_post
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: contract_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Contract Id
-      - name: If-Match
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: If-Match
-      - name: Idempotency-Key
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Idempotency-Key
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ContractDetailOut'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/contracts/{contract_id}/activity:
     get:
       tags:
@@ -976,13 +929,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/contracts/{contract_id}/approvers:
+  /api/v1/contracts/{contract_id}/review-cycles/current:
     get:
       tags:
-      - Approvers
-      summary: Get Contract Approvers
-      description: List approvers for a visible contract.
-      operationId: get_contract_approvers_api_v1_contracts__contract_id__approvers_get
+      - Review Cycles
+      summary: Get Current Review Cycle
+      description: Return current/latest ReviewCycle, full round history, required roles, and submit readiness.
+      operationId: get_current_review_cycle_api_v1_contracts__contract_id__review_cycles_current_get
       security:
       - HTTPBearer: []
       parameters:
@@ -999,54 +952,32 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ApprovalOut'
-                title: Response Get Contract Approvers Api V1 Contracts  Contract Id  Approvers Get
+                $ref: '#/components/schemas/ReadinessOut'
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-    put:
+  /api/v1/review-cycles/due:
+    get:
       tags:
-      - Approvers
-      summary: Put Contract Approvers
-      description: Replace the approver list for a contract (PROCUREMENT, ADMIN).
-      operationId: put_contract_approvers_api_v1_contracts__contract_id__approvers_put
+      - Review Cycles
+      summary: Get Due Reviews
+      description: List visible contracts with notice deadline within N days and review cycle state.
+      operationId: get_due_reviews_api_v1_review_cycles_due_get
       security:
       - HTTPBearer: []
       parameters:
-      - name: contract_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Contract Id
-      - name: If-Match
-        in: header
+      - name: days
+        in: query
         required: false
         schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: If-Match
-      - name: Idempotency-Key
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Idempotency-Key
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ApproversPutRequest'
+          type: integer
+          maximum: 365
+          minimum: 1
+          default: 90
+          title: Days
       responses:
         '200':
           description: Successful Response
@@ -1055,31 +986,98 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/ApprovalOut'
-                title: Response Put Contract Approvers Api V1 Contracts  Contract Id  Approvers Put
+                  $ref: '#/components/schemas/DueReviewItemOut'
+                title: Response Get Due Reviews Api V1 Review Cycles Due Get
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/contracts/{contract_id}/approvers/decision:
+  /api/v1/review-cycles:
     post:
       tags:
-      - Approvers
-      summary: Decide Contract Approval
-      description: Record the signed-in approver's DONE or RETURNED decision.
-      operationId: decide_contract_approval_api_v1_contracts__contract_id__approvers_decision_post
+      - Review Cycles
+      summary: Create Review Cycle
+      description: Open a new ReviewCycle (INITIAL_APPROVAL, AMENDMENT, or RENEWAL) on a visible contract.
+      operationId: create_review_cycle_api_v1_review_cycles_post
       security:
       - HTTPBearer: []
       parameters:
-      - name: contract_id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewCycleCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCycleOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/review-cycles/{cycle_id}:
+    get:
+      tags:
+      - Review Cycles
+      summary: Get Review Cycle
+      description: Fetch a single ReviewCycle with steps and round events.
+      operationId: get_review_cycle_api_v1_review_cycles__cycle_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: cycle_id
         in: path
         required: true
         schema:
           type: string
           format: uuid
-          title: Contract Id
+          title: Cycle Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCycleOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/review-cycles/{cycle_id}/steps:
+    put:
+      tags:
+      - Review Cycles
+      summary: Put Review Cycle Steps
+      description: Assign or replace sequential reviewer steps on an OPEN ReviewCycle.
+      operationId: put_review_cycle_steps_api_v1_review_cycles__cycle_id__steps_put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: cycle_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Cycle Id
       - name: If-Match
         in: header
         required: false
@@ -1101,17 +1099,364 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ApprovalDecisionRequest'
+              $ref: '#/components/schemas/ReviewStepsPutRequest'
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ApprovalOut'
-                title: Response Decide Contract Approval Api V1 Contracts  Contract Id  Approvers Decision Post
+                $ref: '#/components/schemas/ReviewCycleOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/review-cycles/{cycle_id}/submit:
+    post:
+      tags:
+      - Review Cycles
+      summary: Submit Review Cycle
+      description: Submit an OPEN cycle for review (entry gate validation + step 1 -> IN_REVIEW).
+      operationId: submit_review_cycle_api_v1_review_cycles__cycle_id__submit_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: cycle_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Cycle Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCycleOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/review-cycles/{cycle_id}/review-view:
+    get:
+      tags:
+      - Review Cycles
+      summary: Get Review Cycle View
+      description: Return full reviewer screen payload (document, diff, key terms, checklist, current round state).
+      operationId: get_review_cycle_view_api_v1_review_cycles__cycle_id__review_view_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: cycle_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Cycle Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewViewOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/review-cycles/{cycle_id}/steps/{step_id}/decision:
+    post:
+      tags:
+      - Review Cycles
+      summary: Post Step Decision
+      description: Record APPROVE, RETURN, or REJECT on the active IN_REVIEW step (Admin blocked).
+      operationId: post_step_decision_api_v1_review_cycles__cycle_id__steps__step_id__decision_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: step_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Step Id
+      - name: cycle_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Cycle Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewStepDecisionRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCycleOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/review-cycles/{cycle_id}/steps/{step_id}/delegate:
+    post:
+      tags:
+      - Review Cycles
+      summary: Delegate Review Step
+      description: Explicitly delegate a PENDING/IN_REVIEW step to another eligible user with the same role.
+      operationId: delegate_review_step_api_v1_review_cycles__cycle_id__steps__step_id__delegate_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: step_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Step Id
+      - name: cycle_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Cycle Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewStepDelegateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCycleOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/review-cycles/{cycle_id}/resubmit:
+    post:
+      tags:
+      - Review Cycles
+      summary: Resubmit Review Cycle
+      description: Resubmit a RETURNED cycle after uploading a new version or answering each return reason.
+      operationId: resubmit_review_cycle_api_v1_review_cycles__cycle_id__resubmit_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: cycle_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Cycle Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewCycleResubmitRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCycleOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/review-cycles/{cycle_id}/renewal-decision:
+    post:
+      tags:
+      - Review Cycles
+      summary: Post Renewal Outcome
+      description: Record RENEW | RENEGOTIATE | TERMINATE after a RENEWAL cycle is APPROVED.
+      operationId: post_renewal_outcome_api_v1_review_cycles__cycle_id__renewal_decision_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: cycle_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Cycle Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenewalOutcomeRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCycleOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/review-cycles/{cycle_id}/notice:
+    post:
+      tags:
+      - Review Cycles
+      summary: Post Review Notice
+      description: Record notice-sent proof for a decided RENEWAL cycle.
+      operationId: post_review_notice_api_v1_review_cycles__cycle_id__notice_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: cycle_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Cycle Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewNoticeRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCycleOut'
         '422':
           description: Validation Error
           content:
@@ -1275,467 +1620,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/contracts/{contract_id}/renewals:
-    post:
-      tags:
-      - Renewals
-      summary: Start Contract Renewal
-      description: Start a renewal case on an eligible contract (T1, R3, B4).
-      operationId: start_contract_renewal_api_v1_contracts__contract_id__renewals_post
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: contract_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Contract Id
-      - name: If-Match
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: If-Match
-      - name: Idempotency-Key
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Idempotency-Key
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StartRenewalRequest'
-      responses:
-        '201':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RenewalCaseOut'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-    get:
-      tags:
-      - Renewals
-      summary: List Contract Renewals
-      description: List renewal cases for a visible contract.
-      operationId: list_contract_renewals_api_v1_contracts__contract_id__renewals_get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: contract_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Contract Id
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/RenewalCaseOut'
-                title: Response List Contract Renewals Api V1 Contracts  Contract Id  Renewals Get
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/renewals/due:
-    get:
-      tags:
-      - Renewals
-      summary: Get Due Renewals
-      description: List visible contracts with notice deadline within N days and renewal state (T4).
-      operationId: get_due_renewals_api_v1_renewals_due_get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: days
-        in: query
-        required: false
-        schema:
-          type: integer
-          maximum: 365
-          minimum: 1
-          default: 90
-          title: Days
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DueRenewalItemOut'
-                title: Response Get Due Renewals Api V1 Renewals Due Get
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/renewals/{renewal_id}:
-    get:
-      tags:
-      - Renewals
-      summary: Get Renewal Case
-      description: Fetch a single renewal case (if its parent contract is visible).
-      operationId: get_renewal_case_api_v1_renewals__renewal_id__get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: renewal_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Renewal Id
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RenewalCaseOut'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/renewals/{renewal_id}/reviewers:
-    put:
-      tags:
-      - Renewals
-      summary: Put Renewal Reviewers
-      description: Assign renewal reviewers (PROCUREMENT, ADMIN).
-      operationId: put_renewal_reviewers_api_v1_renewals__renewal_id__reviewers_put
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: renewal_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Renewal Id
-      - name: If-Match
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: If-Match
-      - name: Idempotency-Key
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Idempotency-Key
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RenewalReviewersPutRequest'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RenewalCaseOut'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/renewals/{renewal_id}/reviews/decision:
-    post:
-      tags:
-      - Renewals
-      summary: Post Renewal Review Decision
-      description: Submit an assigned reviewer's DONE or RETURNED decision (T2, R2).
-      operationId: post_renewal_review_decision_api_v1_renewals__renewal_id__reviews_decision_post
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: renewal_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Renewal Id
-      - name: If-Match
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: If-Match
-      - name: Idempotency-Key
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Idempotency-Key
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RenewalReviewDecisionRequest'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RenewalCaseOut'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/renewals/{renewal_id}/resubmit:
-    post:
-      tags:
-      - Renewals
-      summary: Resubmit Renewal Case
-      description: Resubmit a returned renewal case on the current contract version (B2).
-      operationId: resubmit_renewal_case_api_v1_renewals__renewal_id__resubmit_post
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: renewal_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Renewal Id
-      - name: If-Match
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: If-Match
-      - name: Idempotency-Key
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Idempotency-Key
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ResubmitRenewalRequest'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RenewalCaseOut'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/renewals/{renewal_id}/recommendation:
-    post:
-      tags:
-      - Renewals
-      summary: Post Renewal Recommendation
-      description: Record contract owner's recommendation after all reviews are DONE (T3).
-      operationId: post_renewal_recommendation_api_v1_renewals__renewal_id__recommendation_post
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: renewal_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Renewal Id
-      - name: If-Match
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: If-Match
-      - name: Idempotency-Key
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Idempotency-Key
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RenewalRecommendationRequest'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RenewalCaseOut'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/renewals/{renewal_id}/decision:
-    post:
-      tags:
-      - Renewals
-      summary: Post Renewal Decision
-      description: Record authorised final renewal decision (R1, R4, B3).
-      operationId: post_renewal_decision_api_v1_renewals__renewal_id__decision_post
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: renewal_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Renewal Id
-      - name: If-Match
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: If-Match
-      - name: Idempotency-Key
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Idempotency-Key
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RenewalFinalDecisionRequest'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RenewalCaseOut'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/renewals/{renewal_id}/notice:
-    post:
-      tags:
-      - Renewals
-      summary: Post Renewal Notice
-      description: Record notice-sent proof for a decided renewal case (T4).
-      operationId: post_renewal_notice_api_v1_renewals__renewal_id__notice_post
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: renewal_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Renewal Id
-      - name: If-Match
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: If-Match
-      - name: Idempotency-Key
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Idempotency-Key
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RenewalNoticeRequest'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RenewalCaseOut'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
     ActivityEventOut:
@@ -1764,107 +1648,6 @@ components:
       - actor
       - occurred_at
       title: ActivityEventOut
-    ApprovalDecisionRequest:
-      properties:
-        decision:
-          type: string
-          enum:
-          - DONE
-          - RETURNED
-          title: Decision
-        note:
-          anyOf:
-          - type: string
-            maxLength: 500
-          - type: 'null'
-          title: Note
-        expected_version_id:
-          anyOf:
-          - type: string
-            format: uuid
-          - type: 'null'
-          title: Expected Version Id
-      additionalProperties: false
-      type: object
-      required:
-      - decision
-      title: ApprovalDecisionRequest
-    ApprovalInput:
-      properties:
-        approver_user_id:
-          type: string
-          format: uuid
-          title: Approver User Id
-        approver_role:
-          $ref: '#/components/schemas/ApproverRole'
-        sequence:
-          anyOf:
-          - type: integer
-            minimum: 1.0
-          - type: 'null'
-          title: Sequence
-        status:
-          $ref: '#/components/schemas/AssignableApprovalStatus'
-          default: PENDING
-        due_date:
-          anyOf:
-          - type: string
-            format: date
-          - type: 'null'
-          title: Due Date
-      additionalProperties: false
-      type: object
-      required:
-      - approver_user_id
-      - approver_role
-      title: ApprovalInput
-    ApprovalOut:
-      properties:
-        id:
-          type: string
-          format: uuid
-          title: Id
-        approver_user_id:
-          type: string
-          format: uuid
-          title: Approver User Id
-        approver_role:
-          $ref: '#/components/schemas/ApproverRole'
-        sequence:
-          type: integer
-          title: Sequence
-        status:
-          $ref: '#/components/schemas/ApprovalStatus'
-        due_date:
-          anyOf:
-          - type: string
-            format: date
-          - type: 'null'
-          title: Due Date
-        approver:
-          $ref: '#/components/schemas/UserSummary'
-        is_overdue:
-          type: boolean
-          title: Is Overdue
-          readOnly: true
-      type: object
-      required:
-      - id
-      - approver_user_id
-      - approver_role
-      - sequence
-      - status
-      - approver
-      - is_overdue
-      title: ApprovalOut
-    ApprovalStatus:
-      type: string
-      enum:
-      - PENDING
-      - IN_REVIEW
-      - DONE
-      - RETURNED
-      title: ApprovalStatus
     ApproverRole:
       type: string
       enum:
@@ -1873,25 +1656,6 @@ components:
       - FINANCE
       - SECURITY
       title: ApproverRole
-    ApproversPutRequest:
-      properties:
-        approvers:
-          items:
-            $ref: '#/components/schemas/ApprovalInput'
-          type: array
-          title: Approvers
-      additionalProperties: false
-      type: object
-      required:
-      - approvers
-      title: ApproversPutRequest
-    AssignableApprovalStatus:
-      type: string
-      enum:
-      - PENDING
-      - IN_REVIEW
-      title: AssignableApprovalStatus
-      description: Statuses allowed when assigning approvers via PUT /contracts/{id}/approvers.
     Body_upload_contract_version_api_v1_contracts__contract_id__versions_post:
       properties:
         file:
@@ -1915,6 +1679,23 @@ components:
       required:
       - file
       title: Body_upload_contract_version_api_v1_contracts__contract_id__versions_post
+    ChecklistItemOut:
+      properties:
+        key:
+          type: string
+          title: Key
+        label:
+          type: string
+          title: Label
+        checked:
+          type: boolean
+          title: Checked
+          default: false
+      type: object
+      required:
+      - key
+      - label
+      title: ChecklistItemOut
     ContractCategory:
       type: string
       enum:
@@ -1980,6 +1761,16 @@ components:
             pattern: ^[A-Z]{3}$
           - type: 'null'
           title: Currency
+        uplift:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Uplift
+        auto_renewal:
+          type: boolean
+          title: Auto Renewal
+          default: false
         next_action_text:
           anyOf:
           - type: string
@@ -2107,6 +1898,15 @@ components:
           - type: string
           - type: 'null'
           title: Currency
+        uplift:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Uplift
+        auto_renewal:
+          type: boolean
+          title: Auto Renewal
+          default: false
         next_action:
           anyOf:
           - $ref: '#/components/schemas/NextActionOut'
@@ -2130,11 +1930,15 @@ components:
           anyOf:
           - $ref: '#/components/schemas/ContractVersionOut'
           - type: 'null'
-        approvals:
+        current_cycle:
+          anyOf:
+          - $ref: '#/components/schemas/ReviewCycleOut'
+          - type: 'null'
+        review_cycles:
           items:
-            $ref: '#/components/schemas/ApprovalOut'
+            $ref: '#/components/schemas/ReviewCycleOut'
           type: array
-          title: Approvals
+          title: Review Cycles
         category:
           anyOf:
           - $ref: '#/components/schemas/ContractCategory'
@@ -2301,6 +2105,17 @@ components:
             pattern: ^[A-Z]{3}$
           - type: 'null'
           title: Currency
+        uplift:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Uplift
+        auto_renewal:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Auto Renewal
         next_action_text:
           anyOf:
           - type: string
@@ -2388,7 +2203,30 @@ components:
       - uploaded_by
       - uploaded_at
       title: ContractVersionOut
-    DueRenewalItemOut:
+    DiffLineOut:
+      properties:
+        field:
+          type: string
+          title: Field
+        label:
+          type: string
+          title: Label
+        previous:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Previous
+        current:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Current
+      type: object
+      required:
+      - field
+      - label
+      title: DiffLineOut
+    DueReviewItemOut:
       properties:
         contract_id:
           type: string
@@ -2404,8 +2242,7 @@ components:
           type: string
           title: Supplier Name
         status:
-          type: string
-          title: Status
+          $ref: '#/components/schemas/ContractStatus'
         expiry_date:
           type: string
           format: date
@@ -2417,16 +2254,35 @@ components:
         days_to_notice:
           type: integer
           title: Days To Notice
-        renewal_state:
-          type: string
-          title: Renewal State
-        renewal_case_id:
+        cycle_id:
           anyOf:
           - type: string
             format: uuid
           - type: 'null'
-          title: Renewal Case Id
-      additionalProperties: false
+          title: Cycle Id
+        cycle_purpose:
+          anyOf:
+          - $ref: '#/components/schemas/ReviewCyclePurpose'
+          - type: 'null'
+        cycle_status:
+          anyOf:
+          - $ref: '#/components/schemas/ReviewCycleStatus'
+          - type: 'null'
+        renewal_decision:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Renewal Decision
+        active_step_role:
+          anyOf:
+          - $ref: '#/components/schemas/ApproverRole'
+          - type: 'null'
+        active_step_due_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Active Step Due Date
       type: object
       required:
       - contract_id
@@ -2437,8 +2293,7 @@ components:
       - expiry_date
       - notice_deadline
       - days_to_notice
-      - renewal_state
-      title: DueRenewalItemOut
+      title: DueReviewItemOut
     DuplicateCandidateOut:
       properties:
         id:
@@ -2512,6 +2367,11 @@ components:
           - RENEWAL_REVIEWS_DONE
           - RENEWAL_DECIDED
           - RENEWAL_ESCALATED
+          - REVIEW_CYCLE_SUBMITTED
+          - REVIEW_DUE_SOON
+          - REVIEW_STEP_DECIDED
+          - REVIEW_STEP_DELEGATED
+          - REVIEW_ESCALATED
           title: Event Type
         status:
           type: string
@@ -2586,6 +2446,49 @@ components:
           title: Detail
       type: object
       title: HTTPValidationError
+    KeyTermsCardOut:
+      properties:
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Value
+        currency:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Currency
+        uplift:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Uplift
+        start_date:
+          type: string
+          format: date
+          title: Start Date
+        expiry_date:
+          type: string
+          format: date
+          title: Expiry Date
+        notice_period_days:
+          type: integer
+          title: Notice Period Days
+        notice_deadline:
+          type: string
+          format: date
+          title: Notice Deadline
+        auto_renewal:
+          type: boolean
+          title: Auto Renewal
+      type: object
+      required:
+      - start_date
+      - expiry_date
+      - notice_period_days
+      - notice_deadline
+      - auto_renewal
+      title: KeyTermsCardOut
     LoginRequest:
       properties:
         email:
@@ -2709,6 +2612,11 @@ components:
           - RENEWAL_REVIEWS_DONE
           - RENEWAL_DECIDED
           - RENEWAL_ESCALATED
+          - REVIEW_CYCLE_SUBMITTED
+          - REVIEW_DUE_SOON
+          - REVIEW_STEP_DECIDED
+          - REVIEW_STEP_DELEGATED
+          - REVIEW_ESCALATED
           title: Event Type
         title:
           type: string
@@ -2839,6 +2747,42 @@ components:
       required:
       - updated
       title: ReadAllOut
+    ReadinessOut:
+      properties:
+        can_submit:
+          type: boolean
+          title: Can Submit
+        blocking_reasons:
+          items:
+            type: string
+          type: array
+          title: Blocking Reasons
+        required_roles:
+          items:
+            $ref: '#/components/schemas/ApproverRole'
+          type: array
+          title: Required Roles
+        suggested_due_date:
+          type: string
+          format: date
+          title: Suggested Due Date
+        cycle:
+          anyOf:
+          - $ref: '#/components/schemas/ReviewCycleOut'
+          - type: 'null'
+        history:
+          items:
+            $ref: '#/components/schemas/ReviewCycleOut'
+          type: array
+          title: History
+      type: object
+      required:
+      - can_submit
+      - blocking_reasons
+      - required_roles
+      - suggested_due_date
+      title: ReadinessOut
+      description: Single source of truth for the Submit-for-review entry gate (API + UI).
     ReminderRunOut:
       properties:
         run_date:
@@ -2869,7 +2813,112 @@ components:
       - emails_logged
       - duplicates_skipped
       title: ReminderRunOut
-    RenewalCaseOut:
+    RenewalDecision:
+      type: string
+      enum:
+      - RENEW
+      - RENEGOTIATE
+      - TERMINATE
+      title: RenewalDecision
+    RenewalOutcomeRequest:
+      properties:
+        decision:
+          $ref: '#/components/schemas/RenewalDecision'
+        reason:
+          type: string
+          maxLength: 2000
+          minLength: 3
+          title: Reason
+        new_expiry_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: New Expiry Date
+        new_notice_period_days:
+          anyOf:
+          - type: integer
+            maximum: 730.0
+            minimum: 0.0
+          - type: 'null'
+          title: New Notice Period Days
+      additionalProperties: false
+      type: object
+      required:
+      - decision
+      - reason
+      title: RenewalOutcomeRequest
+    ReviewCycleCreate:
+      properties:
+        contract_id:
+          type: string
+          format: uuid
+          title: Contract Id
+        purpose:
+          $ref: '#/components/schemas/ReviewCyclePurpose'
+        contract_version_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Version Id
+        proposed_value:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          - type: 'null'
+          title: Proposed Value
+        proposed_currency:
+          anyOf:
+          - type: string
+            pattern: ^[A-Z]{3}$
+          - type: 'null'
+          title: Proposed Currency
+        proposed_start_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Proposed Start Date
+        proposed_expiry_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Proposed Expiry Date
+        proposed_notice_period_days:
+          anyOf:
+          - type: integer
+            maximum: 730.0
+            minimum: 0.0
+          - type: 'null'
+          title: Proposed Notice Period Days
+        proposed_uplift:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Proposed Uplift
+        proposed_auto_renewal:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Proposed Auto Renewal
+        change_summary:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Change Summary
+      additionalProperties: false
+      type: object
+      required:
+      - contract_id
+      - purpose
+      title: ReviewCycleCreate
+      description: Open a new ReviewCycle on a contract (INITIAL_APPROVAL, AMENDMENT, or RENEWAL).
+    ReviewCycleOut:
       properties:
         id:
           type: string
@@ -2879,61 +2928,114 @@ components:
           type: string
           format: uuid
           title: Contract Id
+        round_no:
+          type: integer
+          title: Round No
+        current_round:
+          type: integer
+          title: Current Round
+        purpose:
+          $ref: '#/components/schemas/ReviewCyclePurpose'
         status:
-          $ref: '#/components/schemas/RenewalCaseStatus'
-        started_by:
+          $ref: '#/components/schemas/ReviewCycleStatus'
+        contract_version_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Version Id
+        baseline_version_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Baseline Version Id
+        created_by:
           type: string
           format: uuid
-          title: Started By
-        started_at:
-          type: string
-          format: date-time
-          title: Started At
-        reason:
-          type: string
-          title: Reason
-        recommendation:
-          anyOf:
-          - $ref: '#/components/schemas/RenewalDecision'
-          - type: 'null'
-        recommendation_reason:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Recommendation Reason
-        recommended_by:
+          title: Created By
+        submitted_by:
           anyOf:
           - type: string
             format: uuid
           - type: 'null'
-          title: Recommended By
-        recommended_at:
+          title: Submitted By
+        submitted_at:
           anyOf:
           - type: string
             format: date-time
           - type: 'null'
-          title: Recommended At
-        decision:
+          title: Submitted At
+        closed_at:
           anyOf:
-          - $ref: '#/components/schemas/RenewalDecision'
+          - type: string
+            format: date-time
           - type: 'null'
-        decision_reason:
+          title: Closed At
+        proposed_value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Proposed Value
+        proposed_currency:
           anyOf:
           - type: string
           - type: 'null'
-          title: Decision Reason
-        decided_by:
+          title: Proposed Currency
+        proposed_start_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Proposed Start Date
+        proposed_expiry_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Proposed Expiry Date
+        proposed_notice_period_days:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Proposed Notice Period Days
+        proposed_uplift:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Proposed Uplift
+        proposed_auto_renewal:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Proposed Auto Renewal
+        change_summary:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Change Summary
+        renewal_decision:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Renewal Decision
+        renewal_decision_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Renewal Decision Reason
+        renewal_decided_by:
           anyOf:
           - type: string
             format: uuid
           - type: 'null'
-          title: Decided By
-        decided_at:
+          title: Renewal Decided By
+        renewal_decided_at:
           anyOf:
           - type: string
             format: date-time
           - type: 'null'
-          title: Decided At
+          title: Renewal Decided At
         new_expiry_date:
           anyOf:
           - type: string
@@ -2953,8 +3055,9 @@ components:
           title: Notice Sent At
         notice_method:
           anyOf:
-          - $ref: '#/components/schemas/NoticeMethod'
+          - type: string
           - type: 'null'
+          title: Notice Method
         notice_reference:
           anyOf:
           - type: string
@@ -2965,52 +3068,6 @@ components:
           - type: boolean
           - type: 'null'
           title: Notice On Time
-        resubmit_note:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Resubmit Note
-        proposed_value:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Proposed Value
-        proposed_currency:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Proposed Currency
-        proposed_expiry_date:
-          anyOf:
-          - type: string
-            format: date
-          - type: 'null'
-          title: Proposed Expiry Date
-        proposed_notice_period_days:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Proposed Notice Period Days
-        returned_at_version_no:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Returned At Version No
-        resubmit_count:
-          type: integer
-          title: Resubmit Count
-          default: 0
-        last_return_reasons:
-          anyOf:
-          - items:
-              additionalProperties:
-                anyOf:
-                - type: string
-                - type: 'null'
-              type: object
-            type: array
-          - type: 'null'
-          title: Last Return Reasons
         version:
           type: integer
           title: Version
@@ -3022,67 +3079,124 @@ components:
           type: string
           format: date-time
           title: Updated At
-        reviews:
+        steps:
           items:
-            $ref: '#/components/schemas/RenewalReviewOut'
+            $ref: '#/components/schemas/ReviewStepOut'
           type: array
-          title: Reviews
-      additionalProperties: false
+          title: Steps
+        round_events:
+          items:
+            $ref: '#/components/schemas/ReviewRoundEventOut'
+          type: array
+          title: Round Events
       type: object
       required:
       - id
       - contract_id
+      - round_no
+      - current_round
+      - purpose
       - status
-      - started_by
-      - started_at
-      - reason
+      - created_by
       - version
       - created_at
       - updated_at
-      title: RenewalCaseOut
-    RenewalCaseStatus:
+      title: ReviewCycleOut
+    ReviewCyclePurpose:
       type: string
       enum:
-      - OPEN
-      - IN_REVIEW
-      - DECIDED
-      - CANCELLED
-      title: RenewalCaseStatus
-    RenewalDecision:
-      type: string
-      enum:
-      - RENEW
-      - RENEGOTIATE
-      - TERMINATE
-      title: RenewalDecision
-    RenewalFinalDecisionRequest:
+      - INITIAL_APPROVAL
+      - AMENDMENT
+      - RENEWAL
+      title: ReviewCyclePurpose
+      description: Why this review cycle was opened.
+    ReviewCycleResubmitRequest:
       properties:
-        decision:
-          $ref: '#/components/schemas/RenewalDecision'
-        reason:
-          type: string
-          maxLength: 2000
-          minLength: 1
-          title: Reason
-        new_expiry_date:
+        contract_version_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Version Id
+        step_responses:
+          items:
+            $ref: '#/components/schemas/StepOwnerResponseIn'
+          type: array
+          title: Step Responses
+        proposed_value:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          - type: 'null'
+          title: Proposed Value
+        proposed_currency:
+          anyOf:
+          - type: string
+            pattern: ^[A-Z]{3}$
+          - type: 'null'
+          title: Proposed Currency
+        proposed_start_date:
           anyOf:
           - type: string
             format: date
           - type: 'null'
-          title: New Expiry Date
-        new_notice_period_days:
+          title: Proposed Start Date
+        proposed_expiry_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Proposed Expiry Date
+        proposed_notice_period_days:
           anyOf:
           - type: integer
+            maximum: 730.0
             minimum: 0.0
           - type: 'null'
-          title: New Notice Period Days
+          title: Proposed Notice Period Days
+        proposed_uplift:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Proposed Uplift
+        proposed_auto_renewal:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Proposed Auto Renewal
+        change_summary:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Change Summary
       additionalProperties: false
       type: object
-      required:
-      - decision
-      - reason
-      title: RenewalFinalDecisionRequest
-    RenewalNoticeRequest:
+      title: ReviewCycleResubmitRequest
+      description: Resubmit a RETURNED ReviewCycle after resolving via new version and/or written responses.
+    ReviewCycleStatus:
+      type: string
+      enum:
+      - OPEN
+      - IN_REVIEW
+      - APPROVED
+      - RETURNED
+      - REJECTED
+      title: ReviewCycleStatus
+      description: Lifecycle state of a ReviewCycle.
+    ReviewDecisionCategory:
+      type: string
+      enum:
+      - PRICING
+      - LEGAL_TERMS
+      - SECURITY_COMPLIANCE
+      - MISSING_INFORMATION
+      - OTHER
+      title: ReviewDecisionCategory
+      description: Category tag required when returning or rejecting a step.
+    ReviewNoticeRequest:
       properties:
         sent_at:
           type: string
@@ -3101,107 +3215,149 @@ components:
       - sent_at
       - method
       - reference
-      title: RenewalNoticeRequest
-    RenewalRecommendationRequest:
-      properties:
-        recommendation:
-          $ref: '#/components/schemas/RenewalDecision'
-        reason:
-          type: string
-          maxLength: 2000
-          minLength: 1
-          title: Reason
-      additionalProperties: false
-      type: object
-      required:
-      - recommendation
-      - reason
-      title: RenewalRecommendationRequest
-    RenewalReviewDecisionRequest:
-      properties:
-        decision:
-          $ref: '#/components/schemas/ApprovalStatus'
-        reason:
-          anyOf:
-          - type: string
-            maxLength: 2000
-          - type: 'null'
-          title: Reason
-        expected_version_id:
-          type: string
-          format: uuid
-          title: Expected Version Id
-      additionalProperties: false
-      type: object
-      required:
-      - decision
-      - expected_version_id
-      title: RenewalReviewDecisionRequest
-    RenewalReviewOut:
+      title: ReviewNoticeRequest
+    ReviewRoundEventOut:
       properties:
         id:
           type: string
           format: uuid
           title: Id
-        renewal_case_id:
+        cycle_id:
           type: string
           format: uuid
-          title: Renewal Case Id
-        reviewer_user_id:
-          type: string
-          format: uuid
-          title: Reviewer User Id
-        reviewer_role:
-          $ref: '#/components/schemas/ApproverRole'
-        sequence:
+          title: Cycle Id
+        round_no:
           type: integer
-          title: Sequence
-        status:
-          $ref: '#/components/schemas/ApprovalStatus'
-        decision_reason:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Decision Reason
-        contract_version_id:
+          title: Round No
+        event_type:
+          type: string
+          title: Event Type
+        actor_user_id:
           anyOf:
           - type: string
             format: uuid
           - type: 'null'
-          title: Contract Version Id
-        decided_at:
+          title: Actor User Id
+        actor:
+          anyOf:
+          - $ref: '#/components/schemas/UserSummary'
+          - type: 'null'
+        step_id:
           anyOf:
           - type: string
-            format: date-time
+            format: uuid
           - type: 'null'
-          title: Decided At
-        due_date:
+          title: Step Id
+        role:
+          anyOf:
+          - $ref: '#/components/schemas/ApproverRole'
+          - type: 'null'
+        decision:
           anyOf:
           - type: string
-            format: date
           - type: 'null'
-          title: Due Date
-        is_overdue:
-          type: boolean
-          title: Is Overdue
-          readOnly: true
-      additionalProperties: false
+          title: Decision
+        decision_category:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Decision Category
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        owner_response:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Owner Response
+        version_no:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Version No
+        payload:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Payload
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
       type: object
       required:
       - id
-      - renewal_case_id
-      - reviewer_user_id
-      - reviewer_role
-      - sequence
-      - status
-      - is_overdue
-      title: RenewalReviewOut
-    RenewalReviewerIn:
+      - cycle_id
+      - round_no
+      - event_type
+      - created_at
+      title: ReviewRoundEventOut
+    ReviewStepDecision:
+      type: string
+      enum:
+      - APPROVE
+      - RETURN
+      - REJECT
+      title: ReviewStepDecision
+      description: Decision a reviewer can record on their step.
+    ReviewStepDecisionRequest:
       properties:
-        user_id:
+        decision:
+          $ref: '#/components/schemas/ReviewStepDecision'
+        decision_category:
+          anyOf:
+          - $ref: '#/components/schemas/ReviewDecisionCategory'
+          - type: 'null'
+        decision_reason:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Decision Reason
+        checklist:
+          anyOf:
+          - additionalProperties:
+              type: boolean
+            type: object
+          - type: 'null'
+          title: Checklist
+        expected_version_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Expected Version Id
+      additionalProperties: false
+      type: object
+      required:
+      - decision
+      title: ReviewStepDecisionRequest
+    ReviewStepDelegateRequest:
+      properties:
+        delegatee_user_id:
           type: string
           format: uuid
-          title: User Id
+          title: Delegatee User Id
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - delegatee_user_id
+      - reason
+      title: ReviewStepDelegateRequest
+    ReviewStepIn:
+      properties:
+        reviewer_user_id:
+          type: string
+          format: uuid
+          title: Reviewer User Id
         role:
           $ref: '#/components/schemas/ApproverRole'
         sequence:
@@ -3219,72 +3375,264 @@ components:
       additionalProperties: false
       type: object
       required:
-      - user_id
+      - reviewer_user_id
       - role
-      title: RenewalReviewerIn
-    RenewalReviewersPutRequest:
+      title: ReviewStepIn
+      description: One sequential step assignment when configuring a ReviewCycle.
+    ReviewStepOut:
       properties:
-        reviewers:
-          items:
-            $ref: '#/components/schemas/RenewalReviewerIn'
-          type: array
-          minItems: 1
-          title: Reviewers
-      additionalProperties: false
-      type: object
-      required:
-      - reviewers
-      title: RenewalReviewersPutRequest
-    ResubmitRenewalRequest:
-      properties:
-        note:
+        id:
           type: string
-          maxLength: 2000
-          minLength: 1
-          title: Note
-        proposed_value:
-          anyOf:
-          - type: number
-            minimum: 0.0
-          - type: string
-          - type: 'null'
-          title: Proposed Value
-        proposed_currency:
-          anyOf:
-          - type: string
-            maxLength: 3
-            minLength: 3
-          - type: 'null'
-          title: Proposed Currency
-        proposed_expiry_date:
+          format: uuid
+          title: Id
+        cycle_id:
+          type: string
+          format: uuid
+          title: Cycle Id
+        reviewer_user_id:
+          type: string
+          format: uuid
+          title: Reviewer User Id
+        role:
+          $ref: '#/components/schemas/ApproverRole'
+        sequence:
+          type: integer
+          title: Sequence
+        status:
+          $ref: '#/components/schemas/ReviewStepStatus'
+        due_date:
           anyOf:
           - type: string
             format: date
           - type: 'null'
-          title: Proposed Expiry Date
-        proposed_notice_period_days:
+          title: Due Date
+        checklist:
           anyOf:
-          - type: integer
-            minimum: 0.0
+          - additionalProperties:
+              type: boolean
+            type: object
           - type: 'null'
-          title: Proposed Notice Period Days
+          title: Checklist
+        decision:
+          anyOf:
+          - $ref: '#/components/schemas/ReviewStepDecision'
+          - type: 'null'
+        decision_category:
+          anyOf:
+          - $ref: '#/components/schemas/ReviewDecisionCategory'
+          - type: 'null'
+        decision_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Decision Reason
+        owner_response:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Owner Response
+        responded_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Responded At
+        decided_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Decided At
+        delegated_from_user_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Delegated From User Id
+        delegated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Delegated At
+        reviewer:
+          $ref: '#/components/schemas/UserSummary'
+        delegated_from:
+          anyOf:
+          - $ref: '#/components/schemas/UserSummary'
+          - type: 'null'
+        is_overdue:
+          type: boolean
+          title: Is Overdue
+          readOnly: true
+      type: object
+      required:
+      - id
+      - cycle_id
+      - reviewer_user_id
+      - role
+      - sequence
+      - status
+      - reviewer
+      - is_overdue
+      title: ReviewStepOut
+    ReviewStepStatus:
+      type: string
+      enum:
+      - PENDING
+      - IN_REVIEW
+      - APPROVED
+      - RETURNED
+      - REJECTED
+      - SKIPPED
+      title: ReviewStepStatus
+      description: State of a single sequential review step.
+    ReviewStepsPutRequest:
+      properties:
+        steps:
+          items:
+            $ref: '#/components/schemas/ReviewStepIn'
+          type: array
+          maxItems: 10
+          minItems: 1
+          title: Steps
       additionalProperties: false
       type: object
       required:
-      - note
-      title: ResubmitRenewalRequest
-    StartRenewalRequest:
+      - steps
+      title: ReviewStepsPutRequest
+      description: Replace the step roster on an OPEN ReviewCycle.
+    ReviewViewOut:
       properties:
-        reason:
+        cycle_id:
+          type: string
+          format: uuid
+          title: Cycle Id
+        contract_id:
+          type: string
+          format: uuid
+          title: Contract Id
+        contract_ref:
+          type: string
+          title: Contract Ref
+        contract_title:
+          type: string
+          title: Contract Title
+        category:
+          anyOf:
+          - $ref: '#/components/schemas/ContractCategory'
+          - type: 'null'
+        purpose:
+          $ref: '#/components/schemas/ReviewCyclePurpose'
+        status:
+          $ref: '#/components/schemas/ReviewCycleStatus'
+        current_round:
+          type: integer
+          title: Current Round
+        document_version_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Document Version Id
+        document_version_no:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Document Version No
+        document_file_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Document File Name
+        document_mime_type:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Document Mime Type
+        document_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Document Note
+        baseline_version_no:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Baseline Version No
+        new_document_uploaded:
+          type: boolean
+          title: New Document Uploaded
+          default: false
+        what_changed:
+          items:
+            $ref: '#/components/schemas/DiffLineOut'
+          type: array
+          title: What Changed
+        key_terms:
+          $ref: '#/components/schemas/KeyTermsCardOut'
+        active_step:
+          anyOf:
+          - $ref: '#/components/schemas/ReviewStepOut'
+          - type: 'null'
+        my_step:
+          anyOf:
+          - $ref: '#/components/schemas/ReviewStepOut'
+          - type: 'null'
+        checklist:
+          items:
+            $ref: '#/components/schemas/ChecklistItemOut'
+          type: array
+          title: Checklist
+        recorded_decision_current_round:
+          anyOf:
+          - $ref: '#/components/schemas/ReviewStepDecision'
+          - type: 'null'
+        recorded_at_current_round:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Recorded At Current Round
+        recorded_reason_current_round:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Recorded Reason Current Round
+        round_events:
+          items:
+            $ref: '#/components/schemas/ReviewRoundEventOut'
+          type: array
+          title: Round Events
+      type: object
+      required:
+      - cycle_id
+      - contract_id
+      - contract_ref
+      - contract_title
+      - purpose
+      - status
+      - current_round
+      - key_terms
+      title: ReviewViewOut
+      description: Full reviewer screen payload for GET /review-cycles/{id}/review-view.
+    StepOwnerResponseIn:
+      properties:
+        step_id:
+          type: string
+          format: uuid
+          title: Step Id
+        owner_response:
           type: string
           maxLength: 2000
           minLength: 1
-          title: Reason
+          title: Owner Response
       additionalProperties: false
       type: object
       required:
-      - reason
-      title: StartRenewalRequest
+      - step_id
+      - owner_response
+      title: StepOwnerResponseIn
     SupplierCreate:
       properties:
         name:

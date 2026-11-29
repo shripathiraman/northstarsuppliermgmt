@@ -190,24 +190,27 @@ nothstarsuppliermgmt/
 │   ├── app/
 │   │   ├── main.py               # app factory, CORS, routers, error handlers
 │   │   ├── auth/                 # config (VISIBILITY_MODE, JWT), security, dependencies, router
-│   │   ├── contracts/            # router, versions_router, approvers_router, service, version_service,
-│   │   │                         # approver_service, reviews, repository, buckets, models, schemas
+│   │   ├── contracts/            # router, versions_router, service, version_service,
+│   │   │                         # reviews, repository, buckets, models, schemas
+│   │   ├── reviews/              # unified ReviewCycle package: config, router, service, repository, dependencies, models, schemas
 │   │   ├── suppliers/            # router, erp_router, service, erp (mock adapter), countries, models, schemas
 │   │   ├── users/                # admin users router, service, models
-│   │   ├── notifications/        # router (+ email-log), service (notify, run_reminders), repository, models, schemas
+│   │   ├── notifications/        # router (+ email-log), service (notify, reminders & escalations), repository, models, schemas
 │   │   ├── workspace/            # summary router
 │   │   └── core/                 # audit, concurrency, config, database, enums, exceptions, schemas, storage
-│   ├── alembic/versions/         # 0001 … 0009
+│   ├── alembic/versions/         # 0001 … 0013 (0013 unifies contract_approvals & renewals into review_cycles)
 │   ├── data/erp_suppliers.json   # simulated ERP supplier master
 │   ├── scripts/export_openapi.py # writes docs/openapi.yaml
 │   ├── seed.py                   # demo data (today = 28 Nov 2026)
 │   └── tests/                    # pytest (async client, frozen clock)
 ├── frontend/src/
-│   ├── api/                      # client.ts (apiFetch, withRequestConcurrency), auth, contracts, notifications, suppliers, users
+│   ├── api/                      # client.ts (apiFetch, withRequestConcurrency), auth, contracts, notifications, reviews, suppliers, users
 │   ├── components/
 │   │   ├── common/               # FieldError, ModalShell, PaginationBar, SearchBar, SearchableSelect, StatusTiles
-│   │   ├── contracts/            # ActivityFeed, ApprovalsPanel, ContractDetail, ContractList, DocumentViewer,
-│   │   │                         # EditContractModal, UploadVersionModal, ManageApproversModal, CreateContractWizard/
+│   │   ├── contracts/            # ActivityFeed, AssignStepsModal, ContractDetail, ContractList, DelegateStepModal,
+│   │   │                         # DocumentViewer, EditContractModal, OpenCycleModal, RecordNoticeModal,
+│   │   │                         # RenewalOutcomeModal, ResubmitCycleModal, ReviewCyclePanel, ReviewPanelModal,
+│   │   │                         # UploadVersionModal, CreateContractWizard/
 │   │   ├── layout/               # NotificationBell, ProfileMenu, Sidebar
 │   │   ├── suppliers/            # ErpLookupPanel, QuickSupplierModal, SuppliersView
 │   │   └── users/                # UserModal, UsersView
@@ -248,6 +251,6 @@ lists `{items, page, size, total}`, one error envelope, `ETag` on every entity r
 - **Real ERP adapter** replacing `MockErpAdapter` (OD-5).
 - **Real email / Teams delivery and a scheduler** behind the `notifications` service boundary (V2 of CC-03).
 
-*(Review UI and renewal workflow were implemented in CC-04 via `backend/app/renewals/`, `ReviewPanelModal`, `RenewalSection`, and `RenewalDialogs`.)*
+*(CC-06 / ADR-0012 replaced CC-04 `backend/app/renewals/` and legacy `contract_approvals` with the unified `backend/app/reviews/` domain, `ReviewCyclePanel`, `ReviewPanelModal`, and supporting cycle modals.)*
 
 See [10-Real-Simulated-Backlog.md](10-Real-Simulated-Backlog.md) for the full list.

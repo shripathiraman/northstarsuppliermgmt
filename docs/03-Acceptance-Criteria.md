@@ -27,9 +27,10 @@ These criteria define "done" for the MVP1 stories in `02-User-Stories.md` plus U
 | US-10 | Approver assignment and approval controls (wizard step 3 + API) |
 | US-11 | Admin user management and email validation |
 | US-12 | In-app notifications, 90/60/30 reminders, Monday escalation and simulated email log (CC-03) |
-| US-13 | Renewal workflow and version-bound review UI (CC-04) |
+| US-13 | Renewal workflow and version-bound review UI (CC-04 — superseded by US-16) |
+| US-16 | Unified ReviewCycle workflow (CC-06: Initial approval, Amendment, Renewal) |
 
-**Scope boundary.** MVP1 had no approve / return / sign buttons in the UI; **CC-04 adds the Review contract panel and the full renewal workflow UI (US-13)**. RAG and MCP remain out of scope for this document (CC-05). Notifications and renewal alerts were added by CC-03 (US-12).
+**Scope boundary.** CC-06 (**US-16**) unifies contract approvals (`US-10`) and renewals (`US-13`) into one `ReviewCycle` model across `INITIAL_APPROVAL`, `AMENDMENT`, and `RENEWAL`. RAG and MCP remain out of scope for this document (CC-05). Notifications and renewal alerts were added by CC-03 (US-12) and extended in CC-06.
 
 **This file is the only source of acceptance criteria.** The headline criteria in `02-User-Stories.md` are summaries and must link here rather than define their own IDs.
 
@@ -2480,7 +2481,17 @@ Every notification below is written twice in one transaction: an in-app row in `
 | US-11 Admin users | 11.1–11.7 | 11.8, 11.9, 11.12, 11.13 | – | 11.10, 11.11, 11.14, 11.15 | – |
 | US-12 Notifications & email log | 12.1–12.5, 12.7, 12.8 | – | 12.3 (dedupe), 12.4 (ISO week) | 12.6, 12.8, 12.9 | – |
 | US-13 Renewal workflow & review UI | 13.1, 13.4, 13.7, 13.8, 13.9, 13.12, 13.14, 13.15 | 13.3, 13.4, 13.5, 13.12 | 13.2, 13.5, 13.6, 13.8, 13.10, 13.13 | 13.3, 13.5, 13.6, 13.7, 13.8, 13.11 | – |
+| US-16 Unified ReviewCycle (CC-06) | 16.1, 16.5, 16.13, 16.24, 16.28, 16.30, 16.33–16.44 | 16.1, 16.5, 16.13, 16.33, 16.37 | 16.13, 16.24, 16.35, 16.39 | 16.5, 16.12, 16.24, 16.42 | – |
 | US-X Cross-cutting | – | X.3, X.4 | X.1, X.2, X.5 | – | X.6–X.10 |
+
+## US-16 Unified ReviewCycle workflow (CC-06, ADR-0012)
+
+- **AC-16.1..AC-16.4 [API] (P/N)** Explicit entry gate & readiness: `POST /contracts` enforces initial status `DRAFT`; `GET /contracts/{id}/review-cycles/current` computes required roles (`LEGAL` always; `FINANCE` when effective value `> FINANCE_REVIEW_THRESHOLD` [default `100000`]; `SECURITY` for `IT_SERVICES`/`SOFTWARE`/`CLOUD_HOSTING`), default due date (`notice_deadline - 14d` clamped `>= tomorrow`), and `blocking_reasons`; `POST /review-cycles/{id}/submit` fails (`422 SUBMIT_PRECONDITIONS_NOT_MET`) until document uploaded, required roles assigned, and due dates valid; unsubmitted `OPEN` cycles never trigger `Awaiting me`.
+- **AC-16.5..AC-16.12 [API] (P/N/S)** Sequential execution, `Reject`, Admin block, and Delegation: approving step 1 promotes step 2 (`PENDING` → `IN_REVIEW`, moving `Awaiting me`); approving final step sets cycle & bound version `APPROVED`; `REJECT` (with mandatory `decision_category` + `decision_reason`) permanently closes the cycle (and returns `INITIAL_APPROVAL` contracts to `DRAFT`); `ADMIN` is blocked from deciding steps or renewal outcomes (`403 ADMIN_CANNOT_APPROVE`, audited `PERMISSION_DENIED`); `POST /review-cycles/{id}/steps/{step_id}/delegate` transfers to another active user of the same role (non-owner, not already on cycle) and audits `REVIEW_STEP_DELEGATED`.
+- **AC-16.13..AC-16.23 [API] (P/N/E)** Return & resubmit loop + signed activation: `RETURN` (with mandatory category + reason) moves cycle to `RETURNED` and notifies owner; `POST /review-cycles/{id}/resubmit` fails (`422`) without either a new document version OR a written `owner_response` per returned step; selective re-review keeps unaffected `APPROVED` steps (`new version` resets `LEGAL`, `SECURITY` if IT/Software/Cloud, and `RETURNED`; commercial terms change resets `FINANCE`; dates/notice/auto-renewal change resets `LEGAL` + `FINANCE`); uploading `is_signed=true` on an `APPROVED` `INITIAL_APPROVAL` contract automatically sets `status = ACTIVE` and `effective_date = today` if unset (O3).
+- **AC-16.24..AC-16.27 [API] (P/E/S)** Amendment auto-apply & Renewal outcome/notice: approving an `AMENDMENT` cycle updates contract terms (`value`, `currency`, `start_date`, `expiry_date`, `notice_period_days`, `uplift`, `auto_renewal`) while preserving `ACTIVE` status; approving a `RENEWAL` cycle permits non-reviewer Owner/`PROCUREMENT` (never `ADMIN`) to record `RENEW` / `RENEGOTIATE` / `TERMINATE` (`POST /review-cycles/{id}/renewal-decision`) followed by notice proof (`POST /review-cycles/{id}/notice`, setting `notice_on_time` and transitioning `TERMINATE` → `TERMINATED`); `GET /review-cycles/due?days=N` respects `visibility_predicate`.
+- **AC-16.28..AC-16.32 [API] (P/S)** Deadlines & notifications: `POST /notifications/run-reminders` emits `REVIEW_DUE_SOON` 2 days before `due_date` (deduplicated per `(step_id, due_date)`) and `REVIEW_ESCALATED` to contract owner and visible active `PROCUREMENT` users when a step is overdue or `notice_deadline <= 14d` away with an unclosed cycle.
+- **AC-16.33..AC-16.44 [UI] (P/N/E/S)** Unified UI (`ReviewCyclePanel`, `ReviewPanelModal`, modals): displays one panel with round history toggle, Submit disabled with explicit blocking reasons when incomplete, delegated/overdue/signed-copy prompts, Reviewer modal with document link, "what changed" diff card, key-terms card (with `uplift` & `auto_renewal`), role checklists, Approve / Return / 2-step Reject, current-round-only `"Recorded: …"` banner, Admin read-only enforcement, `OpenCycleModal`, `DelegateStepModal`, `ResubmitCycleModal`, `RenewalOutcomeModal`, and `RecordNoticeModal`.
 
 ## US-13 Renewal workflow and review UI (CC-04)
 

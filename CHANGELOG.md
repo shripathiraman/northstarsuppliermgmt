@@ -4,6 +4,30 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
+## [Unreleased] – CC-06 Unified ReviewCycle Workflow – 2026-11-29
+
+Spec: [docs/specs/CC-06-unified-review-cycle.md](docs/specs/CC-06-unified-review-cycle.md) · Decision: [ADR-0012](docs/adr/0012-unified-review-cycle.md) (supersedes [ADR-0011](docs/adr/0011-renewal-workflow-model.md)).
+
+### Added
+- Migration `0013_unified_review_cycles`: tables `review_cycles` (one active cycle per contract), `review_steps`, `review_round_events`, plus `contracts.uplift` and `contracts.auto_renewal`; idempotent backfill of `contract_approvals`, `renewal_cases`, `renewal_reviews`, and C1–C8 seed cycles.
+- `backend/app/reviews/` (`config`, `models`, `schemas`, `repository`, `dependencies`, `service`, `router`): 12 unified `/review-cycles` & `/contracts/{id}/review-cycles/current` endpoints across `INITIAL_APPROVAL`, `AMENDMENT`, and `RENEWAL`.
+- Sequential step progression (`sequence = 1, 2, ...`): only active `IN_REVIEW` step in an `IN_REVIEW` cycle triggers `Awaiting me`.
+- Required-role evaluator & entry gate: `LEGAL` always, `FINANCE` when effective value `> FINANCE_REVIEW_THRESHOLD` (`100000`, env-configurable), `SECURITY` for `IT_SERVICES` / `SOFTWARE` / `CLOUD_HOSTING`; default due date `notice_deadline - 14d`.
+- Reviewer screen payload (`GET /review-cycles/{id}/review-view`): `"what changed"` diff against baseline approved version, key-terms card (`uplift`, `auto_renewal`), role-specific checklists, `APPROVE` / `RETURN` (+ `decision_category` + `decision_reason`) / terminal `REJECT`, and current-round-only `"Recorded:"` state.
+- Selective return-resubmit loop (`POST /review-cycles/{id}/resubmit`) requiring a new document version and/or written `owner_response` per returned step.
+- Audited step delegation (`POST /review-cycles/{id}/steps/{step_id}/delegate`, `REVIEW_STEP_DELEGATED`) and strict Admin block on decisions (`403 ADMIN_CANNOT_APPROVE`, audited `PERMISSION_DENIED`).
+- Completion paths: `INITIAL_APPROVAL` signed copy upload (`is_signed=true`) transitions contract straight to `ACTIVE` (`effective_date = today` if unset); `AMENDMENT` applies proposed terms to `ACTIVE` contract; `RENEWAL` records outcome (`RENEW`/`RENEGOTIATE`/`TERMINATE`) and notice proof.
+- Deadlines: `REVIEW_DUE_SOON` 2-day pre-due reminder and `REVIEW_ESCALATED` to contract owner + visible `PROCUREMENT` when overdue or `notice_deadline <= 14d` away.
+- Unified frontend components (`ReviewCyclePanel`, updated `ReviewPanelModal`, `OpenCycleModal`, `AssignStepsModal`, `ResubmitCycleModal`, `DelegateStepModal`, `RenewalOutcomeModal`, `RecordNoticeModal`), `reviews.ts` API client, `US-16` / `AC-16.1–16.44`, 82 backend pytest + 104 frontend Vitest tests, Postman folders 5 & 8, flow F14, screens S15–S16, and regenerated `docs/openapi.yaml`.
+
+### Changed
+- Signed copy upload on an `APPROVED` initial contract transitions straight to `ACTIVE` (sets `effective_date = today` when unset).
+- `POST /contracts` enforces initial status `DRAFT`.
+
+### Removed
+- Tables `contract_approvals`, `renewal_cases`, `renewal_reviews` (backfilled in `0013`).
+- Retired endpoints `/contracts/{id}/approvers*`, `/contracts/{id}/submit`, and `/renewals/*`, and removed `backend/app/renewals/`, `approver_service.py`, `approvers_router.py`, `frontend/src/api/renewals.ts`, `ApprovalsPanel.tsx`, `ManageApproversModal.tsx`, `RenewalSection.tsx`, `RenewalDialogs.tsx`.
+
 ## [Unreleased] – Renewal amendments, controls, and submit workflow – 2026-11-29
 
 ### Added

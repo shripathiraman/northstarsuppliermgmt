@@ -7,16 +7,17 @@ Acceptance criteria are in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md
 
 ## 1. Latest run
 
-Run on **29 Nov 2026, 16:05** (CC-04, branch `feature_shri_imp_be_best_practice`), local PostgreSQL with the seed data and migration `0010`.
+Run on **29 Nov 2026** (CC-06, branch `feature_shri_imp_be_best_practice`), local PostgreSQL with seed data and migration `0013_unified_review_cycles`.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend lint | `..\.venv\Scripts\ruff.exe check app tests seed.py scripts` | ✅ All checks passed |
-| Backend tests | `..\.venv\Scripts\python.exe -m pytest -v` | ✅ **90 passed**, 0 failed (11 files) |
-| Frontend typecheck | `npm run typecheck` | ✅ clean |
-| Frontend lint | `npm run lint` | ✅ clean |
-| Frontend tests | `npm test` | ✅ **94 passed**, 0 failed (14 files) |
-| Postman / Newman | see §2 | ⏳ not run in CC-02..CC-04 – it writes to the local dev database; run it before the demo (folders 7 & 8 cover notifications & renewals) |
+| Backend lint | `.\.venv\Scripts\ruff.exe check backend/app backend/tests backend/seed.py` | ✅ All checks passed |
+| Backend tests | `.\.venv\Scripts\pytest.exe backend/tests/ -v` | ✅ **82 passed**, 0 failed (11 files) |
+| Frontend typecheck | `cd frontend && npm run typecheck` | ✅ clean |
+| Frontend lint | `cd frontend && npm run lint` | ✅ clean |
+| Frontend tests | `cd frontend && npm test -- --run` | ✅ **104 passed**, 0 failed (15 files) |
+| Frontend prod build | `cd frontend && npm run build` | ✅ clean |
+| Postman / Newman | see §2 | ⏳ not run against live DB; folder 5 & 8 updated to `/review-cycles` (CC-06) |
 
 ## 2. How to run the tests
 
@@ -157,7 +158,13 @@ Generated on 29 Nov 2026 from the test reports by searching test names for `test
 | AC-13.12 | `frontend/src/test/RenewalAndReview.test.tsx` › "AC-13.12 Review panel requires reason on Return, sends If-Match on Approve, and shows recorded outcome" | UI (Vitest) | pass |
 | AC-13.13 | `frontend/src/test/RenewalAndReview.test.tsx` › "AC-13.13 Review panel shows stale-version warning when renewal review version differs" | UI (Vitest) | pass |
 | AC-13.14 | `frontend/src/test/RenewalAndReview.test.tsx` › "AC-13.14 RenewalSection gates actions by role and renders On time notice badge" | UI (Vitest) | pass |
-| AC-13.15 | `frontend/src/test/RenewalAndReview.test.tsx` › "AC-13.15 ContractList shows Renewal open badge and submitApprovalDecision sends If-Match" | UI (Vitest) | pass |
+| AC-16.1–16.4 | `backend/tests/test_review_cycles.py::test_ac_16_1_entry_gate_required_roles_and_open_not_awaiting_me` | API (pytest) | pass |
+| AC-16.5–16.12 | `backend/tests/test_review_cycles.py::test_ac_16_5_sequential_approve_reject_admin_block_and_delegation` | API (pytest) | pass |
+| AC-16.13–16.23 | `backend/tests/test_review_cycles.py::test_ac_16_13_return_resubmit_selective_rereview_and_signed_active` | API (pytest) | pass |
+| AC-16.24–16.27 | `backend/tests/test_review_cycles.py::test_ac_16_24_amendment_applies_terms_and_renewal_outcome_with_notice_proof` | API (pytest) | pass |
+| AC-16.28 | `backend/tests/test_notifications.py::test_ac_16_28_step_due_soon_reminder_2_days_before` | API (pytest) | pass |
+| AC-16.30–16.32 | `backend/tests/test_notifications.py::test_ac_16_30_review_escalation_on_overdue_step_and_14d_notice` | API (pytest) | pass |
+| AC-16.33–16.44 | `frontend/src/test/ReviewCycles.test.tsx` & `frontend/src/test/RenewalAndReview.test.tsx` | UI (Vitest) | pass |
 
 ## 5. Not yet traced
 

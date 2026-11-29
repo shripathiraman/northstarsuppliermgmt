@@ -46,22 +46,24 @@ unless stated.
 | S5 | View source | Inline viewer, version history, Superseded banner, Download | US-6 | AC-6.1–6.3 | workspace.md |
 | S6 | Edit contract dialog | Changed-fields-only edit; locked fields after approval; Admin-only untick of Confidential; reset confirm; stale reload | US-8 | AC-8.43–8.49 | dialogs.md |
 | S7 | Upload new version dialog | Draft upload with reset warning and file checks | US-9 | AC-9.17–9.20 | dialogs.md |
-| S8 | Manage approvers dialog | Diff-update approvers; decided rows locked; owner never offered | US-10 | AC-10.27–10.31 | dialogs.md |
+| S8 | Assign reviewers dialog (`AssignStepsModal`) | Assign sequential steps (`#1`, `#2`, …) with required role indicators & suggested due dates; owner excluded | US-16 | AC-10.29–10.31, AC-16.1 | [review-cycle.md](../design-system/northstar/pages/review-cycle.md) |
 | S9 | Contract Creation wizard | 3 steps, Back, resume, duplicate banner, category, legacy link, Confidential | US-8 | AC-8.28–8.30, AC-8.33, AC-8.58–8.64 | [contract-creation.md](../design-system/northstar/pages/contract-creation.md) |
 | S10 | Supplier register + ERP lookup | Simulated ERP lookup, outage + Retry, manual entry | US-7 | AC-7.29, AC-7.30 | [suppliers.md](../design-system/northstar/pages/suppliers.md) |
 | S11 | Suppliers | Directory with Unverified badge, activate/deactivate | US-7 | AC-7.31 | suppliers.md |
 | S12 | Users (Admin) | User search, filters, create/edit, activate/deactivate | US-11 | AC-11.1 | [users.md](../design-system/northstar/pages/users.md) |
 | S13 | Notifications panel (header bell) | Unread badge, newest 20 notifications, open contract, Mark as read / Mark all as read | US-12 | AC-12.7 | workspace.md |
 | S14 | Simulated Email Log | Paged table of simulated emails (own; Admin all visible); Run reminders for Procurement/Admin | US-12 | AC-12.8 | [email-log.md](../design-system/northstar/pages/email-log.md) |
+| S15 | Unified Review Cycle panel | Purpose/round/status badges, disabled Submit gate with blocking reasons, sequential step progress, Delegation, Resubmit, Renewal outcome & notice proof, Round history | US-16 | AC-16.1, AC-16.33–16.35, AC-16.41–16.44 | [review-cycle.md](../design-system/northstar/pages/review-cycle.md) |
+| S16 | Reviewer screen (`ReviewPanelModal`) | Document link, What changed diff vs baseline, Key terms card (`uplift`, `auto_renewal`), role checklist, Approve / Return / 2-step Reject, current-round `Recorded:` state, Admin read-only | US-16 | AC-16.5, AC-16.36–16.40 | [review-cycle.md](../design-system/northstar/pages/review-cycle.md) |
 
 ### S2 · Workspace – layout
 
 - **Top:** three status tiles (Due soon, Awaiting me, At risk); each is a filter; one active at a time.
 - **Left:** contract list with bucket, Confidential and Setup incomplete badges and days to notice.
-- **Centre:** owner, status, notice deadline, expiry, next action; actions **Edit**, **Upload new version**,
-  **Continue setup** (Procurement/Admin), **View source**, greyed-out **Review contract** ("Coming in MVP2"); the legacy
+- **Centre:** owner, status, notice deadline, expiry, next action; actions **Edit**, **Upload new version** (plus signed-copy activation checkbox on `APPROVED`),
+  **Continue setup** (Procurement/Admin), **View source**, **Review contract** (active when the user holds the active sequential step); the legacy
   SharePoint link as a small "reference only" note.
-- **Right:** approvals (with **Manage approvers** for Procurement/Admin) and activity.
+- **Right:** Unified **Review cycle** panel (`ReviewCyclePanel` — S15) and **Recent activity**.
 - **Sidebar:** Workspace, Contract Creation (Procurement/Admin), Suppliers, Email log, Users (Admin only).
 - **Header (right):** notification bell (S13) then the profile button.
 
@@ -97,7 +99,7 @@ Retry and manual entry stays possible; manual suppliers show **Unverified**. Flo
 
 1. Tiles use the notice deadline, not the expiry date (BR-3/BR-4; open question OD-7).
 2. Due soon (31–90 days) and At risk (≤ 30 days or passed) are separate; Awaiting me can overlap either.
-3. Review contract is shown greyed out with "Coming in MVP2".
+3. Review contract opens `ReviewPanelModal` (S16) when the user owns the active sequential step; Admin sees read-only oversight (`ADMIN_CANNOT_APPROVE`).
 4. `VISIBILITY_MODE=SCOPED` by default; confidential contracts restricted ([ADR-0001](adr/0001-visibility-scoped-and-confidential.md)).
 5. PDFs preview inline (iframe); DOCX previews inline via `mammoth` + sanitization; both have **Download**.
 6. Role-gated controls are hidden for roles that can never use them; state-based limits are disabled with a reason.

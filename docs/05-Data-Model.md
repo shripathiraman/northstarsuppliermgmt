@@ -204,6 +204,7 @@ erDiagram
 | Tables `renewal_cases`, `renewal_reviews`; renewal audit actions & event types | `0010_renewal_cases_and_reviews` | Renewal workflow & version-bound reviews ([ADR-0011](adr/0011-renewal-workflow-model.md), CC-04) |
 | `renewal_cases.resubmit_note`, `proposed_value`, `proposed_currency`, `proposed_expiry_date`, `proposed_notice_period_days`, `returned_at_version_no` | `0011_renewal_amendment_terms` | Proposed amendment terms & version tracking on renewal resubmit (CC-04) |
 | `renewal_reviews.due_date`, `renewal_cases.resubmit_count`, `last_return_reasons`; table `contract_ref_counters`; `RENEWAL_ESCALATED` | `0012_renewal_controls_and_ref_counter` | Reviewer due dates, resubmit controls, escalation event/audit, and gapless `NS-YYYY-nnnn` ref counter |
+| Tables `review_cycles`, `review_steps`, `review_round_events`; `contracts.uplift`, `contracts.auto_renewal`; backfill `contract_approvals` & `renewal_cases`/`renewal_reviews`; drop legacy tables | `0013_unified_review_cycles` | Unified `ReviewCycle` workflow across initial approval, amendment, and renewal ([ADR-0012](adr/0012-unified-review-cycle.md), CC-06) |
 
 ## Enumerations
 
@@ -215,25 +216,30 @@ erDiagram
 | `ContractType` | SERVICES, LICENCE, SLA, SUPPLY, OTHER |
 | `ContractCategory` | IT_SERVICES, SOFTWARE, CLOUD_HOSTING, FACILITIES, CONSULTING, LOGISTICS, PRINTING, EQUIPMENT, OTHER (required on create; cannot be cleared) |
 | `VersionStatus` | DRAFT, APPROVED, SUPERSEDED |
-| `ApprovalStatus` | PENDING, IN_REVIEW, DONE, RETURNED (`PUT /approvers` accepts only PENDING, IN_REVIEW) |
 | `ApproverRole` | PROCUREMENT, LEGAL, FINANCE, SECURITY |
-| `AuditAction` | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED, PERMISSION_DENIED, APPROVAL_DECIDED, VERSION_APPROVED, SIGNED_COPY_UPLOADED, REMINDERS_RUN, NOTIFICATION_READ |
-| Notification `event_type` (VARCHAR + CHECK, not a PG enum) | APPROVAL_ASSIGNED, CONTRACT_RETURNED, NOTICE_REMINDER_90, NOTICE_REMINDER_60, NOTICE_REMINDER_30, ESCALATION |
+| `ReviewCyclePurpose` | INITIAL_APPROVAL, AMENDMENT, RENEWAL |
+| `ReviewCycleStatus` | OPEN, IN_REVIEW, APPROVED, RETURNED, REJECTED |
+| `ReviewStepStatus` | PENDING, IN_REVIEW, APPROVED, RETURNED, REJECTED, SKIPPED |
+| `ReviewStepDecision` | APPROVE, RETURN, REJECT |
+| `ReviewDecisionCategory` | PRICING, LEGAL_TERMS, SECURITY_COMPLIANCE, MISSING_INFORMATION, OTHER |
+| `AuditAction` | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED, PERMISSION_DENIED, APPROVAL_DECIDED, VERSION_APPROVED, SIGNED_COPY_UPLOADED, REMINDERS_RUN, NOTIFICATION_READ, REVIEW_CYCLE_CREATED, REVIEW_CYCLE_SUBMITTED, REVIEW_STEP_DECIDED, REVIEW_STEP_DELEGATED, REVIEW_CYCLE_RESUBMITTED, REVIEW_RENEWAL_DECIDED, REVIEW_NOTICE_RECORDED |
+| Notification `event_type` (VARCHAR + CHECK) | APPROVAL_ASSIGNED, CONTRACT_RETURNED, NOTICE_REMINDER_90, NOTICE_REMINDER_60, NOTICE_REMINDER_30, ESCALATION, RENEWAL_STARTED, RENEWAL_REVIEWERS_ASSIGNED, RENEWAL_RETURNED, RENEWAL_RESUBMITTED, RENEWAL_DECIDED, RENEWAL_NOTICE_RECORDED, RENEWAL_ESCALATED, REVIEW_CYCLE_SUBMITTED, REVIEW_DUE_SOON, REVIEW_STEP_DECIDED, REVIEW_STEP_DELEGATED, REVIEW_ESCALATED |
 | `email_log.status` (VARCHAR + CHECK) | SIMULATED (only value in V1; real delivery statuses arrive with SMTP in V2) |
 
 ## Key constraints
 
 - `users`: `UNIQUE (email)` plus functional unique index `uq_users_lower_email` on `lower(email)` (case-insensitive); `email` max 254 characters.
-- `contracts.notice_deadline` is generated: `GENERATED ALWAYS AS (expiry_date - notice_period_days) STORED` (BR-1).
+- `contracts.notice_deadline` is generated: `GENERATED ALWAYS AS (expiry_date - notice_period_days) STORED` (BR-1). Also stores `uplift` (`VARCHAR(100)`) and `auto_renewal` (`BOOLEAN NOT NULL DEFAULT false`).
 - `contracts` checks: `expiry_date > start_date`; `effective_date IS NULL OR effective_date < expiry_date`; `notice_period_days >= 0`; `value IS NULL OR value >= 0`; `currency` matches `^[A-Z]{3}$`; `source_reference IS NULL OR source_reference ~ '^https://[^[:space:]]+$'`.
 - `contract_versions`: `UNIQUE (contract_id, version_no)`, `version_no >= 1`, `size_bytes` 1 B–20 MB; partial unique index: at most one `APPROVED` version per contract (BR-10). Version numbers are assigned under `SELECT … FOR UPDATE` on the contract row (AC-9.7).
 - `contract_version_files`: document bytes (`BYTEA`, 1 B–20 MB) separate from metadata, one row per version.
-- `contract_approvals`: `UNIQUE (contract_id, approver_user_id)` (AC-10.4), `sequence >= 1`. No self-approval (BR-11) is enforced in the service layer.
+- `review_cycles`: partial unique index `uq_review_cycles_one_active_per_contract` allows at most one active (`OPEN`, `IN_REVIEW`, or `RETURNED`) cycle per contract; `round_no >= 1`, `current_round >= 1`, optimistic lock `version >= 1`.
+- `review_steps`: `UNIQUE (cycle_id, reviewer_user_id)` and `UNIQUE (cycle_id, sequence)`; stores `due_date`, `checklist` (`JSONB`), `decision_category`, `decision_reason`, `owner_response`, `delegated_from_user_id`, `delegated_at`. Self-approval (BR-11) and Admin decisions (`403 ADMIN_CANNOT_APPROVE`) are enforced in `backend/app/reviews/service.py`.
+- `review_round_events`: immutable round-by-round history (`cycle_id`, `round_no`, `event_type`, `actor_user_id`, `step_id`, `role`, `decision`, `decision_category`, `reason`, `owner_response`, `version_no`, `payload`).
 - `suppliers`: `UNIQUE (lower(name), country)` and `UNIQUE (erp_reference)`.
 - `idempotency_keys`: `UNIQUE (actor_user_id, method, path, idempotency_key)`; index on `expires_at` (24 h TTL).
 - `audit_events`: append-only via trigger `trg_audit_events_append_only` (`BEFORE UPDATE OR DELETE`) and `northstar_app` role grants (`INSERT`/`SELECT` only).
-- `notifications`: `UNIQUE (user_id, dedupe_key)`; index `(user_id, created_at DESC)`; `northstar_app` has `SELECT`/`INSERT`/`UPDATE` (mark read). `email_log`: `UNIQUE (to_user_id, dedupe_key)`; indexes `(created_at DESC)` and `(to_user_id, created_at DESC)`; append-only for `northstar_app` (`SELECT`/`INSERT`). Inserts use `ON CONFLICT DO NOTHING`, so reminder runs are idempotent. Dedupe keys: `APPROVAL_ASSIGNED:<approval_id>`, `CONTRACT_RETURNED:<approval_id>:<contract version>`, `NOTICE_REMINDER_<n>:<contract_id>:<notice_deadline>`, `ESCALATION:<contract_id>:<ISO year>-W<week>`.
-- Indexes: `contracts(notice_deadline)`, `contracts(owner_user_id)`, `contracts(created_by_user_id)`, `contract_approvals(approver_user_id, status)`, trigram (GIN) indexes on `contracts.title` and `suppliers.name` (search and duplicate check).
+- `notifications`: `UNIQUE (user_id, dedupe_key)`; index `(user_id, created_at DESC)`; `northstar_app` has `SELECT`/`INSERT`/`UPDATE` (mark read). `email_log`: `UNIQUE (to_user_id, dedupe_key)`; indexes `(created_at DESC)` and `(to_user_id, created_at DESC)`; append-only for `northstar_app` (`SELECT`/`INSERT`). Inserts use `ON CONFLICT DO NOTHING`, so reminder runs are idempotent.
 
 ## Derived values
 
@@ -248,11 +254,12 @@ erDiagram
   OR c.owner_user_id = :uid
   OR c.next_action_owner_id = :uid
   OR c.created_by_user_id = :uid
-  OR EXISTS (SELECT 1 FROM contract_approvals a
-             WHERE a.contract_id = c.id AND a.approver_user_id = :uid) )
+  OR EXISTS (SELECT 1 FROM review_steps rs
+             JOIN review_cycles rc ON rc.id = rs.cycle_id
+             WHERE rc.contract_id = c.id AND rs.reviewer_user_id = :uid) )
 ```
 
-### Bucket and Awaiting me (BR-2 to BR-6, BR-12)
+### Bucket and Awaiting me (BR-2 to BR-6, BR-12, CC-06 D1)
 
 ```sql
 -- :today = current date in Europe/Luxembourg
@@ -262,14 +269,17 @@ CASE
   WHEN c.notice_deadline - :today BETWEEN 31 AND 90              THEN 'DUE_SOON'
   ELSE NULL
 END AS bucket,
-EXISTS (SELECT 1 FROM contract_approvals a
-        WHERE a.contract_id = c.id AND a.approver_user_id = :uid
-          AND a.status IN ('PENDING','IN_REVIEW')) AS awaiting_me
+EXISTS (SELECT 1 FROM review_steps rs
+        JOIN review_cycles rc ON rc.id = rs.cycle_id
+        WHERE rc.contract_id = c.id
+          AND rc.status = 'IN_REVIEW'
+          AND rs.reviewer_user_id = :uid
+          AND rs.status = 'IN_REVIEW') AS awaiting_me
 ```
 
 ### Setup incomplete (resume)
 
-A `DRAFT` or `IN_REVIEW` contract without at least one version **and** at least one approver has
+A `DRAFT` or `IN_REVIEW` contract without at least one version **and** at least one `ReviewStep` row has
 `setup_incomplete = true` (`sql_setup_incomplete_expr`); the UI shows "Setup incomplete" and **Continue setup**.
 
 ## Seed data (today = 28 Nov 2026)

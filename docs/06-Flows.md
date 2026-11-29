@@ -324,7 +324,9 @@ flowchart TD
     UI["Header bell: unread badge, list,<br/>open contract, Mark as read (If-Match), Mark all as read<br/>Email log page: own emails / Admin all visible"]
 ```
 
-## F13. Renewal workflow and version-bound review (CC-04)
+## F13. Renewal workflow and version-bound review (CC-04 — Superseded by F14)
+
+*(Superseded by F14 / ADR-0012 in CC-06.)*
 
 ```mermaid
 flowchart TD
@@ -340,4 +342,25 @@ flowchart TD
     H -->|RENEGOTIATE| J[Case closed; next action upload new draft]
     H -->|TERMINATE| K[Next action Send termination notice]
     K --> L[POST /renewals/id/notice<br/>On-time/Late flag -> contract TERMINATED]
+```
+
+## F14. Unified ReviewCycle workflow (CC-06, ADR-0012)
+
+```mermaid
+flowchart TD
+    A["Open cycle (OPEN)<br/>POST /review-cycles<br/>INITIAL_APPROVAL | AMENDMENT | RENEWAL"] --> B["Assign sequential steps<br/>PUT /review-cycles/{id}/steps<br/>Legal + Finance (>100k) + Security (IT/Cloud/SW)"]
+    B --> C{"Entry gate ready?<br/>doc + roles + future due dates < notice"}
+    C -->|No| B
+    C -->|Yes: Submit for review| D["IN_REVIEW<br/>Step 1 IN_REVIEW (Awaiting me + email)<br/>Steps 2..N PENDING"]
+    D -->|APPROVE step k| E{More pending steps?}
+    E -->|Yes| F["Advance step k+1 -> IN_REVIEW<br/>Notify next reviewer"]
+    F --> D
+    E -->|No: All approved| G["APPROVED + version APPROVED"]
+    G -->|Initial: signed copy uploaded| H["Contract -> ACTIVE (effective_date = today)"]
+    G -->|Amendment| I["Proposed terms applied to ACTIVE contract"]
+    G -->|Renewal| J["Non-reviewer Owner/Procurement<br/>RENEW | RENEGOTIATE | TERMINATE + Notice proof"]
+    D -->|RETURN + category + reason| K["RETURNED<br/>Owner notified"]
+    K -->|"Resubmit (new version OR owner_response)"| L["Round + 1 · Selective re-review<br/>(returning + affected roles only)"]
+    L --> D
+    D -->|REJECT + category + reason| M["REJECTED (cycle closed; Initial -> DRAFT)"]
 ```

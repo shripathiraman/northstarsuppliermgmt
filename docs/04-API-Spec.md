@@ -61,45 +61,40 @@ ERP record. `ERP_MOCK_FAIL=true` simulates an outage.
 | Method | Path | Purpose | Roles | Headers | Story |
 |---|---|---|---|---|---|
 | GET | `/contracts/duplicate-check?supplier_id=&contract_type=&title=` | Warn-only: open, visible contracts with the same supplier and the same type or a similar title ([ADR-0005](adr/0005-duplicate-warning-not-block.md)) | write | – | US-8 |
-| POST | `/contracts` | Register contract (`DRAFT` or `IN_REVIEW`; `NS-YYYY-nnnn` generated); `duplicate_acknowledged` and `confidential` recorded in the `CONTRACT_CREATED` audit | write | IK | US-8 |
-| POST | `/contracts/{contract_id}/submit` | Submit a `DRAFT` contract for review (`DRAFT` → `IN_REVIEW`) | write + visible | IM, IK | US-8 |
-| PATCH | `/contracts/{contract_id}` | Update fields under the edit rules ([ADR-0002](adr/0002-edit-rules-after-approval.md)); audited `CONTRACT_UPDATED` with `changed_fields`, `reset_approvals`, `confidential` | write + visible | IM, IK | US-8 |
-| POST | `/contracts/{contract_id}/versions` | Upload PDF/DOCX as `DRAFT`, or a signed copy (`is_signed=true`); multipart; audited `VERSION_UPLOADED` / `SIGNED_COPY_UPLOADED` | write + visible | IM, IK | US-9 |
-| GET | `/contracts/{contract_id}/approvers` | Approvers in sequence order | visible | – | US-10 |
-| PUT | `/contracts/{contract_id}/approvers` | Diff-update the approver list; decided approvers locked; audited `APPROVERS_ASSIGNED` with full before/after | write + visible | IM, IK | US-10 |
-| POST | `/contracts/{contract_id}/approvers/decision` | Signed-in approver records `DONE` or `RETURNED` (optional `note`, `expected_version_id`); all `DONE` promotes the latest draft to `APPROVED`; audited `APPROVAL_DECIDED` / `VERSION_APPROVED` | assigned approver | IM?, IK | US-10 |
+| POST | `/contracts` | Register contract (`DRAFT` only per CC-06; `NS-YYYY-nnnn` generated; supports `uplift`, `auto_renewal`); `duplicate_acknowledged` and `confidential` recorded in `CONTRACT_CREATED` audit | write | IK | US-8, US-16 |
+| PATCH | `/contracts/{contract_id}` | Update fields under the edit rules ([ADR-0002](adr/0002-edit-rules-after-approval.md)); audited `CONTRACT_UPDATED` with `changed_fields`, `reset_reviews`, `confidential` | write + visible | IM, IK | US-8 |
+| POST | `/contracts/{contract_id}/versions` | Upload PDF/DOCX as `DRAFT`, or a signed copy (`is_signed=true` → automatically activates `APPROVED` initial contracts per ADR-0012); multipart; audited `VERSION_UPLOADED` / `SIGNED_COPY_UPLOADED` | write + visible | IM, IK | US-9, US-16 |
 
-### Notifications and simulated email log (CC-03)
+### Unified Review Cycles (CC-06, ADR-0012)
+
+*(Replaces retired `/contracts/{id}/approvers*`, `/contracts/{id}/submit`, and `/renewals/*` routes directly per CC-06 O1.)*
+
+| Method | Path | Purpose | Roles | Headers | Story |
+|---|---|---|---|---|---|
+| GET | `/contracts/{contract_id}/review-cycles/current` | Readiness & history (`can_submit`, `blocking_reasons`, `required_roles`, `suggested_due_date`, active cycle, cycle history) | visible | – | US-16 |
+| GET | `/review-cycles/due?days=90` | Visible contracts within N days of notice deadline with current cycle/renewal summary | visible | – | US-16 |
+| POST | `/review-cycles` | Open a `ReviewCycle` (`INITIAL_APPROVAL`, `AMENDMENT`, or `RENEWAL`, with optional proposed terms); at most one active cycle per contract (`409 REVIEW_CYCLE_ALREADY_OPEN`); audited `REVIEW_CYCLE_CREATED` | owner or write | IK | US-16 |
+| GET | `/review-cycles/{cycle_id}` | Fetch cycle details with sequential steps & round events (`ETag` = cycle `version`) | visible | – | US-16 |
+| PUT | `/review-cycles/{cycle_id}/steps` | Replace step roster (`sequence`, `role`, `reviewer_user_id`, `due_date`) on an `OPEN` cycle (no self-approval) | owner or write | IM, IK | US-16 |
+| POST | `/review-cycles/{cycle_id}/submit` | Explicitly start sequential review (`OPEN` → `IN_REVIEW`); enforces entry gate (`422 SUBMIT_PRECONDITIONS_NOT_MET`) and notifies step 1; audited `REVIEW_CYCLE_SUBMITTED` | owner or write | IM, IK | US-16 |
+| GET | `/review-cycles/{cycle_id}/review-view` | Reviewer screen payload (document metadata, `"what changed"` diff vs baseline, key-terms card incl. `uplift`/`auto_renewal`, role checklist, `recorded_*_current_round`, `round_events`) | visible | – | US-16 |
+| POST | `/review-cycles/{cycle_id}/steps/{step_id}/decision` | Assigned active-step reviewer submits `APPROVE`, `RETURN` (+ `decision_category` + `decision_reason`), or `REJECT`; `ADMIN` blocked (`403 ADMIN_CANNOT_APPROVE`); checks `expected_version_id` (`409 DOCUMENT_CHANGED`); audited `REVIEW_STEP_DECIDED` | active step reviewer (never Admin) | IM, IK | US-16 |
+| POST | `/review-cycles/{cycle_id}/steps/{step_id}/delegate` | Reassign step to another active same-role user (non-owner, not already on cycle) with required reason; audited `REVIEW_STEP_DELEGATED` | step reviewer or write | IM, IK | US-16 |
+| POST | `/review-cycles/{cycle_id}/resubmit` | Resubmit `RETURNED` cycle (`round + 1`) requiring new document version and/or `owner_response` per returned step; selective re-review resets only affected steps; audited `REVIEW_CYCLE_RESUBMITTED` | owner or write | IM, IK | US-16 |
+| POST | `/review-cycles/{cycle_id}/renewal-decision` | Record `RENEW` / `RENEGOTIATE` / `TERMINATE` on an `APPROVED` `RENEWAL` cycle (never `ADMIN` or cycle reviewer); updates expiry on `RENEW`; audited `REVIEW_RENEWAL_DECIDED` | non-reviewer owner or Procurement | IM, IK | US-16 |
+| POST | `/review-cycles/{cycle_id}/notice` | Record notice proof (`sent_at`, `method`, `reference`); sets `notice_on_time` and transitions `TERMINATE` → `TERMINATED`; audited `REVIEW_NOTICE_RECORDED` | non-Admin owner or Procurement | IM, IK | US-16 |
+
+### Notifications and simulated email log (CC-03 + CC-06)
 
 | Method | Path | Purpose | Roles | Headers | Story |
 |---|---|---|---|---|---|
 | GET | `/notifications?unread_only=&page=&size=` | Caller's notifications, newest first, plus `unread_count`; rows about contracts the caller can no longer see are hidden | any (own only) | – | US-12 |
 | POST | `/notifications/{notification_id}/read` | Mark one notification read (`version` + 1, `ETag`); audited `NOTIFICATION_READ` | any (own only) | IM | US-12 |
 | POST | `/notifications/read-all` | Mark all visible unread notifications read → `{ "updated": n }`; audited `NOTIFICATION_READ` | any (own only) | – | US-12 |
-| POST | `/notifications/run-reminders` | Create due 90/60/30 reminders and (Mondays, Europe/Luxembourg) escalations; idempotent through `dedupe_key`; returns the run summary; audited `REMINDERS_RUN` | write | – | US-12 |
+| POST | `/notifications/run-reminders` | Create 90/60/30 notice reminders, Monday escalations, 2-day pre-due step reminders (`REVIEW_DUE_SOON`), and overdue / <=14d notice cycle escalations (`REVIEW_ESCALATED`); audited `REMINDERS_RUN` | write | – | US-12, US-16 |
 | GET | `/email-log?page=&size=` | Simulated outbound emails (`status: SIMULATED`): ADMIN sees all visible rows, others only `to_user_id` = themselves | any | – | US-12 |
 
-Notification rules ([ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md)): assigning a `PENDING`
-approver (`PUT …/approvers`) and a `RETURNED` decision write the notification and the email row in the same
-transaction as the change, so an idempotent replay never sends twice. `run-reminders` takes no body and no
-`Idempotency-Key`; repeating it on the same day or ISO week adds nothing.
-
-### Renewals (CC-04)
-
-| Method | Path | Purpose | Roles | Headers | Story |
-|---|---|---|---|---|---|
-| POST | `/contracts/{contract_id}/renewals` | Start a renewal case on an eligible contract (R3, B4); audited `RENEWAL_STARTED` | write or owner | IM, IK | US-13 |
-| GET | `/contracts/{contract_id}/renewals` | List renewal cases for a visible contract | visible | – | US-13 |
-| GET | `/renewals/due?days=90` | List visible contracts with notice deadline within N days and renewal state (`none`/`open`/`decided`) | any (visible) | – | US-13 |
-| GET | `/renewals/{renewal_id}` | Fetch one renewal case (`ETag` = case `version`) | visible | – | US-13 |
-| PUT | `/renewals/{renewal_id}/reviewers` | Assign renewal reviewers (excludes owner/starter; ≥1 `FINANCE`/`LEGAL`); audited `RENEWAL_REVIEWERS_ASSIGNED` | write | IM, IK | US-13 |
-| POST | `/renewals/{renewal_id}/reviews/decision` | Assigned reviewer submits `DONE` or `RETURNED` (reason mandatory on `RETURNED`, `expected_version_id` required); audited `RENEWAL_REVIEW_DECIDED` | assigned reviewer | IM, IK | US-13 |
-| POST | `/renewals/{renewal_id}/resubmit` | Resubmit `OPEN` case after return (`ResubmitRenewalRequest`: `note` + optional proposed commercial/term amendments, B2); audited `RENEWAL_RESUBMITTED` | write | IM, IK | US-13 |
-| POST | `/renewals/{renewal_id}/recommendation` | Contract owner recommends `RENEW`/`RENEGOTIATE`/`TERMINATE` after all reviews `DONE`; audited `RENEWAL_RECOMMENDED` | owner | IM, IK | US-13 |
-| POST | `/renewals/{renewal_id}/decision` | Authorised final decision (R1/B3, excludes recommender & reviewers); updates expiry on `RENEW`; audited `RENEWAL_DECIDED` | write (non-reviewer/recommender) | IM, IK | US-13 |
-| POST | `/renewals/{renewal_id}/notice` | Record notice-sent proof (`sent_at`, `method`, `reference`); transitions `TERMINATE` to `TERMINATED`; audited `RENEWAL_NOTICE_RECORDED` | write or owner | IM, IK | US-13 |
-
-`GET /health` (no auth) returns `{"status": "ok"}`.
+Notification rules ([ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md), [ADR-0012](adr/0012-unified-review-cycle.md)): submitting or advancing sequential review steps notifies only the newly active step reviewer; a `RETURN` / `REJECT` decision notifies contract owner & creator in the same transaction. `GET /health` (no auth) returns `{"status": "ok"}`.
 
 ## 2. Concurrency and retries
 

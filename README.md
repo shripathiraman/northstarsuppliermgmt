@@ -21,35 +21,36 @@ nothstarsuppliermgmt/
 ├── package.json            # Root launcher scripts (npm start / npm run dev)
 ├── start-dev.mjs           # Starts both backend and frontend from northstar.config.json
 ├── backend/                # FastAPI API, SQLAlchemy ORM, Alembic migrations, seed & pytest
-│   ├── alembic/versions/   # Migrations 0001–0012 targeting schema "northstar"
+│   ├── alembic/versions/   # Migrations 0001–0013 targeting schema "northstar"
 │   ├── app/                # Code by domain: router → service → repository
 │   │   ├── auth/           # JWT (15-min expiry), VISIBILITY_MODE config, get_current_user, require_role
-│   │   ├── contracts/      # contracts, versions, approvers, review reset, buckets, visibility predicate
+│   │   ├── contracts/      # contracts, versions, buckets, visibility predicate
 │   │   ├── notifications/  # in-app notifications, reminders/escalations, simulated email log
-│   │   ├── renewals/       # renewal cases, version-bound reviews, recommendations, decisions, notice proof
+│   │   ├── reviews/        # unified ReviewCycle workflow (Initial approval, Amendment, Renewal)
 │   │   ├── suppliers/      # suppliers, ISO countries, simulated ERP adapter + /erp routes
 │   │   ├── users/          # Admin user management
 │   │   ├── workspace/      # Tile summary
 │   │   └── core/           # audit, concurrency (If-Match / Idempotency-Key), currencies, database, enums, errors, storage
 │   ├── data/erp_suppliers.json # Simulated ERP supplier master
 │   ├── scripts/export_openapi.py # Generates docs/openapi.yaml from the code
-│   ├── tests/              # Pytest suite (94 tests)
+│   ├── tests/              # Pytest suite (82 tests)
 │   ├── .env.example        # Environment variable template
 │   ├── pyproject.toml      # Ruff & Pytest configuration
 │   ├── requirements.txt
 │   └── seed.py             # Idempotent seed script (8 users, 7 suppliers, 8 contracts, synthetic docs)
 ├── frontend/               # React + TypeScript + Vite + Tailwind CSS + TanStack Query
 │   └── src/
-│       ├── api/            # client.ts (apiFetch, withRequestConcurrency), auth, contracts, suppliers, users
+│       ├── api/            # client.ts (apiFetch, withRequestConcurrency), auth, contracts, notifications, reviews, suppliers, users
 │       ├── components/
 │       │   ├── common/     # FieldError, ModalShell, PaginationBar, SearchBar, SearchableSelect, StatusTiles
-│       │   ├── contracts/  # ActivityFeed, ApprovalsPanel, ContractDetail, ContractList, DocumentViewer,
-│       │   │               # EditContractModal, UploadVersionModal, ManageApproversModal, CreateContractWizard/
+│       │   ├── contracts/  # ActivityFeed, AssignStepsModal, ContractDetail, ContractList, DelegateStepModal,
+│       │   │               # DocumentViewer, EditContractModal, OpenCycleModal, RecordNoticeModal, RenewalOutcomeModal,
+│       │   │               # ResubmitCycleModal, ReviewCyclePanel, ReviewPanelModal, UploadVersionModal, CreateContractWizard/
 │       │   ├── layout/     # ProfileMenu, Sidebar
 │       │   ├── suppliers/  # ErpLookupPanel, QuickSupplierModal, SuppliersView
 │       │   └── users/      # UserModal, UsersView
-│       ├── pages/          # LoginPage, WorkspacePage
-│       ├── test/           # Vitest + Testing Library (14 files, 96 tests)
+│       ├── pages/          # EmailLogPage, LoginPage, WorkspacePage
+│       ├── test/           # Vitest + Testing Library (15 files, 104 tests)
 │       └── utils/          # concurrency, countries, docxPreview, format, navigation, useDebouncedValue, validation
 ├── postman/                # Northstar-MVP1.postman_collection.json (8 API test folders)
 └── docs/                   # Documentation set – index in docs/README.md

@@ -11,19 +11,19 @@
 
 | ID | Status | Commit | Notes |
 |---|---|---|---|
-| T0 | Pending | — | Migration: `review_cycles`, `review_steps`, `review_round_events`, `uplift`/`auto_renewal`, config setting, backfill C1–C8 |
-| T1 | Pending | — | Domain package (`reviews` / `review_cycles`) + sequential routing & entry-gate validation |
-| T2 | Pending | — | Submit for review (`INITIAL_APPROVAL`, `AMENDMENT`, `RENEWAL`), sequential `Awaiting me` & `visibility_predicate` |
-| T3 | Pending | — | Reviewer decision API (`APPROVE`, `RETURN` + category + reason, `REJECT`), checklist payload, Admin block + audited delegation |
-| T4 | Pending | — | Return & resubmit loop (new version and/or response per return reason; selective re-review) |
-| T5 | Pending | — | Completion paths (version `APPROVED`, initial signed copy → `ACTIVE`, amendment term apply, renewal outcome + notice proof) |
-| T6 | Pending | — | Deadlines, 2-day pre-due reminders, and overdue / <=14d notice escalations |
-| T7 | Pending | — | Unified UI: Review Cycle panel with round history, Submit for review gate & reasons |
-| T8 | Pending | — | Unified UI: Reviewer screen (document, "what changed" diff, key-terms card, role checklist, Approve/Return/Reject, current-round `Recorded:` state) |
-| T9 | Pending | — | Docs, ADR, ACs (`US-16`), OpenAPI, Postman, test evidence, CHANGELOG |
+| T0 | Done | `1eebbad` | Migration `0013_unified_review_cycles`, enums, ORM models, `contracts.uplift`/`auto_renewal`, C1–C8 seed & backfill |
+| T1 | Done | `1eebbad` | Domain package (`backend/app/reviews/`), config thresholds, readiness evaluator & sequential step assignment |
+| T2 | Done | `1eebbad` | Submit for review (`INITIAL_APPROVAL`, `AMENDMENT`, `RENEWAL`), sequential `Awaiting me` & `visibility_predicate` |
+| T3 | Done | `1eebbad` | Reviewer decision API (`APPROVE`, `RETURN` + category + reason, `REJECT`), review-view diff/key-terms/checklists, Admin block (`ADMIN_CANNOT_APPROVE`) + audited delegation |
+| T4 | Done | `1eebbad` | Return & resubmit loop (new version and/or response per return reason; selective re-review matrix) |
+| T5 | Done | `1eebbad` | Completion paths (version `APPROVED`, initial signed copy → `ACTIVE`, amendment term apply, renewal outcome + notice proof + `/review-cycles/due`) |
+| T6 | Done | `1eebbad` | Deadlines, 2-day pre-due reminders (`REVIEW_DUE_SOON`), and overdue / <=14d notice escalations (`REVIEW_ESCALATED`) |
+| T7 | Done | `7da0234` | Unified UI: `ReviewCyclePanel` with round history, Submit gate & blockers, `OpenCycleModal`, `AssignStepsModal`, `ResubmitCycleModal`, `DelegateStepModal`, `RenewalOutcomeModal`, `RecordNoticeModal` |
+| T8 | Done | `7da0234` | Unified UI: extended `ReviewPanelModal` (document link, "what changed" diff, key-terms card, role checklist, Approve/Return/2-step Reject, current-round `Recorded:` banner) + Vitest suite (`ReviewCycles.test.tsx`, `RenewalAndReview.test.tsx`) |
+| T9 | Done | `pending final commit` | ADR-0012, OpenAPI regenerated, Postman folders 5 & 8, `docs/03–10`, `README.md`, `CHANGELOG.md`, `design-system/northstar/pages/review-cycle.md` |
 
-**Deviations from this spec** – None yet (Draft).
-**Verification** – Pending build.
+**Deviations from this spec** – None (delivered end-to-end as specified).
+**Verification** – Backend: `ruff check` (0 errors), `pytest -v` (**82 passed**). Frontend: `npm run typecheck`, `npm run lint`, `npm test` (**104 passed**), `npm run build` clean.
 
 ---
 
