@@ -7,6 +7,7 @@ import {
   updateSupplier,
   withRequestConcurrency,
   type Supplier,
+  type ErpSupplier,
 } from "../../api";
 import { isStaleVersionError, useStableIdempotencyKey } from "../../utils/concurrency";
 import {
@@ -24,6 +25,7 @@ import {
   validateRequiredField,
 } from "../../utils/validation";
 import { FieldError } from "../common/FieldError";
+import { ErpLookupPanel } from "./ErpLookupPanel";
 import {
   SearchableSelect,
   type SearchableSelectOption,
@@ -68,6 +70,22 @@ export function QuickSupplierModal({
     null,
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [fromErp, setFromErp] = useState(false);
+
+  function handleErpSelect(record: ErpSupplier) {
+    setName(record.name);
+    setNameError(null);
+    setCountry(record.country);
+    setCountryError(null);
+    setCategory(record.category);
+    setCategoryError(null);
+    setErpReference(record.erp_reference);
+    setContactName(record.contact_name ?? "");
+    setContactEmail(record.contact_email ?? "");
+    setContactEmailError(null);
+    setFromErp(true);
+    setErrorMsg(null);
+  }
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const { getKeyFor, clearKey } = useStableIdempotencyKey();
@@ -230,6 +248,14 @@ export function QuickSupplierModal({
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4 p-5">
+          {!isEditing && <ErpLookupPanel onSelect={handleErpSelect} />}
+          {!isEditing && (
+            <p className="text-xs text-(--color-muted-foreground)">
+              {fromErp
+                ? "From ERP (simulated): name and country must stay as in the ERP supplier master."
+                : "Not from ERP: a supplier saved without an ERP reference is shown as Unverified."}
+            </p>
+          )}
           {errorMsg && (
             <div
               role="alert"
@@ -375,7 +401,10 @@ export function QuickSupplierModal({
                 type="text"
                 maxLength={40}
                 value={erpReference}
-                onChange={(e) => setErpReference(e.target.value)}
+                onChange={(e) => {
+                  setErpReference(e.target.value);
+                  setFromErp(false);
+                }}
                 placeholder="ERP-VEND-10427"
                 className={getFieldInputClass(false)}
               />

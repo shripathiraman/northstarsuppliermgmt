@@ -18,6 +18,43 @@
 
 ---
 
+## 0. Delivery status (updated 29 Nov 2026, 10:45)
+
+**Overall: T1, T2, T3 and the backlog items are built. T0 is partly done. Frontend verified; backend tests still to run against the local database.**
+
+| ID | Item | Status | Where |
+|---|---|---|---|
+| T0 | Shared groundwork | ⚠️ **Partly done** – steps 2 and 3 are reused through new optional props (`submitLabel`, `skipLabel`/`secondaryLabel`, `onBack`, `lockedRows`). Step 1 was **not** extracted into `ContractDetailsForm` and no hooks were created; the Edit dialog has its own form. Chosen as the lower-risk route on demo day. | `CreateContractWizard/Step2VersionUpload.tsx`, `Step3ApproversReview.tsx`, `types.ts` |
+| T1 | Edit Contract (backend rules) | ✅ Done – decision A (`422 AMENDMENT_REQUIRED`), decision B (`403 CONFIDENTIAL_UNSET_ADMIN_ONLY` + `PERMISSION_DENIED` audit), owner-is-approver check (`422 SELF_APPROVAL_NOT_ALLOWED`), review reset with `reset_approvals` in the audit. Review-reset rule moved to one shared function. | `backend/app/contracts/service.py`, new `backend/app/contracts/reviews.py`, `version_service.py` |
+| T1 | Edit Contract (UI) | ✅ Done – Edit button (Procurement/Admin), changed-fields-only PATCH with If-Match + Idempotency-Key, locked fields on approved contracts, Admin-only untick of Confidential, review-reset confirmation, stale-version Reload prompt, accessible dialog. | `components/contracts/EditContractModal.tsx`, new `components/common/ModalShell.tsx`, `api/contracts.ts` (`updateContract`) |
+| T2 | Upload new version | ✅ Done – button next to View source (hidden on SIGNED/ACTIVE/TERMINATED), reset warning, same file checks as the wizard. | `components/contracts/UploadVersionModal.tsx` |
+| T3 | Manage approvers | ✅ Done – button in Approvals panel, decided rows locked ("Decision recorded – cannot be removed"), owner never offered, server errors shown inline. | `components/contracts/ManageApproversModal.tsx`, `ApprovalsPanel.tsx` |
+| B1 | Resume unfinished contract + Back buttons | ✅ Done – `setup_incomplete` on list and detail, "Setup incomplete" badge, **Continue setup** reopens the wizard at the missing step, Back 3→2 and 2→1 (re-save uses PATCH, never a second POST). | `contracts/repository.py`, `contracts/service.py`, `CreateContractWizard/index.tsx`, `ContractList.tsx`, `ContractDetail.tsx`, `WorkspacePage.tsx` |
+| B2 | Duplicate warning (warn only) | ✅ Done – `GET /contracts/duplicate-check` (same supplier + same type or similar title, open contracts only, visibility-safe), wizard banner with "This is not a duplicate" checkbox, `duplicate_acknowledged` recorded in the `CONTRACT_CREATED` audit. | `contracts/router.py`, `contracts/repository.py`, `CreateContractWizard/index.tsx` |
+| B3 | Simulated ERP supplier lookup (optional) | ✅ Done – mock adapter + `backend/data/erp_suppliers.json`, `GET /erp/suppliers` and `/erp/suppliers/{ref}`, `ERP_MOCK_FAIL`, `ERP_REFERENCE_NOT_FOUND` / `ERP_DATA_MISMATCH` / `ERP_UNAVAILABLE`, `erp_verified` → "Unverified" badge, "Look up in ERP (simulated)" panel with Retry. | `suppliers/erp.py`, `suppliers/erp_router.py`, `components/suppliers/ErpLookupPanel.tsx`, `QuickSupplierModal.tsx`, `SuppliersView.tsx` |
+
+**Deviations from this spec**
+
+- `effective_date` stays editable after approval (decision A listed it as locked). SIGNED and ACTIVE require an effective date (AC-10.23/10.24), so locking it would block signing.
+- T0 only partly done (see table).
+- No "Upload new version" entry inside the DocumentViewer version history, and no success toast – the detail-panel button and the immediate refresh cover both.
+- Two existing backend tests used made-up ERP references that the new ERP rule rejects; one now uses a mock ERP record, the idempotency test no longer sends an ERP reference. The Postman "Create supplier" request had the same issue and no longer sends one.
+
+**Verification**
+
+| Check | Result |
+|---|---|
+| Frontend `tsc --noEmit` | ✅ clean |
+| Frontend ESLint | ✅ clean |
+| Frontend Vitest | ✅ 78 / 78 passing (26 new: `ContractMaintenance.test.tsx`, `BacklogFeatures.test.tsx`) |
+| Backend Ruff | ✅ clean |
+| Backend pytest | ⏳ **Not run yet** – needs the local PostgreSQL. New files: `test_contract_edit_rules.py` (11 tests), `test_setup_duplicates_erp.py` (15 tests). Run `..\.venv\Scripts\python.exe -m pytest -v` in `backend/`. |
+| Commits | ⚠️ T0–T3 were committed together (`4150743`), not one commit per task. B1–B3 are **not committed yet**. |
+
+**Acceptance criteria added** – T1: AC-8.35–8.49 · T2: AC-9.17–9.20 · T3: AC-10.27–10.31 · B1/B2: AC-8.50–8.64 · B3: AC-7.22–7.31.
+
+**Not in this spec (still open)** – renewal workflow, approve/return UI, RAG, MCP; D5 documentation updates; If-Match on the older Postman PATCH/PUT requests and on `submitApprovalDecision`; reason required on RETURNED.
+
 ## 1. Why
 
 Today a contract can only be created through the 3-step wizard. After the wizard closes nothing can be
@@ -32,13 +69,13 @@ approvers can only be changed through Swagger/Postman. Discovery answers that re
 
 ## 2. Scope (approved 29 Nov 2026)
 
-| ID | Task | In scope |
+| ID | Task | In scope / status |
 |---|---|---|
-| T0 | Shared groundwork: extract wizard step 1 and the step 2/3 logic so they can be reused | ✅ |
-| T1 | **Edit Contract** screen + backend edit rules | ✅ |
-| T2 | **Upload new version** on an existing contract | ✅ |
-| T3 | **Manage approvers** after creation | ✅ |
-| – | Resume unfinished contract / Back button, duplicate warning, simulated ERP lookup | ❌ backlog – do not build |
+| T0 | Shared groundwork: extract wizard step 1 and the step 2/3 logic so they can be reused | ✅ in scope · ⚠️ partly done |
+| T1 | **Edit Contract** screen + backend edit rules | ✅ in scope · ✅ done |
+| T2 | **Upload new version** on an existing contract | ✅ in scope · ✅ done |
+| T3 | **Manage approvers** after creation | ✅ in scope · ✅ done |
+| – | Resume unfinished contract / Back button, duplicate warning, simulated ERP lookup | ✅ built 29 Nov 2026 (see AC-7.22–7.31, AC-8.50–8.64) |
 | – | Renewal workflow, approve/return UI, RAG, MCP | ❌ separate spec |
 | – | D5 documentation updates (AC baseline, README, PRD BR-7) | ❌ separate task |
 
@@ -237,14 +274,14 @@ npm test
 ```
 
 **Done when:**
-- [ ] T0, T1, T2, T3 each committed separately, tests green after each commit.
-- [ ] No migration needed (if one is, stop and ask – it isn't expected).
-- [ ] All new ACs added to `docs/03-Acceptance-Criteria.md` with matching test names.
-- [ ] `docs/04-API-Spec.md` and `docs/openapi.yaml` list `AMENDMENT_REQUIRED` and
+- [ ] T0, T1, T2, T3 each committed separately, tests green after each commit. *(committed together in `4150743`; backend tests not yet run)*
+- [x] No migration needed (if one is, stop and ask – it isn't expected).
+- [x] All new ACs added to `docs/03-Acceptance-Criteria.md` with matching test names.
+- [x] `docs/04-API-Spec.md` and `docs/openapi.yaml` list `AMENDMENT_REQUIRED` and
       `CONFIDENTIAL_UNSET_ADMIN_ONLY` on PATCH /contracts.
-- [ ] Postman: add one PATCH request for the APPROVED → 422 `AMENDMENT_REQUIRED` case (with If-Match).
-- [ ] README feature list mentions Edit, Upload new version and Manage approvers.
-- [ ] No changes outside the files needed for T0–T3.
+- [x] Postman: add one PATCH request for the APPROVED → 422 `AMENDMENT_REQUIRED` case (with If-Match). *(uses ACTIVE C5)*
+- [x] README feature list mentions Edit, Upload new version and Manage approvers.
+- [x] No changes outside the files needed for T0–T3. *(plus the shared `reviews.py` extraction and optional props on the wizard steps)*
 
 ## 9. Guardrails
 

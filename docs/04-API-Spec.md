@@ -45,12 +45,17 @@ The machine-readable contract is `openapi.yaml`. FastAPI also serves it at `/doc
 | GET | `/suppliers?q=&status=` | List / search | any |
 | GET | `/suppliers/{id}` | Get one | any |
 | PATCH | `/suppliers/{id}` | Update / deactivate (`status: INACTIVE`) | PROCUREMENT, ADMIN |
+| GET | `/erp/suppliers?q=` | Search the **simulated** ERP supplier master; marks records already registered | PROCUREMENT, ADMIN |
+| GET | `/erp/suppliers/{erp_reference}` | One ERP record (`404 ERP_REFERENCE_NOT_FOUND`) | PROCUREMENT, ADMIN |
+
+ERP rules: `erp_reference` is optional (no reference → `erp_verified: false`, shown as *Unverified*). When given on create/update it must exist in ERP (`422 ERP_REFERENCE_NOT_FOUND`) and name + country must match the ERP record (`422 ERP_DATA_MISMATCH`). `ERP_MOCK_FAIL=true` simulates an outage (`503 ERP_UNAVAILABLE`).
 
 ### Contract Creation (UI + API)
 
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
-| POST | `/contracts` | Register contract (`DRAFT` or `IN_REVIEW`) | PROCUREMENT, ADMIN |
+| POST | `/contracts` | Register contract (`DRAFT` or `IN_REVIEW`); optional `duplicate_acknowledged` is recorded in the audit | PROCUREMENT, ADMIN |
+| GET | `/contracts/duplicate-check?supplier_id=&contract_type=&title=` | Warn-only: open, visible contracts with the same supplier and same type or similar title | PROCUREMENT, ADMIN |
 | PATCH | `/contracts/{id}` | Update contract fields (If-Match required). DRAFT/IN_REVIEW: date or commercial changes reset completed reviews. APPROVED+: dates and commercial terms → `422 AMENDMENT_REQUIRED`. Owner who is an approver → `422 SELF_APPROVAL_NOT_ALLOWED`. Confidential true → false by non-Admin → `403 CONFIDENTIAL_UNSET_ADMIN_ONLY` | PROCUREMENT, ADMIN |
 | POST | `/contracts/{id}/versions` | Upload PDF/DOCX `DRAFT` or signed copy (`is_signed=true`) | PROCUREMENT, ADMIN |
 | GET | `/contracts/{id}/approvers` | List approvers | visible |

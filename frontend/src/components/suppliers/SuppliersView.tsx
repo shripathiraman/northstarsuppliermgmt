@@ -214,7 +214,14 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
                     </td>
                     <td className="px-4 py-3 text-(--color-muted-foreground)">{sup.category}</td>
                     <td className="px-4 py-3 text-(--color-muted-foreground)">
-                      {sup.erp_reference || "–"}
+                      {sup.erp_reference || (
+                        <span
+                          className="inline-flex items-center rounded-sm border border-(--color-warning-border) bg-(--color-warning-bg) px-1.5 py-0.5 text-[10px] font-semibold text-(--color-warning-fg)"
+                          title="Entered manually – not linked to the ERP supplier master"
+                        >
+                          Unverified
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <span

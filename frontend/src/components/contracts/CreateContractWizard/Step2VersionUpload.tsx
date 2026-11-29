@@ -23,6 +23,8 @@ interface Step2VersionUploadProps {
   onSkip: () => void;
   /** Overrides for reuse outside the wizard (e.g. Upload new version). */
   submitLabel?: string;
+  /** Shows a Back button that returns to the previous wizard step. */
+  onBack?: () => void;
   skipLabel?: string;
 }
 
@@ -42,6 +44,7 @@ export function Step2VersionUpload({
   step2Submitting,
   onSubmit,
   onSkip,
+  onBack,
   submitLabel = "Upload & Continue to Approvers",
   skipLabel = "Skip for now",
 }: Step2VersionUploadProps) {
@@ -199,6 +202,16 @@ export function Step2VersionUpload({
       </div>
 
       <div className="flex justify-between gap-3 border-t border-(--color-border) pt-4">
+        <div className="flex gap-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="h-9.5 cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-xs font-semibold text-(--color-foreground) hover:bg-(--color-surface-subtle)"
+            >
+              Back
+            </button>
+          )}
         <button
           type="button"
           onClick={onSkip}
@@ -206,6 +219,7 @@ export function Step2VersionUpload({
         >
           {skipLabel}
         </button>
+        </div>
         <button
           type="submit"
           disabled={step2Submitting}

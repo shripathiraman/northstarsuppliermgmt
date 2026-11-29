@@ -7,6 +7,7 @@ import {
   fetchContracts,
   fetchWorkspaceSummary,
   type BucketFilter,
+  type ContractDetail as ContractDetailModel,
   type ContractListItem,
   type UserSummary,
 } from "../api";
@@ -89,6 +90,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     "edit" | "upload" | "approvers" | null
   >(null);
   const queryClient = useQueryClient();
+  const [resumeContract, setResumeContract] = useState<ContractDetailModel | null>(null);
 
   async function refreshAfterContractChange() {
     await Promise.all([
@@ -272,9 +274,18 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
 
         {activeView === "create-contract" && canWrite ? (
           <CreateContractWizard
-            onCancel={() => handleSelectView("workspace")}
-            onComplete={handleContractCreated}
+            key={resumeContract?.id ?? "new"}
+            onCancel={() => {
+              setResumeContract(null);
+              handleSelectView("workspace");
+            }}
+            onComplete={(id) => {
+              setResumeContract(null);
+              void refreshAfterContractChange();
+              handleContractCreated(id);
+            }}
             canSetConfidential={canWrite}
+            resumeContract={resumeContract}
           />
         ) : activeView === "suppliers" ? (
           <SuppliersView canWrite={canWrite} />
@@ -316,6 +327,14 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 onViewSource={(versionId) => setViewerVersionId(versionId)}
                 onEdit={canWrite ? () => setMaintenanceDialog("edit") : undefined}
                 onUploadVersion={canWrite ? () => setMaintenanceDialog("upload") : undefined}
+                onContinueSetup={
+                  canWrite && detailQuery.data
+                    ? () => {
+                        setResumeContract(detailQuery.data ?? null);
+                        handleSelectView("create-contract");
+                      }
+                    : undefined
+                }
               />
 
               <aside

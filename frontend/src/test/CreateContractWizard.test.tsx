@@ -23,6 +23,7 @@ function renderWizard(props: { canSetConfidential?: boolean } = {}) {
 describe("CreateContractWizard dropdown filtering and validation", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(api, "fetchDuplicateCandidates").mockResolvedValue([]);
     vi.spyOn(api, "fetchSuppliers").mockResolvedValue({
       items: [
         {

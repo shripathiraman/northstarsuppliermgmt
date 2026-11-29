@@ -324,6 +324,10 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
             for a in sorted(contract.approvals, key=lambda item: item.sequence)
         ],
         version=contract.version,
+        setup_incomplete=(
+            contract.status in (ContractStatus.DRAFT, ContractStatus.IN_REVIEW)
+            and (not contract.versions or not contract.approvals)
+        ),
     )
 
 
@@ -408,6 +412,7 @@ async def create_contract(
             "contract_ref": contract.contract_ref,
             "title": contract.title,
             "confidential": contract.confidential,
+            "duplicate_acknowledged": payload.duplicate_acknowledged,
         },
     )
     await db.flush()

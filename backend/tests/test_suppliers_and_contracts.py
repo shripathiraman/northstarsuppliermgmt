@@ -30,7 +30,7 @@ async def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
             "name": "Beta Logistics",
             "country": "BE",
             "category": "Logistics",
-            "erp_reference": "ERP-BETA-01",
+            "erp_reference": "ERP-VEND-10501",
             "contact_email": "ops@beta.test",
         },
         headers=meera_hdr,
@@ -53,7 +53,7 @@ async def test_supplier_crud_duplicates_and_rbac(client, auth_headers):
     # Duplicate ERP reference (including surrounding spaces) -> 409 ERP_REFERENCE_DUPLICATE
     r_erp = await client.post(
         "/api/v1/suppliers",
-        json={"name": "Gamma Co", "country": "FR", "category": "IT", "erp_reference": "  ERP-BETA-01  "},
+        json={"name": "Gamma Co", "country": "FR", "category": "IT", "erp_reference": "  ERP-VEND-10501  "},
         headers=meera_hdr,
     )
     assert r_erp.status_code == 409

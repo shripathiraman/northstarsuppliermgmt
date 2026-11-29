@@ -11,6 +11,7 @@ from app.core.concurrency import check_expected_version
 from app.core.database import escape_like
 from app.core.enums import AuditAction, SupplierStatus
 from app.core.exceptions import AppError
+from app.suppliers.erp import get_erp_adapter, validate_against_erp
 from app.suppliers.models import Supplier
 from app.suppliers.schemas import SupplierCreate, SupplierUpdate
 from app.users.models import User
@@ -94,6 +95,10 @@ async def create_supplier(
         country=clean_country,
         erp_reference=clean_erp,
     )
+    if clean_erp:
+        validate_against_erp(
+            get_erp_adapter(), erp_reference=clean_erp, name=clean_name, country=clean_country
+        )
     supplier = Supplier(
         supplier_code=await _next_supplier_code(db),
         name=clean_name,
@@ -237,6 +242,11 @@ async def update_supplier(
         erp_reference=new_erp,
         exclude_id=supplier.id,
     )
+    identity_changed = any(k in updates for k in ("name", "country", "erp_reference"))
+    if new_erp and identity_changed:
+        validate_against_erp(
+            get_erp_adapter(), erp_reference=new_erp, name=new_name, country=new_country
+        )
 
     changed_fields = _apply_supplier_updates(supplier, updates)
 

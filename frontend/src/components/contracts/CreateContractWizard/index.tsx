@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   createContract,
+  fetchDuplicateCandidates,
+  updateContract,
   fetchSuppliers,
   fetchUsers,
   getLastResponseVersion,
@@ -53,16 +55,22 @@ export function CreateContractWizard({
   onCancel,
   onComplete,
   canSetConfidential = true,
+  resumeContract = null,
 }: CreateContractWizardProps) {
   const queryClient = useQueryClient();
-  const [step, setStep] = useState<Step>(1);
+  const isResume = resumeContract !== null;
+  const [step, setStep] = useState<Step>(() =>
+    resumeContract ? (resumeContract.current_version ? 3 : 2) : 1,
+  );
   const [createdContract, setCreatedContract] = useState<ContractDetail | null>(
-    null,
+    resumeContract,
   );
   const [showSupplierModal, setShowSupplierModal] = useState(false);
 
   // Step 1 state
   const [title, setTitle] = useState("");
+  const [debouncedTitle, setDebouncedTitle] = useState("");
+  const [duplicateAcknowledged, setDuplicateAcknowledged] = useState(false);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [supplierId, setSupplierId] = useState("");
   const [recentSupplier, setRecentSupplier] = useState<Supplier | null>(null);
@@ -113,15 +121,27 @@ export function CreateContractWizard({
   const [step2Submitting, setStep2Submitting] = useState(false);
 
   // Step 3 state
-  const [approvers, setApprovers] = useState<ApproverRowDraft[]>([
-    {
-      key: "row-1",
-      approver_role: "PROCUREMENT",
-      approver_user_id: "",
-      status: "PENDING",
-      due_date: "",
-    },
-  ]);
+  const [approvers, setApprovers] = useState<ApproverRowDraft[]>(() =>
+    resumeContract && resumeContract.approvals.length > 0
+      ? [...resumeContract.approvals]
+          .sort((a, b) => a.sequence - b.sequence)
+          .map((a) => ({
+            key: a.id,
+            approver_role: a.approver_role,
+            approver_user_id: a.approver_user_id,
+            status: a.status === "IN_REVIEW" ? "IN_REVIEW" : "PENDING",
+            due_date: a.due_date ?? "",
+          }))
+      : [
+          {
+            key: "row-1",
+            approver_role: "PROCUREMENT",
+            approver_user_id: "",
+            status: "PENDING",
+            due_date: "",
+          },
+        ],
+  );
   const [step3Error, setStep3Error] = useState<string | null>(null);
   const [step3Submitting, setStep3Submitting] = useState(false);
 
@@ -139,6 +159,29 @@ export function CreateContractWizard({
     queryKey: ["users"],
     queryFn: () => fetchUsers(),
   });
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedTitle(title.trim()), 400);
+    return () => clearTimeout(timer);
+  }, [title]);
+
+  // Warn-only duplicate check (Q14, Q34) – only while creating, never when re-saving.
+  const duplicatesQuery = useQuery({
+    queryKey: ["duplicate-check", supplierId, contractType, debouncedTitle],
+    queryFn: () =>
+      fetchDuplicateCandidates({
+        supplierId,
+        contractType: contractType || undefined,
+        title: debouncedTitle,
+      }),
+    enabled: Boolean(supplierId) && Boolean(contractType) && createdContract === null,
+  });
+  const duplicateCandidates = createdContract ? [] : (duplicatesQuery.data ?? []);
+  const duplicateSignature = duplicateCandidates.map((d) => d.id).join(",");
+
+  useEffect(() => {
+    setDuplicateAcknowledged(false);
+  }, [duplicateSignature]);
 
   const activeSuppliers = useMemo(() => {
     const items = suppliersQuery.data?.items ?? [];
@@ -226,7 +269,7 @@ export function CreateContractWizard({
 
   async function handleStep1Submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (submittingLockRef.current || createdContract) return;
+    if (submittingLockRef.current) return;
     const nextTitleErr = validateRequiredField(title, "Contract title", {
       minLength: 3,
     });
@@ -279,6 +322,18 @@ export function CreateContractWizard({
     if (!supplierId || !ownerUserId || !contractType || !status || !category) {
       return;
     }
+    if (!createdContract && duplicateCandidates.length > 0 && !duplicateAcknowledged) {
+      setStep1Error(
+        "This supplier already has a similar open contract. Confirm it is not a duplicate, or cancel.",
+      );
+      return;
+    }
+    if (createdContract && supplierId !== createdContract.supplier.id) {
+      setSupplierError(
+        "The supplier cannot change after the contract is created. Cancel and create a new contract instead.",
+      );
+      return;
+    }
     if (noticeCalc.error) {
       setStep1Error(noticeCalc.error);
       return;
@@ -309,11 +364,36 @@ export function CreateContractWizard({
         category,
         source_reference: sourceReference.trim() || undefined,
         ...(canSetConfidential && confidential ? { confidential: true } : {}),
+        ...(duplicateCandidates.length > 0 && duplicateAcknowledged
+          ? { duplicate_acknowledged: true }
+          : {}),
       };
       const idempotencyKey = step1Idempotency.getKeyFor(payload);
-      const contract = await withRequestConcurrency({ idempotencyKey }, () =>
-        createContract(payload),
-      );
+      // Going Back to step 1 after the contract exists must update it, never create a second one.
+      const contract = createdContract
+        ? await withRequestConcurrency(
+            { idempotencyKey, ifMatch: createdContract.version ?? null },
+            () =>
+              updateContract(createdContract.id, {
+                title: payload.title,
+                owner_user_id: payload.owner_user_id,
+                contract_type: payload.contract_type,
+                start_date: payload.start_date,
+                expiry_date: payload.expiry_date,
+                notice_period_days: payload.notice_period_days,
+                value: payload.value ?? null,
+                currency: payload.currency ?? null,
+                next_action_text: payload.next_action_text ?? null,
+                next_action_owner_id: payload.next_action_owner_id ?? null,
+                next_action_due: payload.next_action_due ?? null,
+                category: payload.category,
+                source_reference: payload.source_reference ?? null,
+                ...(canSetConfidential && confidential && !createdContract.confidential
+                  ? { confidential: true }
+                  : {}),
+              }),
+          )
+        : await withRequestConcurrency({ idempotencyKey }, () => createContract(payload));
       step1Idempotency.clearKey();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["workspace-summary"] }),
@@ -1124,6 +1204,41 @@ export function CreateContractWizard({
               </div>
             </div>
 
+            {duplicateCandidates.length > 0 && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-sm border border-(--color-warning-border) bg-(--color-warning-bg) px-4 py-3 text-xs text-(--color-warning-fg)"
+              >
+                <p className="font-semibold">
+                  Possible duplicate: this supplier already has{" "}
+                  {duplicateCandidates.length === 1
+                    ? "an open contract"
+                    : `${duplicateCandidates.length} open contracts`}{" "}
+                  of the same type or with a similar title.
+                </p>
+                <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+                  {duplicateCandidates.map((d) => (
+                    <li key={d.id}>
+                      {d.contract_ref} · {d.title} · expires {formatDate(d.expiry_date)}
+                    </li>
+                  ))}
+                </ul>
+                <label className="mt-2 flex cursor-pointer items-start gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={duplicateAcknowledged}
+                    onChange={(e) => {
+                      setDuplicateAcknowledged(e.target.checked);
+                      if (step1Error) setStep1Error(null);
+                    }}
+                    className="mt-0.5 h-4 w-4 cursor-pointer accent-(--color-accent)"
+                  />
+                  This is not a duplicate – continue (your confirmation is recorded in the audit)
+                </label>
+              </div>
+            )}
+
             <div className="flex justify-end gap-3 border-t border-(--color-border) pt-4">
               <button
                 type="button"
@@ -1138,8 +1253,12 @@ export function CreateContractWizard({
                 className="h-9.5 cursor-pointer rounded-sm bg-(--color-primary) px-5 text-xs font-semibold text-(--color-on-primary) transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {step1Submitting
-                  ? "Creating contract..."
-                  : "Save & Continue to Document"}
+                  ? createdContract
+                    ? "Saving changes..."
+                    : "Creating contract..."
+                  : createdContract
+                    ? "Save changes & Continue to Document"
+                    : "Save & Continue to Document"}
               </button>
             </div>
           </form>
@@ -1163,6 +1282,7 @@ export function CreateContractWizard({
             step2Submitting={step2Submitting}
             onSubmit={handleStep2Submit}
             onSkip={() => setStep(3)}
+            onBack={isResume ? undefined : () => setStep(1)}
           />
         )}
 
@@ -1179,6 +1299,7 @@ export function CreateContractWizard({
             addApproverRow={addApproverRow}
             onSubmit={handleStep3Submit}
             onFinishWithoutApprovers={() => onComplete(createdContract.id)}
+            onBack={() => setStep(2)}
           />
         )}
       </div>

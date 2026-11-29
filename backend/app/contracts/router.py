@@ -1,5 +1,7 @@
 """Contract list, registration, detail, update, and activity routes."""
 
+import uuid
+
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,7 +10,7 @@ from app.contracts import service as contract_service
 from app.contracts.buckets import business_today
 from app.contracts.dependencies import valid_visible_contract
 from app.contracts.models import Contract
-from app.contracts.repository import list_visible_contracts
+from app.contracts.repository import find_possible_duplicates, list_visible_contracts
 from app.contracts.schemas import (
     ActivityEventOut,
     BucketFilter,
@@ -16,6 +18,7 @@ from app.contracts.schemas import (
     ContractDetailOut,
     ContractListItemOut,
     ContractUpdate,
+    DuplicateCandidateOut,
 )
 from app.core.concurrency import (
     compute_request_hash,
@@ -24,7 +27,7 @@ from app.core.concurrency import (
     run_idempotent,
 )
 from app.core.database import get_db
-from app.core.enums import UserRole
+from app.core.enums import ContractType, UserRole
 from app.core.schemas import PaginatedResponse
 from app.users.models import User
 
@@ -52,6 +55,26 @@ async def list_contracts(
         size=size,
         total=total,
     )
+
+
+@router.get("/duplicate-check", response_model=list[DuplicateCandidateOut])
+async def duplicate_check(
+    supplier_id: uuid.UUID,
+    contract_type: ContractType | None = None,
+    title: str | None = Query(default=None, max_length=200),
+    current_user: User = Depends(WRITE_ROLES),
+    db: AsyncSession = Depends(get_db),
+) -> list[DuplicateCandidateOut]:
+    """Warn-only check before creating a contract (PROCUREMENT, ADMIN)."""
+    rows = await find_possible_duplicates(
+        db,
+        current_user,
+        business_today(),
+        supplier_id=supplier_id,
+        contract_type=contract_type.value if contract_type else None,
+        title=title,
+    )
+    return [DuplicateCandidateOut(**row) for row in rows]
 
 
 @router.post("", response_model=ContractDetailOut, status_code=status.HTTP_201_CREATED)

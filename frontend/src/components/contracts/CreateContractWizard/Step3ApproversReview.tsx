@@ -30,6 +30,8 @@ interface Step3ApproversReviewProps {
   onFinishWithoutApprovers: () => void;
   /** Overrides for reuse outside the wizard (e.g. Manage approvers). */
   submitLabel?: string;
+  /** Shows a Back button that returns to the previous wizard step. */
+  onBack?: () => void;
   secondaryLabel?: string;
   /** Rows whose decision is recorded (DONE/RETURNED): shown read-only, cannot be removed. */
   lockedRows?: ReadonlyMap<string, { userName: string; statusLabel: string }>;
@@ -46,6 +48,7 @@ export function Step3ApproversReview({
   addApproverRow,
   onSubmit,
   onFinishWithoutApprovers,
+  onBack,
   submitLabel = "Save Approvers & Open in Workspace",
   secondaryLabel = "Finish without approvers",
   lockedRows,
@@ -241,6 +244,16 @@ export function Step3ApproversReview({
       </div>
 
       <div className="flex justify-between gap-3 border-t border-(--color-border) pt-4">
+        <div className="flex gap-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="h-9.5 cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-xs font-semibold text-(--color-foreground) hover:bg-(--color-surface-subtle)"
+            >
+              Back
+            </button>
+          )}
         <button
           type="button"
           onClick={onFinishWithoutApprovers}
@@ -248,6 +261,7 @@ export function Step3ApproversReview({
         >
           {secondaryLabel}
         </button>
+        </div>
         <button
           type="submit"
           disabled={step3Submitting}

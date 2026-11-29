@@ -166,6 +166,9 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
       },
     ]);
 
+    // The warn-only duplicate check is covered elsewhere; keep the fetch sequence for steps 1-3.
+    vi.spyOn(api, "fetchDuplicateCandidates").mockResolvedValue([]);
+
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       // Step 1 fail then succeed

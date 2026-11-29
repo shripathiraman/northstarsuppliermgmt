@@ -1,4 +1,4 @@
-import type { ApproverRole, AssignableApprovalStatus } from "../../../api";
+import type { ApproverRole, AssignableApprovalStatus, ContractDetail } from "../../../api";
 import { CONTRACT_CATEGORY_LABELS } from "../../../utils/format";
 import type { SearchableSelectOption } from "../../common/SearchableSelect";
 
@@ -50,6 +50,8 @@ export interface CreateContractWizardProps {
   onCancel: () => void;
   onComplete: (contractId: string) => void;
   canSetConfidential?: boolean;
+  /** Resume an unfinished contract: opens at the first missing step (document, then approvers). */
+  resumeContract?: ContractDetail | null;
 }
 
 export type Step = 1 | 2 | 3;

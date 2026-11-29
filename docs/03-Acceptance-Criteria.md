@@ -1057,6 +1057,90 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **Then** "Register new supplier", Deactivate and Activate are not shown
 
+### Simulated ERP supplier lookup (Q55, Q56, Q81)
+
+ERP stays the supplier master. The MVP uses a simulated adapter (`backend/data/erp_suppliers.json`). Setting `ERP_MOCK_FAIL=true` simulates an outage. An ERP reference is optional (decision D); a supplier without one is shown as **Unverified**. When an ERP reference is given it must exist and the supplier name and country must match the ERP record.
+
+#### AC-7.22 [API] (P) ERP search marks suppliers that are already registered
+
+**Given** Apex IT Services is registered with ERP-VEND-10421 and Quantis Consulting is not
+
+**When** Meera calls `GET /erp/suppliers?q=apex` and `?q=quantis`
+
+**Then** Apex is returned with `already_registered` true and `supplier_code` SUP-0001; Quantis with `already_registered` false
+
+#### AC-7.23 [API] (P) A supplier created from ERP is verified
+
+**Given** ERP-VEND-10503 is Quantis Consulting, DE
+
+**When** Meera creates that supplier with the same name, country and ERP reference
+
+**Then** the API returns 201 with `erp_verified` true
+
+#### AC-7.24 [API] (P) A manual supplier without ERP reference is unverified
+
+**Given** Meera's token
+
+**When** she creates "Local Plumbing Sarl" without `erp_reference`
+
+**Then** the API returns 201 with `erp_verified` false
+
+#### AC-7.25 [API] (N) An unknown ERP reference is rejected
+
+**Given** Meera's token
+
+**When** she creates a supplier with `erp_reference` "ERP-NOPE-1"
+
+**Then** the API returns 422 `ERP_REFERENCE_NOT_FOUND`
+
+#### AC-7.26 [API] (N) Name and country must match ERP
+
+**Given** ERP-VEND-10503 is Quantis Consulting, DE
+
+**When** Meera creates "Quantis Advisory", FR with that reference
+
+**Then** the API returns 422 `ERP_DATA_MISMATCH` with details for `name` and `country`
+
+#### AC-7.27 [API] (E) ERP outage
+
+**Given** `ERP_MOCK_FAIL=true`
+
+**When** Meera searches ERP, and separately creates a supplier with an ERP reference
+
+**Then** both return 503 `ERP_UNAVAILABLE`
+
+#### AC-7.28 [API] (S) Only Procurement and Admin can use the ERP lookup
+
+**Given** a FINANCE token
+
+**When** `GET /erp/suppliers?q=apex` is called
+
+**Then** the API returns 403 `FORBIDDEN`
+
+#### AC-7.29 [UI] (P) Selecting an ERP record fills the supplier form
+
+**Given** the Register supplier dialog is open
+
+**When** Meera searches ERP and selects Quantis Consulting
+
+**Then** name, country, category, contacts and ERP reference are filled, "From ERP (simulated)" is shown, and an already registered ERP record is shown disabled as "Already registered as SUP-0001"
+
+#### AC-7.30 [UI] (E) ERP outage shows Retry and manual entry still works
+
+**Given** the ERP search fails with 503
+
+**When** Meera searches
+
+**Then** the error, "it will be marked Unverified" and a Retry button are shown, the form fields stay editable, and Retry runs the search again
+
+#### AC-7.31 [UI] (P) Unverified suppliers are labelled in the Suppliers table
+
+**Given** a supplier without ERP reference
+
+**When** the Suppliers table renders
+
+**Then** its ERP column shows an "Unverified" badge
+
 ---
 
 ## US-8 Contract creation
@@ -1482,6 +1566,128 @@ Edit rules (decision A, 29 Nov 2026): while a contract is DRAFT or IN_REVIEW eve
 **When** Meera sets the expiry date before the start date and saves
 
 **Then** no request is sent and "Expiry date must be after start date." is shown
+
+### Resume, Back and duplicate warning (CC-01 backlog)
+
+#### AC-8.50 [API] (P) A new contract without document or approvers is marked incomplete
+
+**Given** Meera creates a contract and uploads nothing
+
+**When** the create response and `GET /contracts` are read
+
+**Then** `setup_incomplete` is true in both
+
+#### AC-8.51 [API] (P) Complete or non-draft contracts are not marked incomplete
+
+**Given** the seed data
+
+**When** `GET /contracts` is called
+
+**Then** C3 (IN_REVIEW, document and approvers) and C6 (ACTIVE, no document) both have `setup_incomplete` false
+
+#### AC-8.52 [API] (P) Duplicate check finds the same supplier and type
+
+**Given** C1 is an open SERVICES contract with Apex
+
+**When** Meera calls `GET /contracts/duplicate-check?supplier_id={Apex}&contract_type=SERVICES`
+
+**Then** the response lists exactly NS-2026-0001
+
+#### AC-8.53 [API] (P) Duplicate check finds a similar title with another type
+
+**Given** C1 "Apex IT Services – Support Renewal"
+
+**When** the check is called for Apex with `contract_type=LICENCE` and title "Apex IT Services Support Renewal 2027"
+
+**Then** NS-2026-0001 is listed
+
+#### AC-8.54 [API] (E) Expired contracts are not duplicates
+
+**Given** C6 (Helix Print, SUPPLY) expired on 15 Nov 2026
+
+**When** the check is called for Helix Print with `contract_type=SUPPLY`
+
+**Then** the response is empty
+
+#### AC-8.55 [API] (S) The duplicate check never reveals a confidential contract
+
+**Given** C7 is confidential and Meera is not assigned to it
+
+**When** Meera and then the Admin call the check for Lexis Partners with `contract_type=SERVICES`
+
+**Then** Meera gets an empty list with no "Lexis" text anywhere in the response; the Admin gets NS-2026-0007
+
+#### AC-8.56 [API] (P) The duplicate acknowledgement is audited
+
+**Given** Meera creates a contract with `duplicate_acknowledged` true
+
+**When** the `CONTRACT_CREATED` audit event is read
+
+**Then** its details contain `duplicate_acknowledged: true`
+
+#### AC-8.57 [API] (S) Only Procurement and Admin can run the duplicate check
+
+**Given** a LEGAL token
+
+**When** the check is called
+
+**Then** the API returns 403 `FORBIDDEN`
+
+#### AC-8.58 [UI] (P) Continue setup appears only for an incomplete contract
+
+**Given** Procurement selects a contract
+
+**When** `setup_incomplete` is true, and separately false
+
+**Then** "Continue setup" is shown in the first case and absent in the second
+
+#### AC-8.59 [UI] (P) The list marks incomplete contracts
+
+**Given** a list row with `setup_incomplete` true
+
+**When** the list renders
+
+**Then** the row shows a "Setup incomplete" badge
+
+#### AC-8.60 [UI] (P) Resuming without a document opens the upload step
+
+**Given** an incomplete contract with no document
+
+**When** Meera clicks "Continue setup"
+
+**Then** the wizard opens on step 2 "Initial Document" and offers no Back to step 1 (details are changed with Edit)
+
+#### AC-8.61 [UI] (P) Resuming with a document opens the approvers step with existing approvers
+
+**Given** an incomplete contract with a document and Daniel already assigned
+
+**When** Meera clicks "Continue setup"
+
+**Then** the wizard opens on step 3 with Daniel pre-filled, and a Back button to step 2
+
+#### AC-8.62 [UI] (P) Back to step 1 then saving again updates, never creates a second contract
+
+**Given** Meera created a contract in step 1 and is on step 2
+
+**When** she clicks Back, changes the title and clicks "Save changes & Continue to Document"
+
+**Then** exactly one create request and one update request (with the new title) have been sent
+
+#### AC-8.63 [UI] (P) Possible duplicate warning needs an acknowledgement
+
+**Given** the duplicate check returns NS-2026-0001 for the chosen supplier and type
+
+**When** Meera fills step 1
+
+**Then** a "Possible duplicate" banner lists NS-2026-0001; saving without ticking "This is not a duplicate" sends nothing and asks for confirmation; after ticking, the create request carries `duplicate_acknowledged: true`
+
+#### AC-8.64 [UI] (P) No warning when there is no possible duplicate
+
+**Given** the duplicate check returns nothing
+
+**When** Meera saves step 1
+
+**Then** no banner is shown and the create request has no `duplicate_acknowledged` field
 
 ---
 
@@ -2153,8 +2359,8 @@ Edit rules (decision A, 29 Nov 2026): while a contract is DRAFT or IN_REVIEW eve
 | US-4 Search | 4.1–4.8, 4.14 | 4.9–4.13, 4.16 | 4.15, 4.17, 4.18 | 4.19 | 4.20 |
 | US-5 Detail | 5.1–5.6 | – | 5.7–5.12 | via 1.13 | 5.13 |
 | US-6 View source | 6.1–6.4 | – | 6.5–6.7, 6.9–6.11 | 6.8, 6.12 | – |
-| US-7 Suppliers | 7.1–7.7, 7.9 | 7.8, 7.10–7.16 | 7.17, 7.18 | 7.19–7.21 | – |
-| US-8 Contract creation | 8.1–8.7, 8.25–8.29, 8.31, 8.35, 8.36, 8.38, 8.41, 8.42, 8.44, 8.45, 8.47 | 8.8–8.17, 8.22–8.24, 8.30, 8.37, 8.37b, 8.39, 8.49 | 8.18, 8.32, 8.36b, 8.48 | 8.19, 8.20, 8.40, 8.43, 8.46 | 8.21 |
+| US-7 Suppliers | 7.1–7.7, 7.9, 7.22–7.24, 7.29, 7.31 | 7.8, 7.10–7.16, 7.25, 7.26 | 7.17, 7.18, 7.27, 7.30 | 7.19–7.21, 7.28 | – |
+| US-8 Contract creation | 8.1–8.7, 8.25–8.29, 8.31, 8.35, 8.36, 8.38, 8.41, 8.42, 8.44, 8.45, 8.47, 8.50–8.53, 8.56, 8.58–8.64 | 8.8–8.17, 8.22–8.24, 8.30, 8.37, 8.37b, 8.39, 8.49 | 8.18, 8.32, 8.36b, 8.48, 8.54 | 8.19, 8.20, 8.40, 8.43, 8.46, 8.55, 8.57 | 8.21 |
 | US-9 Versions | 9.1–9.6, 9.17–9.19 | 9.7–9.9, 9.11–9.14, 9.20 | 9.10, 9.15 | 9.16 | – |
 | US-10 Approvers & controls | 10.1–10.6, 10.14–10.16, 10.25, 10.30 | 10.7–10.10, 10.13, 10.19, 10.29 | 10.20, 10.31 | 10.11, 10.12, 10.17, 10.18, 10.21–10.24, 10.26–10.28 | – |
 | US-11 Admin users | 11.1–11.7 | 11.8, 11.9, 11.12, 11.13 | – | 11.10, 11.11, 11.14, 11.15 | – |

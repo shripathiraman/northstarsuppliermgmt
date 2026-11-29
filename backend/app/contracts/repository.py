@@ -3,7 +3,7 @@
 import uuid
 from datetime import date
 
-from sqlalchemy import case, func, literal, or_, select, true
+from sqlalchemy import and_, case, exists, func, literal, not_, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -17,10 +17,20 @@ from app.contracts.buckets import (
 from app.contracts.models import Contract, ContractApproval, ContractVersion
 from app.core.audit import record_permission_denied
 from app.core.database import escape_like
-from app.core.enums import UserRole
+from app.core.enums import ContractStatus, UserRole
 from app.core.exceptions import AppError
 from app.suppliers.models import Supplier
 from app.users.models import User
+
+
+def sql_setup_incomplete_expr():
+    """A DRAFT / IN_REVIEW contract with no document or no approvers still needs setting up."""
+    has_version = exists().where(ContractVersion.contract_id == Contract.id)
+    has_approver = exists().where(ContractApproval.contract_id == Contract.id)
+    return and_(
+        Contract.status.in_([ContractStatus.DRAFT, ContractStatus.IN_REVIEW]),
+        not_(and_(has_version, has_approver)),
+    )
 
 
 def visibility_predicate(user: User, mode: str | None = None):
@@ -39,9 +49,7 @@ def visibility_predicate(user: User, mode: str | None = None):
         Contract.next_action_owner_id == user.id,
         Contract.created_by_user_id == user.id,
         Contract.id.in_(
-            select(ContractApproval.contract_id).where(
-                ContractApproval.approver_user_id == user.id
-            )
+            select(ContractApproval.contract_id).where(ContractApproval.approver_user_id == user.id)
         ),
     )
 
@@ -129,6 +137,7 @@ async def list_visible_contracts(
             awaiting_col,
             Contract.status,
             Contract.confidential,
+            sql_setup_incomplete_expr().label("setup_incomplete"),
         )
         .select_from(Contract)
         .join(Supplier, Contract.supplier_id == Supplier.id)
@@ -140,6 +149,56 @@ async def list_visible_contracts(
 
     rows = [dict(r) for r in (await db.execute(stmt)).mappings().all()]
     return rows, int(total)
+
+
+DUPLICATE_TITLE_SIMILARITY = 0.4
+
+
+async def find_possible_duplicates(
+    db: AsyncSession,
+    user: User,
+    today: date,
+    *,
+    supplier_id: uuid.UUID,
+    contract_type: str | None = None,
+    title: str | None = None,
+    limit: int = 10,
+) -> list[dict]:
+    """Open contracts with the same supplier and the same type or a similar title (Q14, Q34).
+
+    Uses the shared visibility predicate, so a confidential contract the user cannot see is
+    never returned (no title, reference or count leaks).
+    """
+    match_conditions = []
+    if contract_type:
+        match_conditions.append(Contract.contract_type == contract_type)
+    if title and len(title.strip()) >= 3:
+        match_conditions.append(
+            func.northstar.similarity(Contract.title, title.strip()) > DUPLICATE_TITLE_SIMILARITY
+        )
+    if not match_conditions:
+        return []
+
+    stmt = (
+        select(
+            Contract.id,
+            Contract.contract_ref,
+            Contract.title,
+            Contract.contract_type,
+            Contract.status,
+            Contract.expiry_date,
+        )
+        .where(
+            visibility_predicate(user),
+            Contract.supplier_id == supplier_id,
+            Contract.status != ContractStatus.TERMINATED,
+            Contract.expiry_date >= today,
+            or_(*match_conditions),
+        )
+        .order_by(Contract.expiry_date.asc(), Contract.contract_ref.asc())
+        .limit(limit)
+    )
+    return [dict(r) for r in (await db.execute(stmt)).mappings().all()]
 
 
 async def get_visible_contract(

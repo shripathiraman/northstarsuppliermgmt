@@ -218,7 +218,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"Postman Cloud {{$timestamp}}\", \"country\": \"LU\", \"category\": \"Cloud\", \"erp_reference\": \"ERP-PM-{{$timestamp}}\", \"contact_email\": \"ops@postman.test\"}"
+              "raw": "{\"name\": \"Postman Cloud {{$timestamp}}\", \"country\": \"LU\", \"category\": \"Cloud\", \"contact_email\": \"ops@postman.test\"}"
             },
             "url": "{{baseUrl}}/suppliers"
           }
@@ -429,6 +429,70 @@
             },
             "url": "{{baseUrl}}/suppliers/{{supplier_id}}"
           }
+        },
+        {
+          "name": "ERP search marks registered supplier (simulated ERP)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Apex is already registered as SUP-0001', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const apex = pm.response.json().find(r => r.erp_reference === 'ERP-VEND-10421');",
+                  "  pm.expect(apex.already_registered).to.eql(true);",
+                  "  pm.expect(apex.supplier_code).to.eql('SUP-0001');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/erp/suppliers?q=apex"
+          }
+        },
+        {
+          "name": "Supplier not matching ERP refused (422 ERP_DATA_MISMATCH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 ERP_DATA_MISMATCH', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('ERP_DATA_MISMATCH');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Quantis Advisory\", \"country\": \"FR\", \"category\": \"Consulting\", \"erp_reference\": \"ERP-VEND-10503\"}"
+            },
+            "url": "{{baseUrl}}/suppliers"
+          }
         }
       ]
     },
@@ -465,6 +529,34 @@
               "raw": "{\"title\": \"Postman Test SLA\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"category\": \"IT_SERVICES\", \"source_reference\": \"https://northstar.sharepoint.com/sites/procurement/contracts/postman-demo\", \"start_date\": \"2025-01-01\", \"expiry_date\": \"2027-03-31\", \"notice_period_days\": 60, \"value\": 50000, \"currency\": \"EUR\"}"
             },
             "url": "{{baseUrl}}/contracts"
+          }
+        },
+        {
+          "name": "Duplicate check finds the new contract (warn-only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Same supplier + type returns the contract just created', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const ids = pm.response.json().map(d => d.id);",
+                  "  pm.expect(ids).to.include(pm.collectionVariables.get('contract_id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/contracts/duplicate-check?supplier_id={{supplier_id}}&contract_type=SLA"
           }
         },
         {

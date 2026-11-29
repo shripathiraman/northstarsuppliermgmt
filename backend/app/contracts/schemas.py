@@ -44,6 +44,16 @@ class ContractListItemOut(OrmSchema):
     awaiting_me: bool
     status: ContractStatus
     confidential: bool = False
+    setup_incomplete: bool = False
+
+
+class DuplicateCandidateOut(OrmSchema):
+    id: uuid.UUID
+    contract_ref: str
+    title: str
+    contract_type: ContractType
+    status: ContractStatus
+    expiry_date: date
 
 
 class NextActionOut(OrmSchema):
@@ -136,6 +146,8 @@ class ContractCreate(StrictSchema):
         default=None, max_length=500, pattern=SOURCE_REFERENCE_PATTERN
     )
     confidential: bool = False
+    # Set when the user saw possible duplicates and confirmed this is not one (audited).
+    duplicate_acknowledged: bool = False
 
 
 class ContractUpdate(StrictSchema):

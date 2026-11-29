@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
+  ListChecks,
   Lock,
   Pencil,
   SquarePen,
@@ -31,6 +32,8 @@ interface ContractDetailProps {
   onEdit?: () => void;
   /** Shown only when provided and the contract is not SIGNED / ACTIVE / TERMINATED. */
   onUploadVersion?: () => void;
+  /** Shown only when provided and the contract still needs a document or approvers. */
+  onContinueSetup?: () => void;
 }
 
 const UPLOAD_BLOCKED_STATUSES = ["SIGNED", "ACTIVE", "TERMINATED"];
@@ -46,6 +49,7 @@ export function ContractDetail({
   onViewSource,
   onEdit,
   onUploadVersion,
+  onContinueSetup,
 }: ContractDetailProps) {
   if (isLoading) {
     return (
@@ -278,6 +282,17 @@ export function ContractDetail({
           <FileText className="h-4 w-4" aria-hidden="true" />
           View source
         </button>
+
+        {onContinueSetup && contract.setup_incomplete && (
+          <button
+            type="button"
+            onClick={onContinueSetup}
+            className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-sm border border-(--color-info-border) bg-(--color-info-bg) px-4 text-sm font-semibold text-(--color-info-fg) hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
+          >
+            <ListChecks className="h-4 w-4" aria-hidden="true" />
+            Continue setup
+          </button>
+        )}
 
         {onUploadVersion && !UPLOAD_BLOCKED_STATUSES.includes(contract.status) && (
           <button type="button" onClick={onUploadVersion} className={SECONDARY_BUTTON_CLASS}>

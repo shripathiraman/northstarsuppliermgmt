@@ -366,7 +366,6 @@ async def test_q63_q64_q80_idempotency_keys_prevent_duplicate_writes_and_allow_r
         "name": "Idempotent Vendor GmbH",
         "country": "DE",
         "category": "Cloud",
-        "erp_reference": "ERP-IDEM-9001",
     }
     rs1 = await client.post(
         "/api/v1/suppliers",

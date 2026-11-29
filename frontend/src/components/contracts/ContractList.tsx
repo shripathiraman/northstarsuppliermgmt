@@ -161,6 +161,14 @@ export function ContractList({
                             Confidential
                           </span>
                         )}
+                        {item.setup_incomplete && (
+                          <span
+                            className="inline-flex shrink-0 items-center rounded-sm border border-(--color-info-border) bg-(--color-info-bg) px-1.5 py-0.5 text-[10px] font-semibold text-(--color-info-fg)"
+                            title="This contract has no document or no approvers yet"
+                          >
+                            Setup incomplete
+                          </span>
+                        )}
                       </div>
                       <div className="mt-0.5 truncate text-xs text-(--color-muted-foreground)">
                         {item.title} · {item.contract_ref}

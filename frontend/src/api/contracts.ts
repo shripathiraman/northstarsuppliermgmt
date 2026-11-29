@@ -37,6 +37,8 @@ export interface Supplier {
   contact_name: string | null;
   contact_email: string | null;
   status: SupplierStatus;
+  /** False for suppliers entered manually without an ERP reference (shown as Unverified). */
+  erp_verified?: boolean;
   version?: number;
   created_at: string;
 }
@@ -66,6 +68,8 @@ export interface ContractListItem {
   awaiting_me: boolean;
   status: ContractStatus;
   confidential?: boolean;
+  /** DRAFT / IN_REVIEW contract that has no document or no approvers yet. */
+  setup_incomplete?: boolean;
 }
 
 export interface NextAction {
@@ -205,6 +209,7 @@ export interface ContractCreateRequest {
   category: ContractCategory;
   source_reference?: string;
   confidential?: boolean;
+  duplicate_acknowledged?: boolean;
 }
 
 export interface ApprovalInput {
@@ -291,6 +296,27 @@ export function submitApprovalDecision(
       expected_version_id: expectedVersionId,
     }),
   });
+}
+
+export interface DuplicateCandidate {
+  id: string;
+  contract_ref: string;
+  title: string;
+  contract_type: ContractType;
+  status: ContractStatus;
+  expiry_date: string;
+}
+
+/** Warn-only check: open, visible contracts with the same supplier and same type or a similar title. */
+export function fetchDuplicateCandidates(params: {
+  supplierId: string;
+  contractType?: string;
+  title?: string;
+}): Promise<DuplicateCandidate[]> {
+  const qs = new URLSearchParams({ supplier_id: params.supplierId });
+  if (params.contractType) qs.set("contract_type", params.contractType);
+  if (params.title && params.title.trim().length >= 3) qs.set("title", params.title.trim());
+  return apiFetch<DuplicateCandidate[]>(`/contracts/duplicate-check?${qs.toString()}`);
 }
 
 export function replaceContractApprovers(

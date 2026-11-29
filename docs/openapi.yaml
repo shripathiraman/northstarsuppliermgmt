@@ -193,6 +193,56 @@ paths:
           description: IF_MATCH_REQUIRED
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
 
+  /contracts/duplicate-check:
+    get:
+      tags: [Contracts]
+      summary: Warn-only duplicate check before creating a contract (PROCUREMENT, ADMIN)
+      description: Open, visible contracts with the same supplier and the same type or a similar title (pg_trgm similarity > 0.4). Confidential contracts the user cannot see are never returned.
+      parameters:
+        - { name: supplier_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: contract_type, in: query, schema: { type: string, enum: [SERVICES, LICENCE, SLA, SUPPLY, OTHER] } }
+        - { name: title, in: query, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200':
+          description: Possible duplicates (may be empty)
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/DuplicateCandidate' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /erp/suppliers:
+    get:
+      tags: [ERP (simulated)]
+      summary: Search the simulated ERP supplier master (PROCUREMENT, ADMIN)
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: Matching ERP suppliers
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ErpSupplier' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503':
+          description: ERP_UNAVAILABLE (simulated outage, ERP_MOCK_FAIL=true)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  /erp/suppliers/{erpReference}:
+    get:
+      tags: [ERP (simulated)]
+      summary: Get one ERP supplier record (PROCUREMENT, ADMIN)
+      parameters:
+        - { name: erpReference, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: ERP supplier
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErpSupplier' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: ERP_REFERENCE_NOT_FOUND, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: ERP_UNAVAILABLE, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
   /contracts/{contractId}/activity:
     parameters:
       - $ref: '#/components/parameters/ContractId'
@@ -599,6 +649,8 @@ components:
         bucket: { $ref: '#/components/schemas/Bucket' }
         awaiting_me: { type: boolean }
         status: { type: string, example: IN_REVIEW }
+        confidential: { type: boolean }
+        setup_incomplete: { type: boolean, description: DRAFT/IN_REVIEW contract with no document or no approvers yet }
 
     ContractDetail:
       allOf:
@@ -651,6 +703,7 @@ components:
         next_action_due: { type: string, format: date }
         category: { type: string, enum: [IT_SERVICES, SOFTWARE, CLOUD_HOSTING, FACILITIES, CONSULTING, LOGISTICS, PRINTING, EQUIPMENT, OTHER] }
         source_reference: { type: string, format: uri, pattern: '^https://\S+$', maxLength: 500 }
+        duplicate_acknowledged: { type: boolean, default: false, description: Set when the user confirmed a possible duplicate is not one; recorded in the CONTRACT_CREATED audit event }
 
     ContractUpdate:
       type: object
@@ -727,7 +780,31 @@ components:
         contact_name: { type: string, nullable: true }
         contact_email: { type: string, format: email, nullable: true }
         status: { type: string, enum: [ACTIVE, INACTIVE] }
+        erp_verified: { type: boolean, description: False when entered manually without an ERP reference (shown as Unverified) }
         created_at: { type: string, format: date-time }
+
+    ErpSupplier:
+      type: object
+      description: Record from the simulated ERP supplier master.
+      properties:
+        erp_reference: { type: string, example: ERP-VEND-10503 }
+        name: { type: string, example: Quantis Consulting }
+        country: { type: string, example: DE }
+        category: { type: string, example: Consulting }
+        contact_name: { type: string, nullable: true }
+        contact_email: { type: string, nullable: true }
+        already_registered: { type: boolean }
+        supplier_code: { type: string, nullable: true, example: SUP-0001 }
+
+    DuplicateCandidate:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        contract_ref: { type: string, example: NS-2026-0001 }
+        title: { type: string }
+        contract_type: { type: string, enum: [SERVICES, LICENCE, SLA, SUPPLY, OTHER] }
+        status: { type: string }
+        expiry_date: { type: string, format: date }
 
     SupplierCreate:
       type: object

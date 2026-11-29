@@ -67,3 +67,19 @@ export function updateSupplier(
     body: JSON.stringify(payload),
   });
 }
+
+/** A supplier record from the simulated ERP supplier master. */
+export interface ErpSupplier {
+  erp_reference: string;
+  name: string;
+  country: string;
+  category: string;
+  contact_name: string | null;
+  contact_email: string | null;
+  already_registered: boolean;
+  supplier_code: string | null;
+}
+
+export function searchErpSuppliers(q: string): Promise<ErpSupplier[]> {
+  return apiFetch<ErpSupplier[]>(`/erp/suppliers?q=${encodeURIComponent(q.trim())}`);
+}

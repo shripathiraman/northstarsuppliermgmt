@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import Field, field_validator
+from pydantic import Field, computed_field, field_validator
 
 from app.core.enums import SupplierStatus
 from app.core.schemas import OrmSchema, StrictSchema, ValidEmail
@@ -49,3 +49,22 @@ class SupplierOut(OrmSchema):
     version: int = 1
     created_at: datetime
     updated_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def erp_verified(self) -> bool:
+        """False for manually entered suppliers without an ERP reference (shown as Unverified)."""
+        return self.erp_reference is not None
+
+
+class ErpSupplierOut(OrmSchema):
+    """A supplier record from the (simulated) ERP master."""
+
+    erp_reference: str
+    name: str
+    country: str
+    category: str
+    contact_name: str | None = None
+    contact_email: str | None = None
+    already_registered: bool = False
+    supplier_code: str | None = None
