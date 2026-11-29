@@ -13,16 +13,7 @@ status: implemented – MVP1 complete with Supplier, Contract & Admin User UIs
 
 ### Problem Statement
 
-Northstar's supplier contracts are spread across Excel (dates and trackers), SharePoint (drafts and signed files), Outlook (reviews and approvals), Teams (chasing updates) and the ERP (supplier and PO reference). No one place answers four basic questions about a contract:
-
-1. Who owns it?
-2. What is the next action, and who has it?
-3. When is the notice deadline?
-4. Which document version is the approved one?
-
-The result is **missed notice deadlines** (a renewal is noticed too late and a temporary extension has to be arranged), **approvals that stall** because nobody can see whose turn it is, and **wrong-version risk** (Legal reviews an older draft while Finance prices a newer one).
-
-The underlying pain is not "search is hard". It is: *notice deadlines are missed because nobody can see, in one place, who owns the next action on each contract and which version is approved.*
+Moved to [00-Discovery-and-Problem.md §1](00-Discovery-and-Problem.md#1-problem-statement). In short: *notice deadlines are missed because nobody can see, in one place, who owns the next action on each contract and which version is approved* (Q03, Q32).
 
 ### Solution Summary
 

@@ -1,0 +1,15 @@
+# Architecture and business decision records
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-visibility-scoped-and-confidential.md) | SCOPED visibility by default; confidential contracts hidden from unassigned users incl. Procurement; Admin sees all | Accepted |
+| [0002](0002-edit-rules-after-approval.md) | After approval only working details change (`AMENDMENT_REQUIRED`); date/commercial edits before approval reset reviews | Accepted |
+| [0003](0003-effective-date-editable-after-approval.md) | `effective_date` stays editable after approval (deviation from decision A) | Accepted |
+| [0004](0004-confidential-unset-admin-only.md) | Only Admin may remove the confidential flag | Accepted |
+| [0005](0005-duplicate-warning-not-block.md) | Possible duplicate contracts produce a warning, not a block | Accepted |
+| [0006](0006-erp-optional-simulated-master.md) | ERP is the supplier master, optional and simulated in MVP1 | Accepted |
+| [0007](0007-acceptance-criteria-single-source.md) | Acceptance criteria live only in `03`; tests carry AC IDs | Accepted |
+| [0008](0008-optimistic-locking-and-idempotency.md) | `If-Match` required on updates; `Idempotency-Key` on creates | Accepted |
+| [0009](0009-legacy-sharepoint-link-reference-only.md) | Legacy SharePoint link is a labelled reference, not the controlled copy | Accepted |
+
+New ADR: copy [0000-template.md](0000-template.md).
