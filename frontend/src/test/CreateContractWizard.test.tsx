@@ -394,4 +394,72 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
       }),
     );
   });
+  it("pre-fills the contract category from the supplier and sends category and source location", async () => {
+    const user = userEvent.setup();
+    const createSpy = vi.spyOn(api, "createContract").mockRejectedValueOnce(
+      new Error("stop after payload check"),
+    );
+
+    renderWizard();
+    await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+
+    await user.type(screen.getByLabelText("Contract title *"), "Orbit Courier SLA");
+    await user.click(screen.getByLabelText("Supplier (active) *"));
+    await user.click(screen.getByRole("option", { name: /Orbit Logistics/ }));
+    expect(screen.getByLabelText("Contract category *")).toHaveValue("Logistics");
+
+    await user.click(screen.getByLabelText("Contract owner *"));
+    await user.click(screen.getByRole("option", { name: /Kavya Rao/ }));
+    await user.type(screen.getByLabelText("Start date *"), "2026-01-01");
+    await user.type(screen.getByLabelText("Expiry date *"), "2027-12-31");
+
+    // An http:// or space-containing location is rejected before any request
+    const sourceInput = screen.getByLabelText("Legacy location (SharePoint, reference only)");
+    await user.type(sourceInput, "http://northstar.sharepoint.com/contracts");
+    await user.click(screen.getByRole("button", { name: "Save & Continue to Document" }));
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(sourceInput).toHaveAttribute("aria-invalid", "true");
+    expect(
+      screen.getByText("Legacy location must be an https:// link without spaces."),
+    ).toBeInTheDocument();
+
+    await user.clear(sourceInput);
+    await user.type(sourceInput, "https://northstar.sharepoint.com/contracts/orbit");
+    await user.click(screen.getByRole("button", { name: "Save & Continue to Document" }));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: "LOGISTICS",
+        source_reference: "https://northstar.sharepoint.com/contracts/orbit",
+      }),
+    );
+  });
+
+  it("keeps a manually chosen category when the supplier changes", async () => {
+    const user = userEvent.setup();
+    renderWizard();
+    await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
+
+    await user.click(screen.getByLabelText("Contract category *"));
+    await user.click(screen.getByRole("option", { name: "Consulting" }));
+
+    await user.click(screen.getByLabelText("Supplier (active) *"));
+    await user.click(screen.getByRole("option", { name: /Apex IT Services/ }));
+
+    expect(screen.getByLabelText("Contract category *")).toHaveValue("Consulting");
+  });
+
+  it("blocks submission when no category is chosen", async () => {
+    const user = userEvent.setup();
+    const createSpy = vi.spyOn(api, "createContract");
+    renderWizard();
+    await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
+
+    await user.click(screen.getByRole("button", { name: "Save & Continue to Document" }));
+
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(screen.getByText("Please select a contract category.")).toBeInTheDocument();
+  });
 });

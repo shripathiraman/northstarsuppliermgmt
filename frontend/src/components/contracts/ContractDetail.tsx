@@ -2,12 +2,14 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ExternalLink,
   FileText,
   Pencil,
 } from "lucide-react";
 import type { ContractDetail as ContractDetailModel } from "../../api";
 import { getCountryName } from "../../utils/countries";
 import {
+  formatContractCategory,
   formatContractStatus,
   formatContractType,
   formatCurrency,
@@ -109,7 +111,8 @@ export function ContractDetail({
           <h2 className="text-xl font-bold text-[var(--color-foreground)]">{contract.title}</h2>
           <p className="mt-1 text-xs text-[var(--color-muted-foreground)]">
             {contract.contract_ref} ·{" "}
-            {formatContractType(contract.contract_type)} · Supplier{" "}
+            {formatContractType(contract.contract_type)} ·{" "}
+            {formatContractCategory(contract.category)} · Supplier{" "}
             {contract.supplier.supplier_code} (
             {getCountryName(contract.supplier.country)})
             {formattedValue ? ` · ${formattedValue}` : ""}
@@ -265,6 +268,23 @@ export function ContractDetail({
         </button>
         <span className="text-xs text-[var(--color-muted-foreground)]">Coming in MVP2</span>
       </div>
+
+      {contract.source_reference && contract.source_reference.startsWith("https://") && (
+        <p className="mt-3 text-[11px] text-[var(--color-muted-foreground)]">
+          <a
+            href={contract.source_reference}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 underline hover:text-[var(--color-foreground)]"
+            title={contract.source_reference}
+          >
+            Legacy SharePoint folder
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>{" "}
+          – reference only. The controlled copy is the document under View source.
+        </p>
+      )}
     </section>
   );
 }

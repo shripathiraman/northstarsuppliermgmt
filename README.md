@@ -113,7 +113,7 @@ cd backend
 
 This creates:
 - Schema `northstar`, extension `pg_trgm` (inside `northstar`), enums, and sequences (`supplier_code_seq`, `contract_ref_seq`)
-- Tables: `users`, `suppliers`, `contracts` (generated `notice_deadline`), `contract_versions`, `contract_version_files` (`BYTEA`), `contract_approvals`, `audit_events` (append-only trigger + role grants), and `alembic_version`
+- Tables: `users`, `suppliers`, `contracts` (generated `notice_deadline`; fixed `category` enum and optional https `source_reference` from migration `0007`), `contract_versions`, `contract_version_files` (`BYTEA`), `contract_approvals`, `audit_events` (append-only trigger + role grants), and `alembic_version`
 
 ### 4. Seed Demo Data
 

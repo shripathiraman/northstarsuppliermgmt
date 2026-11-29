@@ -2,7 +2,7 @@
 artifact: acceptance-criteria
 version: "2.0"
 created: 2026-11-28
-updated: 2026-11-29
+updated: 2026-11-29 (v2.1: contract category and source location)
 status: draft – rewrite for review
 supersedes: "1.1 (kept as 03-Acceptance-Criteria.v1.1.bak.md)"
 ---
@@ -1040,7 +1040,7 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **Given** Meera's token, active supplier Apex and owner Kavya
 
-**When** `POST /api/v1/contracts` is called with start 1 Apr 2024, expiry 31 Mar 2027, `notice_period_days` 60, type SERVICES
+**When** `POST /api/v1/contracts` is called with start 1 Apr 2024, expiry 31 Mar 2027, `notice_period_days` 60, type SERVICES, `category` IT_SERVICES
 
 **Then** the API returns 201 with `contract_ref` "NS-2026-0007", `notice_deadline` "2027-01-30", `status` "DRAFT" and an `ETag` header
 
@@ -1064,7 +1064,7 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **Given** Meera is on Create contract, step "Contract Details"
 
-**When** she fills title, supplier, owner, type, dates and notice period and continues
+**When** she fills title, supplier, owner, type, category, dates and notice period and continues
 
 **Then** the header shows "<ref> created", and the wizard moves to step 2 "Initial Document" showing the reference, title and calculated notice deadline
 
@@ -1183,6 +1183,96 @@ Search matches **contract reference, contract title and supplier name**, case-in
 **When** Meera submits step 1
 
 **Then** the wizard stays on step 1 with all entered values kept and shows an error that starts "Failed to register contract"
+
+### Category and legacy SharePoint location (Q13, Q53, Q56)
+
+#### AC-8.22 [API] (N) Category is required on create
+
+**Given** Meera's token
+
+**When** `POST /contracts` is called without `category`
+
+**Then** the API returns 422 `VALIDATION_ERROR` with a detail for the field `category`
+
+#### AC-8.23 [API] (N) Category must come from the fixed list
+
+**Given** Meera's token
+
+**When** `POST /contracts` is called with `category` "IT services"
+
+**Then** the API returns 422 `VALIDATION_ERROR`; accepted values are IT_SERVICES, SOFTWARE, CLOUD_HOSTING, FACILITIES, CONSULTING, LOGISTICS, PRINTING, EQUIPMENT, OTHER
+
+#### AC-8.24 [API] (N) Legacy location must be an https link
+
+**Given** Meera's token
+
+**When** `POST /contracts` is called with `source_reference` `http://northstar.sharepoint.com/x`, `\\fileserver\contracts` or `https://a b`
+
+**Then** each returns 422 `VALIDATION_ERROR` and no contract is created
+
+#### AC-8.25 [API] (P) Legacy location is optional and returned when given
+
+**Given** Meera's token
+
+**When** one contract is created with `source_reference` `https://northstar.sharepoint.com/sites/procurement/contracts/x` and another without it
+
+**Then** both return 201; the first returns that exact `source_reference`, the second returns `source_reference` null
+
+#### AC-8.26 [API] (P) Category can be changed but not cleared
+
+**Given** a contract with category CONSULTING
+
+**When** PATCH sets `category` IT_SERVICES, and then a second PATCH sets `category` null
+
+**Then** the first returns 200 with IT_SERVICES; the second returns 422 `VALIDATION_ERROR` and the category stays IT_SERVICES
+
+#### AC-8.27 [API] (P) Existing contracts get a category from their supplier
+
+**Given** a database created before migration `0007` where Apex IT Services has supplier category "IT Services"
+
+**When** the migration is applied and `GET /contracts/{C1}` is called
+
+**Then** C1's `category` is IT_SERVICES; contracts whose supplier category doesn't match the list get OTHER
+
+#### AC-8.28 [UI] (P) Wizard pre-fills category from the supplier
+
+**Given** step 1 is open and the category is empty
+
+**When** Meera selects Orbit Logistics (supplier category "Logistics")
+
+**Then** Contract category shows "Logistics"
+
+#### AC-8.29 [UI] (P) A manually chosen category is kept
+
+**Given** Meera has chosen category "Consulting"
+
+**When** she then selects Apex IT Services as supplier
+
+**Then** Contract category still shows "Consulting"
+
+#### AC-8.30 [UI] (N) Wizard rejects a non-https legacy location
+
+**Given** step 1 is otherwise complete
+
+**When** Meera enters `http://northstar.sharepoint.com/contracts` in "Legacy location (SharePoint, reference only)" and clicks continue
+
+**Then** no request is sent, the field has `aria-invalid="true"`, and "Legacy location must be an https:// link without spaces." is shown
+
+#### AC-8.31 [UI] (P) Detail panel shows category, and the SharePoint link as reference only
+
+**Given** C1 has category IT_SERVICES and a legacy SharePoint location
+
+**When** Meera selects C1
+
+**Then** the subtitle includes "IT Services", and below View source a small "Legacy SharePoint folder" link opens the stored URL in a new tab (`rel="noopener noreferrer"`) followed by "reference only. The controlled copy is the document under View source."
+
+#### AC-8.32 [UI] (E) No legacy location recorded
+
+**Given** C6 has no legacy location
+
+**When** it is selected
+
+**Then** no "Legacy SharePoint folder" link is shown
 
 ### Non-Functional
 
@@ -1805,7 +1895,7 @@ Search matches **contract reference, contract title and supplier name**, case-in
 | US-5 Detail | 5.1–5.6 | – | 5.7–5.12 | via 1.13 | 5.13 |
 | US-6 View source | 6.1–6.4 | – | 6.5–6.7, 6.9–6.11 | 6.8, 6.12 | – |
 | US-7 Suppliers | 7.1–7.7, 7.9 | 7.8, 7.10–7.16 | 7.17, 7.18 | 7.19–7.21 | – |
-| US-8 Contract creation | 8.1–8.7 | 8.8–8.17 | 8.18 | 8.19, 8.20 | 8.21 |
+| US-8 Contract creation | 8.1–8.7, 8.25–8.29, 8.31 | 8.8–8.17, 8.22–8.24, 8.30 | 8.18, 8.32 | 8.19, 8.20 | 8.21 |
 | US-9 Versions | 9.1–9.6 | 9.7–9.9, 9.11–9.14 | 9.10, 9.15 | 9.16 | – |
 | US-10 Approvers & controls | 10.1–10.6, 10.14–10.16, 10.25 | 10.7–10.10, 10.13, 10.19 | 10.20 | 10.11, 10.12, 10.17, 10.18, 10.21–10.24, 10.26 | – |
 | US-11 Admin users | 11.1–11.7 | 11.8, 11.9, 11.12, 11.13 | – | 11.10, 11.11, 11.14, 11.15 | – |

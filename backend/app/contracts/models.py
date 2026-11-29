@@ -30,6 +30,7 @@ from app.core.database import Base
 from app.core.enums import (
     ApprovalStatus,
     ApproverRole,
+    ContractCategory,
     ContractStatus,
     ContractType,
     VersionStatus,
@@ -49,6 +50,10 @@ class Contract(Base):
         CheckConstraint("notice_period_days >= 0", name="contract_notice_period_non_negative"),
         CheckConstraint("value IS NULL OR value >= 0", name="contract_value_non_negative"),
         CheckConstraint("currency IS NULL OR currency ~ '^[A-Z]{3}$'", name="contract_currency_iso4217"),
+        CheckConstraint(
+            "source_reference IS NULL OR source_reference ~ '^https://[^[:space:]]+$'",
+            name="contract_source_reference_https",
+        ),
         Index("ix_contracts_notice_deadline", "notice_deadline"),
         Index("ix_contracts_owner_user_id", "owner_user_id"),
         Index(
@@ -100,6 +105,11 @@ class Contract(Base):
         UUID(as_uuid=True), ForeignKey("northstar.users.id", ondelete="RESTRICT"), nullable=True
     )
     next_action_due: Mapped[date | None] = mapped_column(Date, nullable=True)
+    category: Mapped[ContractCategory | None] = mapped_column(
+        Enum(ContractCategory, name="contract_category", schema="northstar", create_type=False),
+        nullable=True,
+    )
+    source_reference: Mapped[str | None] = mapped_column(String(500), nullable=True)
     version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")
     )

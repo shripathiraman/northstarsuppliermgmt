@@ -462,7 +462,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"title\": \"Postman Test SLA\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"start_date\": \"2025-01-01\", \"expiry_date\": \"2027-03-31\", \"notice_period_days\": 60, \"value\": 50000, \"currency\": \"EUR\"}"
+              "raw": "{\"title\": \"Postman Test SLA\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"category\": \"IT_SERVICES\", \"source_reference\": \"https://northstar.sharepoint.com/sites/procurement/contracts/postman-demo\", \"start_date\": \"2025-01-01\", \"expiry_date\": \"2027-03-31\", \"notice_period_days\": 60, \"value\": 50000, \"currency\": \"EUR\"}"
             },
             "url": "{{baseUrl}}/contracts"
           }
@@ -491,7 +491,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"title\": \"Bad Dates\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"start_date\": \"2026-11-01\", \"expiry_date\": \"2026-11-01\", \"notice_period_days\": 0}"
+              "raw": "{\"title\": \"Bad Dates\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"category\": \"IT_SERVICES\", \"start_date\": \"2026-11-01\", \"expiry_date\": \"2026-11-01\", \"notice_period_days\": 0}"
             },
             "url": "{{baseUrl}}/contracts"
           }
@@ -520,7 +520,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"title\": \"Notice Before Start\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"start_date\": \"2026-11-01\", \"expiry_date\": \"2026-11-30\", \"notice_period_days\": 60}"
+              "raw": "{\"title\": \"Notice Before Start\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"category\": \"IT_SERVICES\", \"start_date\": \"2026-11-01\", \"expiry_date\": \"2026-11-30\", \"notice_period_days\": 60}"
             },
             "url": "{{baseUrl}}/contracts"
           }
@@ -578,7 +578,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"title\": \"Blocked\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"start_date\": \"2026-01-01\", \"expiry_date\": \"2027-01-01\", \"notice_period_days\": 30}"
+              "raw": "{\"title\": \"Blocked\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"category\": \"IT_SERVICES\", \"start_date\": \"2026-01-01\", \"expiry_date\": \"2027-01-01\", \"notice_period_days\": 30}"
             },
             "url": "{{baseUrl}}/contracts"
           }

@@ -183,6 +183,7 @@ async def test_contract_create_update_and_validations(client, db_session, auth_h
             "supplier_id": str(sup.id),
             "owner_user_id": str(owner.id),
             "contract_type": "SERVICES",
+            "category": "IT_SERVICES",
             "start_date": "2026-01-01",
             "expiry_date": "2027-01-01",
             "notice_period_days": 30,
@@ -199,6 +200,7 @@ async def test_contract_create_update_and_validations(client, db_session, auth_h
             "supplier_id": str(sup.id),
             "owner_user_id": str(owner.id),
             "contract_type": "SLA",
+            "category": "IT_SERVICES",
             "start_date": "2024-04-01",
             "expiry_date": "2027-03-31",
             "notice_period_days": 60,
@@ -238,6 +240,7 @@ async def test_contract_create_update_and_validations(client, db_session, auth_h
                 "supplier_id": str(sup.id),
                 "owner_user_id": str(owner.id),
                 "contract_type": "SERVICES",
+                "category": "IT_SERVICES",
                 "start_date": bad_start,
                 "expiry_date": bad_expiry,
                 "notice_period_days": 0,
@@ -265,6 +268,7 @@ async def test_contract_create_update_and_validations(client, db_session, auth_h
             "supplier_id": str(sup.id),
             "owner_user_id": str(owner.id),
             "contract_type": "SERVICES",
+            "category": "IT_SERVICES",
             "start_date": "2026-11-01",
             "expiry_date": "2026-11-30",
             "notice_period_days": 60,
@@ -293,6 +297,7 @@ async def test_contract_create_update_and_validations(client, db_session, auth_h
             "supplier_id": str(sup.id),
             "owner_user_id": str(owner.id),
             "contract_type": "SERVICES",
+            "category": "IT_SERVICES",
             "start_date": "2026-01-01",
             "expiry_date": "2027-01-01",
             "notice_period_days": 30,
@@ -310,6 +315,7 @@ async def test_contract_create_update_and_validations(client, db_session, auth_h
             "supplier_id": str(uuid.uuid4()),
             "owner_user_id": str(owner.id),
             "contract_type": "SERVICES",
+            "category": "IT_SERVICES",
             "start_date": "2026-01-01",
             "expiry_date": "2027-01-01",
             "notice_period_days": 30,
@@ -326,6 +332,7 @@ async def test_contract_create_update_and_validations(client, db_session, auth_h
             "supplier_id": str(sup.id),
             "owner_user_id": str(owner.id),
             "contract_type": "SERVICES",
+            "category": "IT_SERVICES",
             "start_date": "2026-01-01",
             "expiry_date": "2027-01-01",
             "notice_period_days": -1,
@@ -342,6 +349,7 @@ async def test_contract_create_update_and_validations(client, db_session, auth_h
             "supplier_id": str(sup.id),
             "owner_user_id": str(owner.id),
             "contract_type": "SERVICES",
+            "category": "IT_SERVICES",
             "start_date": "2026-01-01",
             "expiry_date": "2027-01-01",
             "notice_period_days": 30,
@@ -372,6 +380,7 @@ async def test_q65_contract_status_signed_and_active_preconditions(client, db_se
                 "supplier_id": str(sup.id),
                 "owner_user_id": str(owner.id),
                 "contract_type": "SERVICES",
+                "category": "IT_SERVICES",
                 "status": initial_status,
                 "start_date": "2026-11-01",
                 "expiry_date": "2027-11-01",
@@ -390,6 +399,7 @@ async def test_q65_contract_status_signed_and_active_preconditions(client, db_se
             "supplier_id": str(sup.id),
             "owner_user_id": str(owner.id),
             "contract_type": "SLA",
+            "category": "IT_SERVICES",
             "start_date": "2026-11-01",
             "expiry_date": "2027-11-01",
             "notice_period_days": 30,
@@ -517,3 +527,90 @@ async def test_q65_contract_status_signed_and_active_preconditions(client, db_se
     assert r_active_ok.status_code == 200
     assert r_active_ok.json()["status"] == "ACTIVE"
     assert r_active_ok.json()["effective_date"] == "2026-11-28"
+
+
+async def test_contract_category_and_source_reference(client, db_session, auth_headers):
+    """Item 7 / Q53: fixed contract category (required on create) and optional https source link."""
+    meera_hdr = auth_headers("meera.iyer@northstar.test")
+    sup = await db_session.scalar(select(Supplier).where(Supplier.supplier_code == "SUP-0001"))
+    owner = await db_session.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    assert sup and owner
+
+    base = {
+        "title": "Category Test Contract",
+        "supplier_id": str(sup.id),
+        "owner_user_id": str(owner.id),
+        "contract_type": "SERVICES",
+        "start_date": "2026-01-01",
+        "expiry_date": "2027-12-31",
+        "notice_period_days": 60,
+    }
+    sharepoint = "https://northstar.sharepoint.com/sites/procurement/contracts/category-test"
+
+    # Category is required on create
+    r_missing = await client.post("/api/v1/contracts", json=base, headers=meera_hdr)
+    assert r_missing.status_code == 422
+    assert r_missing.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert any(d.get("field") == "category" for d in r_missing.json()["error"]["details"])
+
+    # Category must be one of the fixed values
+    r_bad_cat = await client.post(
+        "/api/v1/contracts", json={**base, "category": "IT services"}, headers=meera_hdr
+    )
+    assert r_bad_cat.status_code == 422
+    assert r_bad_cat.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # Source reference must be an https link without spaces
+    for bad_ref in ("http://northstar.sharepoint.com/x", "\\\\fileserver\\contracts", "https://a b"):
+        r_bad_ref = await client.post(
+            "/api/v1/contracts",
+            json={**base, "category": "IT_SERVICES", "source_reference": bad_ref},
+            headers=meera_hdr,
+        )
+        assert r_bad_ref.status_code == 422, bad_ref
+        assert r_bad_ref.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # Valid create returns both fields
+    r_ok = await client.post(
+        "/api/v1/contracts",
+        json={**base, "category": "CONSULTING", "source_reference": sharepoint},
+        headers=meera_hdr,
+    )
+    assert r_ok.status_code == 201
+    created = r_ok.json()
+    assert created["category"] == "CONSULTING"
+    assert created["source_reference"] == sharepoint
+
+    # Source reference is optional
+    r_no_ref = await client.post(
+        "/api/v1/contracts",
+        json={**base, "title": "Category Test No Ref", "category": "OTHER"},
+        headers=meera_hdr,
+    )
+    assert r_no_ref.status_code == 201
+    assert r_no_ref.json()["source_reference"] is None
+
+    # PATCH can change category and clear the source reference, but not clear category
+    etag = r_ok.headers["ETag"]
+    r_patch = await client.patch(
+        f"/api/v1/contracts/{created['id']}",
+        json={"category": "IT_SERVICES", "source_reference": None},
+        headers={**meera_hdr, "If-Match": etag},
+    )
+    assert r_patch.status_code == 200
+    assert r_patch.json()["category"] == "IT_SERVICES"
+    assert r_patch.json()["source_reference"] is None
+
+    r_null_cat = await client.patch(
+        f"/api/v1/contracts/{created['id']}",
+        json={"category": None},
+        headers={**meera_hdr, "If-Match": r_patch.headers["ETag"]},
+    )
+    assert r_null_cat.status_code == 422
+    assert r_null_cat.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # Existing seed contract has a category after migration backfill / seed
+    c1 = await db_session.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0001"))
+    assert c1 is not None
+    r_c1 = await client.get(f"/api/v1/contracts/{c1.id}", headers=meera_hdr)
+    assert r_c1.json()["category"] == "IT_SERVICES"

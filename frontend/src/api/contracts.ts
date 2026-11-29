@@ -11,6 +11,16 @@ export type ContractStatus =
   | "ACTIVE"
   | "TERMINATED";
 export type ContractType = "SERVICES" | "LICENCE" | "SLA" | "SUPPLY" | "OTHER";
+export type ContractCategory =
+  | "IT_SERVICES"
+  | "SOFTWARE"
+  | "CLOUD_HOSTING"
+  | "FACILITIES"
+  | "CONSULTING"
+  | "LOGISTICS"
+  | "PRINTING"
+  | "EQUIPMENT"
+  | "OTHER";
 export type VersionStatus = "DRAFT" | "APPROVED" | "SUPERSEDED";
 export type ApproverRole = "PROCUREMENT" | "LEGAL" | "FINANCE" | "SECURITY";
 export type ApprovalStatus = "PENDING" | "IN_REVIEW" | "DONE" | "RETURNED";
@@ -104,6 +114,8 @@ export interface ContractDetail extends ContractListItem {
   has_signed_copy?: boolean;
   signed_version?: ContractVersion | null;
   approvals: Approval[];
+  category?: ContractCategory | null;
+  source_reference?: string | null;
   version?: number;
 }
 
@@ -189,6 +201,8 @@ export interface ContractCreateRequest {
   next_action_text?: string;
   next_action_owner_id?: string;
   next_action_due?: string;
+  category: ContractCategory;
+  source_reference?: string;
 }
 
 export interface ApprovalInput {

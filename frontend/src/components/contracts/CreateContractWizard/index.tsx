@@ -10,6 +10,7 @@ import {
   uploadContractVersion,
   withRequestConcurrency,
   type ApprovalInput,
+  type ContractCategory,
   type ContractDetail,
   type ContractStatus,
   type ContractType,
@@ -17,7 +18,12 @@ import {
 } from "../../../api";
 import { isStaleVersionError, useStableIdempotencyKey } from "../../../utils/concurrency";
 import { getCountryName } from "../../../utils/countries";
-import { formatApiError, formatDate, formatUserRole } from "../../../utils/format";
+import {
+  categoryFromSupplier,
+  formatApiError,
+  formatDate,
+  formatUserRole,
+} from "../../../utils/format";
 import {
   getFieldInputClass,
   validateRequiredField,
@@ -31,6 +37,7 @@ import {
 import { Step2VersionUpload } from "./Step2VersionUpload";
 import { Step3ApproversReview } from "./Step3ApproversReview";
 import {
+  CONTRACT_CATEGORY_OPTIONS,
   CONTRACT_STATUS_OPTIONS,
   CONTRACT_TYPE_OPTIONS,
   MAX_UPLOAD_BYTES,
@@ -38,6 +45,7 @@ import {
   type ApproverRowDraft,
   type CreateContractWizardProps,
   type Step,
+  validateSourceReference,
 } from "./types";
 import { WizardHeader } from "./WizardHeader";
 
@@ -62,6 +70,12 @@ export function CreateContractWizard({
   const [ownerError, setOwnerError] = useState<string | null>(null);
   const [contractType, setContractType] = useState<ContractType | "">("SERVICES");
   const [contractTypeError, setContractTypeError] = useState<string | null>(null);
+  const [category, setCategory] = useState<ContractCategory | "">("");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  // Once the user picks a category themselves, a supplier change no longer overrides it.
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [sourceReference, setSourceReference] = useState("");
+  const [sourceReferenceError, setSourceReferenceError] = useState<string | null>(null);
   const [status, setStatus] = useState<ContractStatus | "">("DRAFT");
   const [statusError, setStatusError] = useState<string | null>(null);
   const [startDate, setStartDate] = useState("");
@@ -176,9 +190,24 @@ export function CreateContractWizard({
     [startDate, expiryDate, noticePeriodDays],
   );
 
+  function applySupplierCategory(supplier: Supplier | undefined) {
+    if (categoryTouched || !supplier) return;
+    const derived = categoryFromSupplier(supplier.category);
+    if (derived) {
+      setCategory(derived);
+      setCategoryError(null);
+    }
+  }
+
+  function handleSupplierChange(id: string) {
+    setSupplierId(id);
+    applySupplierCategory(activeSuppliers.find((s) => s.id === id));
+  }
+
   function handleSupplierCreated(supplier: Supplier) {
     setRecentSupplier(supplier);
     setSupplierId(supplier.id);
+    applySupplierCategory(supplier);
     setSupplierError(null);
     setShowSupplierModal(false);
   }
@@ -211,6 +240,10 @@ export function CreateContractWizard({
     const nextStatusErr = status
       ? null
       : (statusError ?? "Please select an initial status.");
+    const nextCategoryErr = category
+      ? null
+      : (categoryError ?? "Please select a contract category.");
+    const nextSourceErr = validateSourceReference(sourceReference);
     const nextStartErr = validateRequiredField(startDate, "Start date");
     const nextExpiryErr = validateRequiredField(expiryDate, "Expiry date");
     const nextNoticeErr = validateNoticePeriod(noticePeriodDays);
@@ -220,6 +253,8 @@ export function CreateContractWizard({
     setOwnerError(nextOwnerErr);
     setContractTypeError(nextTypeErr);
     setStatusError(nextStatusErr);
+    setCategoryError(nextCategoryErr);
+    setSourceReferenceError(nextSourceErr);
     setStartDateError(nextStartErr);
     setExpiryDateError(nextExpiryErr);
     setNoticePeriodError(nextNoticeErr);
@@ -230,6 +265,8 @@ export function CreateContractWizard({
       nextOwnerErr ||
       nextTypeErr ||
       nextStatusErr ||
+      nextCategoryErr ||
+      nextSourceErr ||
       nextActionOwnerError ||
       nextStartErr ||
       nextExpiryErr ||
@@ -237,7 +274,7 @@ export function CreateContractWizard({
     ) {
       return;
     }
-    if (!supplierId || !ownerUserId || !contractType || !status) {
+    if (!supplierId || !ownerUserId || !contractType || !status || !category) {
       return;
     }
     if (noticeCalc.error) {
@@ -267,6 +304,8 @@ export function CreateContractWizard({
         next_action_text: nextActionText.trim() || undefined,
         next_action_owner_id: nextActionOwnerId || undefined,
         next_action_due: nextActionDue || undefined,
+        category,
+        source_reference: sourceReference.trim() || undefined,
       };
       const idempotencyKey = step1Idempotency.getKeyFor(payload);
       const contract = await withRequestConcurrency({ idempotencyKey }, () =>
@@ -536,7 +575,7 @@ export function CreateContractWizard({
                   id="c-supplier"
                   value={supplierId}
                   options={supplierOptions}
-                  onChange={setSupplierId}
+                  onChange={handleSupplierChange}
                   placeholder="Select active supplier..."
                   listboxLabel="Active suppliers"
                   emptyMessage="No matching suppliers found."
@@ -635,6 +674,97 @@ export function CreateContractWizard({
                     className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
                   >
                     {contractTypeError}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="c-category"
+                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                >
+                  Contract category *
+                </label>
+                <SearchableSelect
+                  id="c-category"
+                  value={category}
+                  options={CONTRACT_CATEGORY_OPTIONS}
+                  onChange={(val) => {
+                    setCategory(val as ContractCategory | "");
+                    setCategoryTouched(true);
+                  }}
+                  placeholder="Select contract category..."
+                  listboxLabel="Contract categories"
+                  emptyMessage="No matching categories found."
+                  error={categoryError}
+                  errorId="c-category-error"
+                  required
+                  clearError={() => setCategoryError(null)}
+                  onInvalid={(reason) =>
+                    setCategoryError(
+                      reason === "empty"
+                        ? "Please select a contract category."
+                        : "Please choose a valid category from the list.",
+                    )
+                  }
+                />
+                {categoryError ? (
+                  <p
+                    id="c-category-error"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
+                  >
+                    {categoryError}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-[var(--color-muted-foreground)]">
+                    Pre-filled from the supplier when it matches; you can change it.
+                  </p>
+                )}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="c-source-ref"
+                  className="block text-xs font-semibold text-[var(--color-foreground)]"
+                >
+                  Legacy location (SharePoint, reference only)
+                </label>
+                <input
+                  id="c-source-ref"
+                  type="url"
+                  inputMode="url"
+                  maxLength={500}
+                  value={sourceReference}
+                  onChange={(e) => {
+                    setSourceReference(e.target.value);
+                    if (sourceReferenceError) setSourceReferenceError(null);
+                  }}
+                  onBlur={() =>
+                    setSourceReferenceError(validateSourceReference(sourceReference))
+                  }
+                  placeholder="https://northstar.sharepoint.com/sites/procurement/contracts/..."
+                  aria-invalid={Boolean(sourceReferenceError)}
+                  aria-describedby={
+                    sourceReferenceError ? "c-source-ref-error" : "c-source-ref-hint"
+                  }
+                  className="mt-1 h-9.5 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm focus:border-[var(--color-accent)] focus:outline-2 focus:outline-[#1d4ed8]/25"
+                />
+                {sourceReferenceError ? (
+                  <p
+                    id="c-source-ref-error"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-[var(--color-destructive)]"
+                  >
+                    {sourceReferenceError}
+                  </p>
+                ) : (
+                  <p
+                    id="c-source-ref-hint"
+                    className="mt-1 text-xs text-[var(--color-muted-foreground)]"
+                  >
+                    Optional link to the old SharePoint folder. The controlled copy is the
+                    document you upload in the next step.
                   </p>
                 )}
               </div>

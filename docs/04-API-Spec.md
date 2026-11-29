@@ -90,7 +90,9 @@ POST /api/v1/contracts
   "value": 185000, "currency": "EUR",
   "next_action_text": "Finance pricing confirmation",
   "next_action_owner_id": "<Sofia Marques id>",
-  "next_action_due": "2026-12-15"
+  "next_action_due": "2026-12-15",
+  "category": "IT_SERVICES",
+  "source_reference": "https://northstar.sharepoint.com/sites/procurement/contracts/NS-2026-0001"
 }
 → 201 { "contract_ref": "NS-2026-0001", "notice_deadline": "2027-01-30", "bucket": "DUE_SOON", … }
 ```

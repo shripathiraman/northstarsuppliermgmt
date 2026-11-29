@@ -259,6 +259,9 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
     await user.click(await screen.findByRole("option", { name: /Apex IT Services/ }));
     await user.click(screen.getByLabelText("Contract owner *"));
     await user.click(await screen.findByRole("option", { name: /Meera Iyer/ }));
+    // Mock supplier category "IT" is not in the fixed list, so pick the category explicitly
+    await user.click(screen.getByLabelText("Contract category *"));
+    await user.click(await screen.findByRole("option", { name: "IT Services" }));
     await user.type(screen.getByLabelText("Start date *"), "2026-11-01");
     await user.type(screen.getByLabelText("Expiry date *"), "2027-11-01");
 

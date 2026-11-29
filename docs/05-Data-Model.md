@@ -54,6 +54,8 @@ erDiagram
         string next_action
         uuid next_action_owner_id FK
         date next_action_due
+        string category "IT_SERVICES|SOFTWARE|CLOUD_HOSTING|FACILITIES|CONSULTING|LOGISTICS|PRINTING|EQUIPMENT|OTHER (nullable; required on create)"
+        string source_reference "nullable, https link (SharePoint), max 500"
     }
     CONTRACT_VERSIONS {
         uuid id PK

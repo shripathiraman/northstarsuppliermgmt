@@ -32,6 +32,20 @@ class ContractType(StrEnum):
     OTHER = "OTHER"
 
 
+class ContractCategory(StrEnum):
+    """Fixed contract categories (Q13: review rules differ by category)."""
+
+    IT_SERVICES = "IT_SERVICES"
+    SOFTWARE = "SOFTWARE"
+    CLOUD_HOSTING = "CLOUD_HOSTING"
+    FACILITIES = "FACILITIES"
+    CONSULTING = "CONSULTING"
+    LOGISTICS = "LOGISTICS"
+    PRINTING = "PRINTING"
+    EQUIPMENT = "EQUIPMENT"
+    OTHER = "OTHER"
+
+
 class ContractStatus(StrEnum):
     DRAFT = "DRAFT"
     IN_REVIEW = "IN_REVIEW"

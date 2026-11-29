@@ -2,6 +2,7 @@ import { isApiError, type UserRole } from "../api";
 import type {
   ApprovalStatus,
   ApproverRole,
+  ContractCategory,
   ContractStatus,
   ContractType,
 } from "../api/contracts";
@@ -95,6 +96,37 @@ export function formatContractType(type: ContractType): string {
     OTHER: "Other",
   };
   return map[type] ?? type;
+}
+
+export const CONTRACT_CATEGORY_LABELS: Record<ContractCategory, string> = {
+  IT_SERVICES: "IT Services",
+  SOFTWARE: "Software",
+  CLOUD_HOSTING: "Cloud Hosting",
+  FACILITIES: "Facilities",
+  CONSULTING: "Consulting",
+  LOGISTICS: "Logistics",
+  PRINTING: "Printing",
+  EQUIPMENT: "Equipment",
+  OTHER: "Other",
+};
+
+export function formatContractCategory(
+  category: ContractCategory | null | undefined,
+): string {
+  if (!category) return "Not set";
+  return CONTRACT_CATEGORY_LABELS[category] ?? category;
+}
+
+/** Map a supplier's free-text category to a contract category, or null if it does not match. */
+export function categoryFromSupplier(
+  supplierCategory: string | null | undefined,
+): ContractCategory | null {
+  const key = (supplierCategory ?? "").trim().toLowerCase();
+  if (!key) return null;
+  const match = (Object.keys(CONTRACT_CATEGORY_LABELS) as ContractCategory[]).find(
+    (code) => CONTRACT_CATEGORY_LABELS[code].toLowerCase() === key,
+  );
+  return match ?? null;
 }
 
 export function formatApprovalStatus(status: ApprovalStatus): string {

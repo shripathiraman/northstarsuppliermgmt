@@ -4,19 +4,23 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.auth.schemas import UserSummary
 from app.core.enums import (
     ApprovalStatus,
     ApproverRole,
     AssignableApprovalStatus,
+    ContractCategory,
     ContractStatus,
     ContractType,
     VersionStatus,
 )
 from app.core.schemas import OrmSchema, StrictSchema
 from app.suppliers.schemas import SupplierOut
+
+# Optional SharePoint (or other) location of the source document: https only, no spaces.
+SOURCE_REFERENCE_PATTERN = r"^https://\S+$"
 
 BucketType = Literal["DUE_SOON", "AT_RISK", "EXPIRED"] | None
 BucketFilter = Literal["DUE_SOON", "AWAITING_ME", "AT_RISK"]
@@ -106,6 +110,8 @@ class ContractDetailOut(ContractListItemOut):
     has_signed_copy: bool = False
     signed_version: ContractVersionOut | None = None
     approvals: list[ApprovalOut] = Field(default_factory=list)
+    category: ContractCategory | None = None
+    source_reference: str | None = None
     version: int = 1
 
 
@@ -124,6 +130,10 @@ class ContractCreate(StrictSchema):
     next_action_text: str | None = Field(default=None, max_length=300)
     next_action_owner_id: uuid.UUID | None = None
     next_action_due: date | None = None
+    category: ContractCategory
+    source_reference: str | None = Field(
+        default=None, max_length=500, pattern=SOURCE_REFERENCE_PATTERN
+    )
 
 
 class ContractUpdate(StrictSchema):
@@ -140,6 +150,17 @@ class ContractUpdate(StrictSchema):
     next_action_text: str | None = Field(default=None, max_length=300)
     next_action_owner_id: uuid.UUID | None = None
     next_action_due: date | None = None
+    category: ContractCategory | None = None
+    source_reference: str | None = Field(
+        default=None, max_length=500, pattern=SOURCE_REFERENCE_PATTERN
+    )
+
+    @model_validator(mode="after")
+    def reject_null_category(self) -> "ContractUpdate":
+        """Category may be changed but not cleared; source_reference may be cleared with null."""
+        if "category" in self.model_fields_set and self.category is None:
+            raise ValueError("category cannot be null.")
+        return self
 
 
 class ActivityEventOut(OrmSchema):

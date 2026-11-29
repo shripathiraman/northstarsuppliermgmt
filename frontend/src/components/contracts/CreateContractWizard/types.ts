@@ -1,4 +1,5 @@
 import type { ApproverRole, AssignableApprovalStatus } from "../../../api";
+import { CONTRACT_CATEGORY_LABELS } from "../../../utils/format";
 import type { SearchableSelectOption } from "../../common/SearchableSelect";
 
 export const CONTRACT_TYPE_OPTIONS: readonly SearchableSelectOption[] = [
@@ -8,6 +9,21 @@ export const CONTRACT_TYPE_OPTIONS: readonly SearchableSelectOption[] = [
   { value: "SUPPLY", label: "Supply" },
   { value: "OTHER", label: "Other" },
 ];
+
+export const CONTRACT_CATEGORY_OPTIONS: readonly SearchableSelectOption[] = (
+  Object.entries(CONTRACT_CATEGORY_LABELS) as [string, string][]
+).map(([value, label]) => ({ value, label }));
+
+/** Optional source document link (e.g. SharePoint): https only, no spaces. */
+export function validateSourceReference(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return null;
+  if (value.length > 500) return "Legacy location must be 500 characters or fewer.";
+  if (!/^https:\/\/\S+$/.test(value)) {
+    return "Legacy location must be an https:// link without spaces.";
+  }
+  return null;
+}
 
 export const CONTRACT_STATUS_OPTIONS: readonly SearchableSelectOption[] = [
   { value: "DRAFT", label: "Draft" },

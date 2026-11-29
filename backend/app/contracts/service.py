@@ -304,6 +304,8 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
         is_expired=is_expired,
         value=float(contract.value) if contract.value is not None else None,
         currency=contract.currency,
+        category=contract.category,
+        source_reference=contract.source_reference,
         next_action=next_action,
         current_version=current_ver_out,
         current_version_is_approved=current_is_approved,
@@ -379,6 +381,8 @@ async def create_contract(
         next_action_text=payload.next_action_text,
         next_action_owner_id=payload.next_action_owner_id,
         next_action_due=payload.next_action_due,
+        category=payload.category,
+        source_reference=payload.source_reference,
     )
     db.add(contract)
     await db.flush()

@@ -598,6 +598,8 @@ components:
             is_expired: { type: boolean }
             value: { type: number, nullable: true }
             currency: { type: string, nullable: true, example: EUR }
+            category: { type: string, nullable: true, enum: [IT_SERVICES, SOFTWARE, CLOUD_HOSTING, FACILITIES, CONSULTING, LOGISTICS, PRINTING, EQUIPMENT, OTHER] }
+            source_reference: { type: string, nullable: true, format: uri, pattern: '^https://\S+$', maxLength: 500 }
             next_action:
               type: object
               nullable: true
@@ -615,7 +617,7 @@ components:
 
     ContractCreate:
       type: object
-      required: [title, supplier_id, owner_user_id, contract_type, start_date, expiry_date, notice_period_days]
+      required: [title, supplier_id, owner_user_id, contract_type, category, start_date, expiry_date, notice_period_days]
       additionalProperties: false
       properties:
         title: { type: string, minLength: 3, maxLength: 200 }
@@ -631,6 +633,8 @@ components:
         next_action_text: { type: string, maxLength: 300 }
         next_action_owner_id: { type: string, format: uuid }
         next_action_due: { type: string, format: date }
+        category: { type: string, enum: [IT_SERVICES, SOFTWARE, CLOUD_HOSTING, FACILITIES, CONSULTING, LOGISTICS, PRINTING, EQUIPMENT, OTHER] }
+        source_reference: { type: string, format: uri, pattern: '^https://\S+$', maxLength: 500 }
 
     ContractUpdate:
       type: object
@@ -648,6 +652,8 @@ components:
         next_action_text: { type: string, nullable: true }
         next_action_owner_id: { type: string, format: uuid, nullable: true }
         next_action_due: { type: string, format: date, nullable: true }
+        category: { type: string, enum: [IT_SERVICES, SOFTWARE, CLOUD_HOSTING, FACILITIES, CONSULTING, LOGISTICS, PRINTING, EQUIPMENT, OTHER], description: Can be changed but not set to null }
+        source_reference: { type: string, nullable: true, format: uri, pattern: '^https://\S+$', maxLength: 500 }
 
     ContractVersion:
       type: object

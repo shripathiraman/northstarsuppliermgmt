@@ -19,6 +19,7 @@ from app.models import (
     AuditEvent,
     Contract,
     ContractApproval,
+    ContractCategory,
     ContractStatus,
     ContractType,
     ContractVersion,
@@ -258,6 +259,8 @@ def seed_database() -> None:
         contracts_spec = {
             "C1": Contract(
                 contract_ref="NS-2026-0001",
+                category=ContractCategory.IT_SERVICES,
+                source_reference="https://northstar.sharepoint.com/sites/procurement/contracts/NS-2026-0001",
                 title="Apex IT Services – Support Renewal",
                 supplier_id=suppliers_spec["S1"].id,
                 owner_user_id=users_spec["U5"].id,
@@ -274,6 +277,8 @@ def seed_database() -> None:
             ),
             "C2": Contract(
                 contract_ref="NS-2026-0002",
+                category=ContractCategory.LOGISTICS,
+                source_reference="https://northstar.sharepoint.com/sites/procurement/contracts/NS-2026-0002",
                 title="Orbit Logistics – Courier SLA",
                 supplier_id=suppliers_spec["S2"].id,
                 owner_user_id=users_spec["U6"].id,
@@ -290,6 +295,8 @@ def seed_database() -> None:
             ),
             "C3": Contract(
                 contract_ref="NS-2026-0003",
+                category=ContractCategory.SOFTWARE,
+                source_reference="https://northstar.sharepoint.com/sites/procurement/contracts/NS-2026-0003",
                 title="Vertex Software – Licence Renewal",
                 supplier_id=suppliers_spec["S3"].id,
                 owner_user_id=users_spec["U5"].id,
@@ -306,6 +313,8 @@ def seed_database() -> None:
             ),
             "C4": Contract(
                 contract_ref="NS-2026-0004",
+                category=ContractCategory.CLOUD_HOSTING,
+                source_reference="https://northstar.sharepoint.com/sites/procurement/contracts/NS-2026-0004",
                 title="Northwind Cloud – Hosting Services",
                 supplier_id=suppliers_spec["S4"].id,
                 owner_user_id=users_spec["U5"].id,
@@ -322,6 +331,8 @@ def seed_database() -> None:
             ),
             "C5": Contract(
                 contract_ref="NS-2026-0005",
+                category=ContractCategory.FACILITIES,
+                source_reference="https://northstar.sharepoint.com/sites/procurement/contracts/NS-2026-0005",
                 title="Meridian Facilities – Cleaning Services",
                 supplier_id=suppliers_spec["S5"].id,
                 owner_user_id=users_spec["U6"].id,
@@ -336,6 +347,7 @@ def seed_database() -> None:
             ),
             "C6": Contract(
                 contract_ref="NS-2026-0006",
+                category=ContractCategory.PRINTING,
                 title="Helix Print – Office Printing",
                 supplier_id=suppliers_spec["S6"].id,
                 owner_user_id=users_spec["U6"].id,
