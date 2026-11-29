@@ -9,6 +9,22 @@
 > each commit; documentation-and-adrs for T8. **Depends on:** CC-03 T0–T2 (notifications + 90/60/30 reminders) – done.
 > **First commit:** commit this spec file itself before T0.
 
+> **How to run this in Claude Code (from the repo root `D:\nothstarsuppliermgmt`):**
+>
+> ```
+> /spec   docs/specs/CC-01-contract-maintenance.md
+> /plan
+> /build            (or /build auto after you approve the plan)
+> /test
+> /review
+> ```
+>
+> Skills to apply: **agent-skills** (`spec-driven-development`, `planning-and-task-breakdown`,
+> `incremental-implementation`, `test-driven-development`, `api-and-interface-design`,
+> `frontend-ui-engineering`, `security-and-hardening`, `accessibility-engineering`),
+> **fastapi-best-practices** for every backend change, and **ui-ux-pro-max** for every UI change.
+> Do **not** run `/ship` – deployment is out of scope.
+
 ## 0. Delivery status
 
 | ID | Status | Commit | Notes |

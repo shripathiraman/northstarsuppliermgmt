@@ -18,3 +18,5 @@ frontend/.vite/
 # Agent skills
 .agents/
 .claude/settings.local.json
+
+tasks/
