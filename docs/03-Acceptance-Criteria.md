@@ -2,7 +2,7 @@
 artifact: acceptance-criteria
 version: "2.0"
 created: 2026-11-28
-updated: 2026-11-29 (v2.1: contract category and source location)
+updated: 2026-11-29 (v2.1: contract category and source location; CC-02: D5 baseline verified against the backend tests)
 status: draft – rewrite for review
 supersedes: "1.1 (in git history)"
 ---
@@ -69,7 +69,7 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 | C6 | NS-2026-0006 | Helix Print – Office Printing | Tom | ACTIVE | 15 Nov 2026 | 30 | 16 Oct 2026 | expired | none (Expired) | none | none |
 | C7 | NS-2026-0007 | Lexis Partners – Legal Advisory Retainer (confidential) | Kavya | IN_REVIEW | 30 Nov 2027 | 90 | 1 Sep 2027 | 277 | none | Nina PENDING | v1 DRAFT |
 
-**Expected tiles under ALL** – every user sees the 6 non-confidential contracts (C1–C6), and Kavya, Nina, and Admin also see confidential C7 (7 total). Due soon **3** (C1, C3, C4), At risk **1** (C2). Awaiting me is personal:
+**Expected tiles under ALL** (asserted in `backend/tests/test_workspace_and_search.py::test_workspace_summary_counts_under_all` and `test_auth_and_visibility.py::test_visibility_mode_all_shows_all_contracts`) – every user sees the 6 non-confidential contracts (C1–C6), and Kavya, Nina, and Admin also see confidential C7 (7 total). Due soon **3** (C1, C3, C4), At risk **1** (C2). Awaiting me is personal:
 
 | User | Awaiting me |
 |---|---|
@@ -80,7 +80,7 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 | Nina | 1 (C7) |
 | Kavya, Tom, Admin | 0 |
 
-**Expected tiles under [SCOPED]**
+**Expected tiles under [SCOPED] – the default** (asserted in `backend/tests/test_auth_and_visibility.py::test_visibility_mode_scoped_counts_and_404`)
 
 | User | Visible contracts | Due soon | Awaiting me | At risk |
 |---|---|---|---|---|
@@ -2382,6 +2382,6 @@ Edit rules (decision A, 29 Nov 2026): while a contract is DRAFT or IN_REVIEW eve
 
 **Follow-up to this rewrite**
 
-- Update `02-User-Stories.md` so each story links to its section here instead of carrying its own headline AC IDs.
+- ~~Update `02-User-Stories.md` so each story links to its section here instead of carrying its own headline AC IDs.~~ Done in CC-02.
 - Rename pytest and Vitest tests so each test name carries the AC ID it proves (for example `test_ac_4_16_api_rejects_one_char_search`).
 - Version 1.1 of this file is kept in git history (removed in CC-02).

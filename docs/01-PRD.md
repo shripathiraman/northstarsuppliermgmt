@@ -1,13 +1,14 @@
 ---
 artifact: prd
-version: "1.1"
+version: "1.2"
 created: 2026-11-28
-status: implemented – MVP1 complete with Supplier, Contract & Admin User UIs
+updated: 2026-11-29 (CC-02: scope matches the built MVP1)
+status: implemented – MVP1 workspace, contract maintenance, confidential contracts, simulated ERP
 ---
 
-# PRD: Northstar Contract Workspace – MVP1 (Search & Display)
+# PRD: Northstar Contract Workspace – MVP1
 
-> Assumptions are marked **[ASSUMPTION]**. Each one is also listed in the Open Questions at the end. The business owner should confirm or change them before build starts.
+> Assumptions are marked **[ASSUMPTION]**. Open questions are tracked in [00-Discovery-and-Problem.md §6](00-Discovery-and-Problem.md#6-open-decisions); decisions are recorded in [adr/](adr/).
 
 ## Overview
 
@@ -17,29 +18,32 @@ Moved to [00-Discovery-and-Problem.md §1](00-Discovery-and-Problem.md#1-problem
 
 ### Solution Summary
 
-MVP1 is a **read-only Contract Workspace**: one screen where every signed-in user sees all registered contracts. Narrower visibility is built but switched off until it is decided. On that screen they can:
+MVP1 is a **Contract Workspace with contract maintenance**. Every signed-in user sees the contracts they are allowed to see (`VISIBILITY_MODE=SCOPED` by default, confidential contracts restricted – [ADR-0001](adr/0001-visibility-scoped-and-confidential.md)). On the workspace they can:
 
 - see three status tiles with counts (**Due soon**, **Awaiting me**, **At risk**) and click a tile to filter the list
 - search by contract reference, title or supplier name
 - open a contract's key facts: owner, expiry, notice deadline, status, next action, approval status, recent activity
-- open the source document (**View source**) for the approved version, with earlier versions kept and viewable
+- open the source document (**View source**) for the current version, with earlier versions kept and viewable
 
-The workspace needs data, so MVP1 also delivers **registration & administration APIs and UI screens** (also usable via Swagger and Postman):
+Procurement and Admin also maintain the data through UI screens and APIs (also usable via Swagger and Postman):
 
-- **Supplier Management (`UI + API`)** – register, search, filter, edit, and deactivate/activate suppliers
-- **Contract Creation (`UI Wizard + API`)** – register a contract, upload its document versions, and assign its approvers
-- **User Management (`ADMIN-only UI + API`)** – search, filter, create, edit, reset passwords, and activate/deactivate internal user accounts
+- **Supplier Management (UI + API)** – register, search, filter, edit, deactivate/activate suppliers; optional lookup in a **simulated ERP supplier master**; suppliers without an ERP reference are shown as **Unverified** ([ADR-0006](adr/0006-erp-optional-simulated-master.md))
+- **Contract Creation (UI wizard + API)** – 3 steps (details, document, approvers) with **Back**, **resume** of unfinished contracts (**Continue setup**) and a **possible-duplicate warning** ([ADR-0005](adr/0005-duplicate-warning-not-block.md)); category, legacy SharePoint link ([ADR-0009](adr/0009-legacy-sharepoint-link-reference-only.md)) and a **Confidential** flag
+- **Contract maintenance (UI + API)** – **Edit** contract under the after-approval rules ([ADR-0002](adr/0002-edit-rules-after-approval.md)), **Upload new version** with review reset, **Manage approvers** with decided approvers locked
+- **User Management (ADMIN-only UI + API)** – search, filter, create, edit, reset passwords, activate/deactivate users
+
+Review decisions (approve / return), signed-copy upload and lifecycle transitions exist in the API; the UI **Review contract** button stays greyed out until MVP2.
 
 ### Target Users
 
 | Persona | Role in MVP1 |
 |---|---|
-| Procurement coordinator | Owns the contract record. Sees all contracts. Registers and maintains suppliers and contracts through the UI or API. |
-| Legal reviewer | Sees all contracts (MVP1). Checks what is awaiting them. |
-| Finance reviewer | Sees all contracts (MVP1). Checks what is awaiting them. |
-| Business owner (contract owner) | Sees all contracts (MVP1). Watches notice deadlines on their own. |
-| Compliance / IT Security reviewer | Sees all contracts (MVP1). Checks what is awaiting them. |
-| Admin | Sees everything. Writes suppliers/contracts and manages internal user accounts (`Users` UI and `/admin/users` API). |
+| Procurement coordinator | Owns the contract record. Sees all non-confidential contracts (confidential ones only when assigned). Registers and maintains suppliers and contracts through the UI or API. |
+| Legal reviewer | Sees contracts they review, own or act on (SCOPED). Checks what is awaiting them. |
+| Finance reviewer | Sees contracts they review, own or act on (SCOPED). Checks what is awaiting them. |
+| Business owner (contract owner) | Sees contracts they own, review or act on (SCOPED). Watches notice deadlines on their own. |
+| Compliance / IT Security reviewer | Sees contracts they review, own or act on (SCOPED). Checks what is awaiting them. |
+| Admin | Sees everything, including confidential contracts. Writes suppliers/contracts and manages internal user accounts (`Users` UI and `/admin/users` API). |
 
 ## Goals & Success Metrics
 
@@ -60,9 +64,11 @@ The workspace needs data, so MVP1 also delivers **registration & administration 
 
 ### Non-Goals
 
-- Not a full renewal-exit or e-signature tool yet: in MVP1 the UI **Review contract** action remains greyed out, while the backend API supports review decisions (`POST /contracts/{id}/approvers/decision`), signed-copy uploads (`is_signed=true`), and guarded lifecycle transitions (`APPROVED` / `SIGNED` / `ACTIVE`).
-- Not a document editor: documents are read-only.
+- Not a full review, renewal-exit or e-signature tool yet: the UI **Review contract** action stays greyed out ("Coming in MVP2"); the API already supports review decisions (`POST /contracts/{id}/approvers/decision`), signed-copy uploads (`is_signed=true`) and guarded lifecycle transitions (`APPROVED` / `SIGNED` / `ACTIVE`).
+- No amendment workflow: once approved, dates and commercial terms cannot be edited (`422 AMENDMENT_REQUIRED`).
+- Not a document editor: documents are read-only; changes arrive as new versions.
 - Not an AI assistant yet: no RAG and no MCP in MVP1.
+- No live ERP integration: the supplier master is a simulated adapter.
 
 ## User Stories
 
@@ -78,8 +84,8 @@ Epic story, from the checklist:
 | US-4 | As a contract stakeholder, I want to search by contract reference, title or supplier, so that I can open a specific contract without browsing. | P0 |
 | US-5 | As a contract stakeholder, I want to see a contract's owner, key dates, status, next action, approvals and recent activity on one panel, so that I know what happens next and who is responsible. | P0 |
 | US-6 | As a contract stakeholder, I want to open the approved source document, and earlier versions if needed, so that I always read the right version. | P0 |
-| US-7 | As a Procurement coordinator, I want to register and maintain suppliers through an API, so that contracts can be linked to a validated supplier record. | P0 |
-| US-8 | As a Procurement coordinator, I want to register a contract with its key dates and owner through an API, so that it appears in the workspace. | P0 |
+| US-7 | As a Procurement coordinator, I want to register and maintain suppliers (UI + API), optionally from the ERP supplier master, so that contracts are linked to a validated supplier record. | P0 |
+| US-8 | As a Procurement coordinator, I want to register and maintain a contract with its key dates and owner (UI + API), so that it appears in the workspace and stays correct. | P0 |
 | US-9 | As a Procurement coordinator, I want to upload document versions to a contract through an API/UI, so that the workspace always shows the approved version and keeps earlier ones. | P0 |
 | US-10 | As a Procurement coordinator, I want to assign approvers to a contract through an API/UI, so that each reviewer sees what is awaiting them. | P0 |
 | US-11 | As an Admin, I want to search, create, edit, and activate/deactivate internal users through an Admin-only UI and API, so that user access and roles are managed without editing seed scripts. | P1 |
@@ -90,7 +96,7 @@ See `02-User-Stories.md` and `03-Acceptance-Criteria.md` for the full stories an
 
 ### Prerequisite
 
-Contract data is created at the back end through the APIs (Swagger / Postman). The data covers Procurement, Finance, Legal and Security participation. A seed script loads a known demo data set (see `05-Data-Model.md` §Seed data).
+Contract data is created through the UI or the APIs (Swagger / Postman). The data covers Procurement, Finance, Legal and Security participation. A seed script loads a known demo data set (see `05-Data-Model.md` §Seed data).
 
 ### In Scope
 
@@ -98,7 +104,7 @@ Contract data is created at the back end through the APIs (Swagger / Postman). T
 
 1. Sign in with a seeded user; the user's role and identity drive what is visible.
 2. Status summary tiles with counts: Due soon / Awaiting me / At risk. Clicking a tile filters the list.
-3. A list of all visible contracts.
+3. A list of the contracts visible to the user (BR-7).
 4. Search by contract reference, title or supplier name.
 5. A detail panel for the selected contract: owner, expiry, notice deadline, status, next action, approvals, activity, current version.
 6. **View source**: opens the document of the current version inline (read-only), with version history.
@@ -107,11 +113,13 @@ Contract data is created at the back end through the APIs (Swagger / Postman). T
 
 7. Search, filter, create, read, edit, and deactivate/activate suppliers (`Suppliers` sidebar tab & `/api/v1/suppliers`).
 
-**Contract Creation (UI Wizard + API)**
+**Contract Creation and maintenance (UI + API)**
 
-8. Create and update contracts (`Contract Creation` 3-step wizard & `/api/v1/contracts`).
-9. Upload document versions (PDF/DOCX stored in PostgreSQL `contract_version_files`).
-10. Assign approvers.
+8. Create contracts (`Contract Creation` 3-step wizard & `/api/v1/contracts`) with Back, resume of unfinished setup, duplicate warning, category, legacy SharePoint link and Confidential flag.
+9. Upload document versions (PDF/DOCX stored in PostgreSQL `contract_version_files`), at creation and later (**Upload new version**).
+10. Assign approvers, at creation and later (**Manage approvers**); decided approvers are locked.
+10a. **Edit** a contract under the after-approval rules ([ADR-0002](adr/0002-edit-rules-after-approval.md), [ADR-0003](adr/0003-effective-date-editable-after-approval.md)); only Admin removes the Confidential flag ([ADR-0004](adr/0004-confidential-unset-admin-only.md)).
+10b. Supplier lookup in the **simulated ERP** supplier master, with an outage switch for the failure demo ([ADR-0006](adr/0006-erp-optional-simulated-master.md)).
 
 **User Management (`ADMIN`-only UI + API)**
 
@@ -119,7 +127,8 @@ Contract data is created at the back end through the APIs (Swagger / Postman). T
 
 **Cross-cutting**
 
-12. Role-based write permissions and the visibility setting (BR-7), enforced on every API, not only in the UI.
+12. Role-based write permissions, the visibility setting and confidential contracts (BR-7), enforced on every API, not only in the UI.
+12a. Optimistic locking (`If-Match`) on updates and `Idempotency-Key` on creates ([ADR-0008](adr/0008-optimistic-locking-and-idempotency.md)).
 13. An audit record for every create, update, user lifecycle change, sign-in, and document view.
 14. Consistent email format validation and clear inline/API error reporting across all email fields (Login, Supplier, User).
 
@@ -130,7 +139,8 @@ Contract data is created at the back end through the APIs (Swagger / Postman). T
 - Renewal / exit workflow and renewal alerts or email reminders.
 - Clause search and full-text search of documents (comes after RAG is built).
 - RAG Q&A and MCP tools.
-- Real ERP integration (supplier lookup is not called in MVP1).
+- Live ERP integration (MVP1 uses a simulated ERP adapter).
+- Amendments, delegation, notifications and the other backlog items in [10-Real-Simulated-Backlog.md](10-Real-Simulated-Backlog.md).
 - SSO / corporate identity provider.
 
 ### Future Considerations
@@ -264,12 +274,12 @@ The flows are in `06-Flows.md`. The layout follows the Northstar concept: tiles 
 
 ### Integration Points
 
-- ERP supplier lookup: **not called in MVP1**. `erp_reference` is stored as free text, ready for a mock adapter later.
+- ERP supplier lookup: **simulated adapter** (`MockErpAdapter` over `backend/data/erp_suppliers.json`). An optional `erp_reference` must exist in the simulated master, and ERP wins on name and country ([ADR-0006](adr/0006-erp-optional-simulated-master.md)).
 - Email reminder: not in MVP1.
 
 ### Data Requirements
 
-- The entities are User, Supplier, Contract, ContractVersion, ContractApproval and AuditEvent (see `05-Data-Model.md`).
+- The entities are User, Supplier, Contract, ContractVersion, ContractVersionFile, ContractApproval, AuditEvent and IdempotencyKey (see `05-Data-Model.md`).
 - Seed data is synthetic only; no real supplier documents are used.
 - Audit events are append-only.
 
@@ -283,7 +293,7 @@ This is included because the build may be done with coding agents (Claude Code) 
 |---|---|---|
 | Business rules (BR-1 to BR-12) in this PRD | `docs/01-PRD.md` | Tile logic, visibility, versioning. This source wins all conflicts. |
 | Acceptance criteria | `docs/03-Acceptance-Criteria.md` | Done-ness and test cases |
-| OpenAPI spec | `docs/openapi.yaml` | Endpoint paths, payloads, status codes |
+| OpenAPI spec (generated from code) | `docs/openapi.yaml` | Endpoint paths, payloads, status codes |
 | Data model | `docs/05-Data-Model.md` | Tables, enums, seed data |
 | Screen designs | `docs/07-Screen-Designs.md` | Layout and labels. Visual details are illustrative. |
 
@@ -320,9 +330,9 @@ This is included because the build may be done with coding agents (Claude Code) 
 
 | Dependency | Owner | Status | Impact if Delayed |
 |---|---|---|---|
-| Final visibility rule (SCOPED or not) | Business owner | Open – ALL for now | Switch the setting; scoped tests already exist |
-| Synthetic contract documents (PDF/DOCX, 3+ versions for one contract) | Shripathi | To do | View source demo can't show history |
-| Seed users per role | Dev team | To do | Visibility and Awaiting me can't be demonstrated |
+| Division-level visibility (OD-2) | Business owner | Open – SCOPED is the default | Add a division to contracts and extend `visibility_predicate` |
+| Synthetic contract documents (PDF/DOCX, 3+ versions for one contract) | Shripathi | Done (seed C1 v1–v3) | – |
+| Seed users per role | Dev team | Done (8 seed users) | – |
 
 ### Risks
 
@@ -345,20 +355,22 @@ This is included because the build may be done with coding agents (Claude Code) 
 
 ## Open Questions
 
-- [x] Due soon (31–90) and At risk (≤30) are separate buckets – decided 28 Nov 2026
-- [x] Visibility: `VISIBILITY_MODE=SCOPED` is enabled by default, with confidential contract access restricted to Admin, owner, creator, and assigned approvers
-- [ ] Final visibility rule for later releases (SCOPED as specified, or something else) – Owner: Business owner
-- [ ] Should At risk use the notice deadline (proposed) or the expiry date? – Owner: Business owner
-- [ ] "Today" in time zone Europe/Luxembourg – confirm. – Owner: Shripathi
-- [x] Review contract button shown greyed out with "Coming in MVP2" – decided 28 Nov 2026
-- [ ] DOCX: download only in MVP1 (proposed), or convert to PDF for preview? – Owner: Shripathi
-- [x] Session expiry: 15-minute JWT (`expires_in: 900`) – decided 28 Nov 2026 by Shripathi
+Open questions and their owners are tracked in one place: [00-Discovery-and-Problem.md §6 Open decisions](00-Discovery-and-Problem.md#6-open-decisions) (delegation thresholds, division visibility, RETURNED reason, supplier code in search, real ERP, notification channel, At risk basis, time zone). Closed decisions are in [adr/](adr/).
+
+Decided during MVP1:
+
+- [x] Due soon (31–90) and At risk (≤30) are separate buckets – 28 Nov 2026 (BR-5)
+- [x] `VISIBILITY_MODE=SCOPED` by default; confidential contracts restricted to Admin, owner, creator and assigned approvers – [ADR-0001](adr/0001-visibility-scoped-and-confidential.md)
+- [x] Review contract button shown greyed out with "Coming in MVP2" – 28 Nov 2026
+- [x] Session expiry: 15-minute JWT (`expires_in: 900`) – 28 Nov 2026
+- [x] DOCX is previewed inline (`mammoth` + sanitization) with Download (FR-14)
+- [x] Edit rules, confidential unset, duplicate warning, simulated ERP – [ADR-0002](adr/0002-edit-rules-after-approval.md) to [ADR-0006](adr/0006-erp-optional-simulated-master.md)
 
 ## Appendix
 
 ### Related Documents
 
-- `02-User-Stories.md`, `03-Acceptance-Criteria.md`, `04-API-Spec.md`, `openapi.yaml`, `05-Data-Model.md`, `06-Flows.md`, `07-Screen-Designs.md`
+- `00-Discovery-and-Problem.md`, `adr/`, `02-User-Stories.md`, `03-Acceptance-Criteria.md`, `04-API-Spec.md`, `openapi.yaml`, `05-Data-Model.md`, `06-Flows.md`, `07-Screen-Designs.md`
 - Reference: Testleaf FDE Week 8 – Northstar Supplier Contract Management (brief)
 
 ### Revision History
@@ -367,3 +379,4 @@ This is included because the build may be done with coding agents (Claude Code) 
 |---|---|---|---|
 | 1.0 | 2026-11-28 | Shripathi Raman Radhakrishnan (with Claude) | Initial draft for business owner approval |
 | 1.1 | 2026-11-28 | Shripathi Raman Radhakrishnan | Added Supplier/Contract Creation UI, Admin User Management UI/API (US-11), PostgreSQL `BYTEA` document storage, and unified email validation |
+| 1.2 | 2026-11-29 | Shripathi Raman Radhakrishnan (with Claude, CC-02) | Problem statement moved to `00`; scope covers contract maintenance (CC-01), confidential contracts (D5) and the simulated ERP; open questions moved to `00` §6 |

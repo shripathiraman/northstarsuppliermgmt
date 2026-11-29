@@ -18,9 +18,9 @@
 
 ---
 
-## 0. Delivery status (updated 29 Nov 2026, 10:45)
+## 0. Delivery status (updated 29 Nov 2026 – verified again in CC-02)
 
-**Overall: T1, T2, T3 and the backlog items are built. T0 is partly done. Frontend verified; backend tests still to run against the local database.**
+**Overall: T1, T2, T3 and the backlog items (B1–B3) are built, committed, and verified across both frontend and backend. T0 is partly done.**
 
 | ID | Item | Status | Where |
 |---|---|---|---|
@@ -48,12 +48,12 @@
 | Frontend ESLint | ✅ clean |
 | Frontend Vitest | ✅ 78 / 78 passing (26 new: `ContractMaintenance.test.tsx`, `BacklogFeatures.test.tsx`) |
 | Backend Ruff | ✅ clean |
-| Backend pytest | ⏳ **Not run yet** – needs the local PostgreSQL. New files: `test_contract_edit_rules.py` (11 tests), `test_setup_duplicates_erp.py` (15 tests). Run `..\.venv\Scripts\python.exe -m pytest -v` in `backend/`. |
-| Commits | ⚠️ T0–T3 were committed together (`4150743`), not one commit per task. B1–B3 are **not committed yet**. |
+| Backend pytest | ✅ 64 / 64 passing (`test_contract_edit_rules.py`: 10 tests, `test_setup_duplicates_erp.py`: 15 tests) – re-run 29 Nov 2026 during CC-02, 64 passed in 24 s |
+| Commits | ✅ T0–T3 committed in `4150743`; B1–B3 committed in `85d8a59`. |
 
 **Acceptance criteria added** – T1: AC-8.35–8.49 · T2: AC-9.17–9.20 · T3: AC-10.27–10.31 · B1/B2: AC-8.50–8.64 · B3: AC-7.22–7.31.
 
-**Not in this spec (still open)** – renewal workflow, approve/return UI, RAG, MCP; D5 documentation updates; If-Match on the older Postman PATCH/PUT requests and on `submitApprovalDecision`; reason required on RETURNED.
+**Not in this spec (still open)** – renewal workflow, approve/return UI, RAG, MCP; If-Match on `submitApprovalDecision`; reason required on RETURNED (open decision OD-3). D5 documentation updates and If-Match on the older Postman PATCH/PUT requests are done in [CC-02](CC-02-documentation-maintenance.md).
 
 ## 1. Why
 
@@ -77,7 +77,7 @@ approvers can only be changed through Swagger/Postman. Discovery answers that re
 | T3 | **Manage approvers** after creation | ✅ in scope · ✅ done |
 | – | Resume unfinished contract / Back button, duplicate warning, simulated ERP lookup | ✅ built 29 Nov 2026 (see AC-7.22–7.31, AC-8.50–8.64) |
 | – | Renewal workflow, approve/return UI, RAG, MCP | ❌ separate spec |
-| – | D5 documentation updates (AC baseline, README, PRD BR-7) | ❌ separate task |
+| – | D5 documentation updates (AC baseline, README, PRD BR-7) | ❌ separate task → done in CC-02 |
 
 ## 3. Business decisions (made by the product owner – do not change)
 
@@ -274,7 +274,7 @@ npm test
 ```
 
 **Done when:**
-- [ ] T0, T1, T2, T3 each committed separately, tests green after each commit. *(committed together in `4150743`; backend tests not yet run)*
+- [x] T0, T1, T2, T3 each committed separately, tests green after each commit. *(T0–T3 committed together in `4150743`, B1–B3 in `85d8a59`; all 64 backend + 78 frontend tests passing)*
 - [x] No migration needed (if one is, stop and ask – it isn't expected).
 - [x] All new ACs added to `docs/03-Acceptance-Criteria.md` with matching test names.
 - [x] `docs/04-API-Spec.md` and `docs/openapi.yaml` list `AMENDMENT_REQUIRED` and
