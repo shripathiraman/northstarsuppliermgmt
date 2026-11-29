@@ -4,6 +4,14 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
+## [Unreleased] – Renewal amendments, controls, and submit workflow – 2026-11-29
+
+### Added
+- Migration `0011_renewal_amendment_terms`: `renewal_cases` columns (`resubmit_note`, `proposed_value`, `proposed_currency`, `proposed_expiry_date`, `proposed_notice_period_days`, `returned_at_version_no`) and `ResubmitRenewalRequest` schema.
+- Migration `0012_renewal_controls_and_ref_counter`: `renewal_reviews.due_date`, `renewal_cases.resubmit_count` / `last_return_reasons`, `contract_ref_counters` table for gapless `NS-YYYY-nnnn` references, and `RENEWAL_ESCALATED` audit/notification event type.
+- `POST /api/v1/contracts/{contract_id}/submit` endpoint (`DRAFT` → `IN_REVIEW`).
+- ISO-4217 currency validation/catalog (`backend/app/core/currencies.py`, `frontend/src/utils/currencies.ts`).
+
 ## [Unreleased] – CC-04 renewal workflow and review UI – 2026-11-29
 
 Spec: [docs/specs/CC-04-renewal-workflow-and-review-ui.md](docs/specs/CC-04-renewal-workflow-and-review-ui.md) · Decision:

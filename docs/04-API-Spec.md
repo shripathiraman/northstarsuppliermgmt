@@ -62,6 +62,7 @@ ERP record. `ERP_MOCK_FAIL=true` simulates an outage.
 |---|---|---|---|---|---|
 | GET | `/contracts/duplicate-check?supplier_id=&contract_type=&title=` | Warn-only: open, visible contracts with the same supplier and the same type or a similar title ([ADR-0005](adr/0005-duplicate-warning-not-block.md)) | write | – | US-8 |
 | POST | `/contracts` | Register contract (`DRAFT` or `IN_REVIEW`; `NS-YYYY-nnnn` generated); `duplicate_acknowledged` and `confidential` recorded in the `CONTRACT_CREATED` audit | write | IK | US-8 |
+| POST | `/contracts/{contract_id}/submit` | Submit a `DRAFT` contract for review (`DRAFT` → `IN_REVIEW`) | write + visible | IM, IK | US-8 |
 | PATCH | `/contracts/{contract_id}` | Update fields under the edit rules ([ADR-0002](adr/0002-edit-rules-after-approval.md)); audited `CONTRACT_UPDATED` with `changed_fields`, `reset_approvals`, `confidential` | write + visible | IM, IK | US-8 |
 | POST | `/contracts/{contract_id}/versions` | Upload PDF/DOCX as `DRAFT`, or a signed copy (`is_signed=true`); multipart; audited `VERSION_UPLOADED` / `SIGNED_COPY_UPLOADED` | write + visible | IM, IK | US-9 |
 | GET | `/contracts/{contract_id}/approvers` | Approvers in sequence order | visible | – | US-10 |
@@ -93,7 +94,7 @@ transaction as the change, so an idempotent replay never sends twice. `run-remin
 | GET | `/renewals/{renewal_id}` | Fetch one renewal case (`ETag` = case `version`) | visible | – | US-13 |
 | PUT | `/renewals/{renewal_id}/reviewers` | Assign renewal reviewers (excludes owner/starter; ≥1 `FINANCE`/`LEGAL`); audited `RENEWAL_REVIEWERS_ASSIGNED` | write | IM, IK | US-13 |
 | POST | `/renewals/{renewal_id}/reviews/decision` | Assigned reviewer submits `DONE` or `RETURNED` (reason mandatory on `RETURNED`, `expected_version_id` required); audited `RENEWAL_REVIEW_DECIDED` | assigned reviewer | IM, IK | US-13 |
-| POST | `/renewals/{renewal_id}/resubmit` | Resubmit `OPEN` case after return on current version (B2); audited `RENEWAL_RESUBMITTED` | write | IM, IK | US-13 |
+| POST | `/renewals/{renewal_id}/resubmit` | Resubmit `OPEN` case after return (`ResubmitRenewalRequest`: `note` + optional proposed commercial/term amendments, B2); audited `RENEWAL_RESUBMITTED` | write | IM, IK | US-13 |
 | POST | `/renewals/{renewal_id}/recommendation` | Contract owner recommends `RENEW`/`RENEGOTIATE`/`TERMINATE` after all reviews `DONE`; audited `RENEWAL_RECOMMENDED` | owner | IM, IK | US-13 |
 | POST | `/renewals/{renewal_id}/decision` | Authorised final decision (R1/B3, excludes recommender & reviewers); updates expiry on `RENEW`; audited `RENEWAL_DECIDED` | write (non-reviewer/recommender) | IM, IK | US-13 |
 | POST | `/renewals/{renewal_id}/notice` | Record notice-sent proof (`sent_at`, `method`, `reference`); transitions `TERMINATE` to `TERMINATED`; audited `RENEWAL_NOTICE_RECORDED` | write or owner | IM, IK | US-13 |

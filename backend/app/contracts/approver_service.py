@@ -38,6 +38,54 @@ def _serialize_approval(row: ContractApproval) -> dict[str, Any]:
     }
 
 
+def _validate_approver_row(
+    item: ApprovalInput,
+    owner_user_id: uuid.UUID,
+    existing: ContractApproval | None,
+    seen_users: set[uuid.UUID],
+    today: Any,
+) -> None:
+    """Validate a single approver assignment row before DB user lookup."""
+    if item.status not in (
+        AssignableApprovalStatus.PENDING,
+        AssignableApprovalStatus.IN_REVIEW,
+        ApprovalStatus.PENDING,
+        ApprovalStatus.IN_REVIEW,
+    ):
+        raise AppError(
+            422,
+            "APPROVAL_DECISION_NOT_ALLOWED",
+            "Cannot set approval decisions (DONE or RETURNED) during approver assignment.",
+            details=[{"field": "approvers", "issue": "only PENDING or IN_REVIEW may be assigned"}],
+        )
+    if item.approver_user_id == owner_user_id:
+        raise AppError(
+            422,
+            "SELF_APPROVAL_NOT_ALLOWED",
+            "The contract owner cannot be assigned as an approver.",
+            details=[{"field": "approvers", "issue": "owner cannot approve own contract"}],
+        )
+    if item.approver_user_id in seen_users:
+        raise AppError(
+            422,
+            "DUPLICATE_APPROVER",
+            "The same user cannot be assigned twice to the same contract.",
+            details=[{"field": "approvers", "issue": "duplicate approver_user_id"}],
+        )
+    is_decided = existing is not None and existing.status in (
+        ApprovalStatus.DONE,
+        ApprovalStatus.RETURNED,
+    )
+    due_changed = existing is None or existing.due_date != item.due_date
+    if not is_decided and due_changed and item.due_date is not None and item.due_date < today:
+        raise AppError(
+            422,
+            "INVALID_DUE_DATE",
+            "Approver due date cannot be in the past.",
+            details=[{"field": "due_date", "issue": "cannot be in the past"}],
+        )
+
+
 async def _validate_approver_inputs(
     db: AsyncSession,
     contract: Contract,
@@ -49,80 +97,50 @@ async def _validate_approver_inputs(
     existing_by_user = {r.approver_user_id: r for r in (existing_rows or [])}
     seen_users: set[uuid.UUID] = set()
     for item in approvers:
-        if item.status not in (
-            AssignableApprovalStatus.PENDING,
-            AssignableApprovalStatus.IN_REVIEW,
-            ApprovalStatus.PENDING,
-            ApprovalStatus.IN_REVIEW,
-        ):
-            raise AppError(
-                422,
-                "APPROVAL_DECISION_NOT_ALLOWED",
-                "Cannot set approval decisions (DONE or RETURNED) during approver assignment.",
-                details=[{"field": "approvers", "issue": "only PENDING or IN_REVIEW may be assigned"}],
-            )
-        if item.approver_user_id == contract.owner_user_id:
-            raise AppError(
-                422,
-                "SELF_APPROVAL_NOT_ALLOWED",
-                "The contract owner cannot be assigned as an approver.",
-                details=[{"field": "approvers", "issue": "owner cannot approve own contract"}],
-            )
-        if item.approver_user_id in seen_users:
-            raise AppError(
-                422,
-                "DUPLICATE_APPROVER",
-                "The same user cannot be assigned twice to the same contract.",
-                details=[{"field": "approvers", "issue": "duplicate approver_user_id"}],
-            )
-        existing = existing_by_user.get(item.approver_user_id)
-        is_decided = existing is not None and existing.status in (
-            ApprovalStatus.DONE,
-            ApprovalStatus.RETURNED,
+        _validate_approver_row(
+            item,
+            contract.owner_user_id,
+            existing_by_user.get(item.approver_user_id),
+            seen_users,
+            today,
         )
-        due_changed = existing is None or existing.due_date != item.due_date
-        if not is_decided and due_changed and item.due_date is not None and item.due_date < today:
-            raise AppError(
-                422,
-                "INVALID_DUE_DATE",
-                "Approver due date cannot be in the past.",
-                details=[{"field": "due_date", "issue": "cannot be in the past"}],
-            )
         seen_users.add(item.approver_user_id)
 
-    if seen_users:
-        found_users = list(
-            (
-                await db.scalars(
-                    select(User).where(User.id.in_(seen_users), User.active.is_(True))
-                )
-            ).all()
+    if not seen_users:
+        return
+
+    found_users = list(
+        (
+            await db.scalars(
+                select(User).where(User.id.in_(seen_users), User.active.is_(True))
+            )
+        ).all()
+    )
+    users_by_id = {u.id: u for u in found_users}
+    missing = seen_users - users_by_id.keys()
+    if missing:
+        raise AppError(
+            422,
+            "USER_NOT_FOUND",
+            "One or more approver user IDs do not exist.",
+            details=[{"field": "approver_user_id", "issue": f"unknown user: {uid}"} for uid in missing],
         )
-        users_by_id = {u.id: u for u in found_users}
-        missing = seen_users - users_by_id.keys()
-        if missing:
+    for item in approvers:
+        user = users_by_id[item.approver_user_id]
+        if user.role in (UserRole.ADMIN, UserRole.BUSINESS_OWNER):
             raise AppError(
                 422,
-                "USER_NOT_FOUND",
-                "One or more approver user IDs do not exist.",
-                details=[{"field": "approver_user_id", "issue": f"unknown user: {uid}"} for uid in missing],
+                "INVALID_APPROVER_ROLE",
+                "Admin and Business Owner accounts cannot be assigned as approvers.",
+                details=[{"field": "approvers", "issue": f"role {user.role.value} cannot be an approver"}],
             )
-        for item in approvers:
-            user = users_by_id[item.approver_user_id]
-            if user.role in (UserRole.ADMIN, UserRole.BUSINESS_OWNER):
-                raise AppError(
-                    422,
-                    "INVALID_APPROVER_ROLE",
-                    "Admin and Business Owner accounts cannot be assigned as approvers.",
-                    details=[{"field": "approvers", "issue": f"role {user.role.value} cannot be an approver"}],
-                )
-            if user.role.value != item.approver_role.value:
-                raise AppError(
-                    422,
-                    "APPROVER_ROLE_MISMATCH",
-                    f"{user.full_name} ({user.role.value}) cannot be assigned to the {item.approver_role.value} slot.",
-                    details=[{"field": "approvers", "issue": f"expected {item.approver_role.value}, got {user.role.value}"}],
-                )
+        if user.role.value != item.approver_role.value:
+            raise AppError(
+                422,
+                "APPROVER_ROLE_MISMATCH",
+                f"{user.full_name} ({user.role.value}) cannot be assigned to the {item.approver_role.value} slot.",
+                details=[{"field": "approvers", "issue": f"expected {item.approver_role.value}, got {user.role.value}"}],
+            )
 
 
 def _update_existing_approval(

@@ -205,8 +205,8 @@ export function RenewalSection({
                 const isOverdue =
                   rev.is_overdue ??
                   ((rev.status === "PENDING" || rev.status === "IN_REVIEW") &&
-                    Boolean(rev.due_date) &&
-                    rev.due_date! < todayIso);
+                    rev.due_date != null &&
+                    rev.due_date < todayIso);
                 return (
                   <li
                     key={rev.id}

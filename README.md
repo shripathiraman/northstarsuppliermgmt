@@ -21,21 +21,23 @@ nothstarsuppliermgmt/
 ├── package.json            # Root launcher scripts (npm start / npm run dev)
 ├── start-dev.mjs           # Starts both backend and frontend from northstar.config.json
 ├── backend/                # FastAPI API, SQLAlchemy ORM, Alembic migrations, seed & pytest
-│   ├── alembic/versions/   # Migrations 0001–0008 targeting schema "northstar"
+│   ├── alembic/versions/   # Migrations 0001–0012 targeting schema "northstar"
 │   ├── app/                # Code by domain: router → service → repository
 │   │   ├── auth/           # JWT (15-min expiry), VISIBILITY_MODE config, get_current_user, require_role
 │   │   ├── contracts/      # contracts, versions, approvers, review reset, buckets, visibility predicate
+│   │   ├── notifications/  # in-app notifications, reminders/escalations, simulated email log
+│   │   ├── renewals/       # renewal cases, version-bound reviews, recommendations, decisions, notice proof
 │   │   ├── suppliers/      # suppliers, ISO countries, simulated ERP adapter + /erp routes
 │   │   ├── users/          # Admin user management
 │   │   ├── workspace/      # Tile summary
-│   │   └── core/           # audit, concurrency (If-Match / Idempotency-Key), database, enums, errors, storage
+│   │   └── core/           # audit, concurrency (If-Match / Idempotency-Key), currencies, database, enums, errors, storage
 │   ├── data/erp_suppliers.json # Simulated ERP supplier master
 │   ├── scripts/export_openapi.py # Generates docs/openapi.yaml from the code
-│   ├── tests/              # Pytest suite (90 tests)
+│   ├── tests/              # Pytest suite (94 tests)
 │   ├── .env.example        # Environment variable template
 │   ├── pyproject.toml      # Ruff & Pytest configuration
 │   ├── requirements.txt
-│   └── seed.py             # Idempotent seed script (8 users, 7 suppliers, 7 contracts, synthetic docs)
+│   └── seed.py             # Idempotent seed script (8 users, 7 suppliers, 8 contracts, synthetic docs)
 ├── frontend/               # React + TypeScript + Vite + Tailwind CSS + TanStack Query
 │   └── src/
 │       ├── api/            # client.ts (apiFetch, withRequestConcurrency), auth, contracts, suppliers, users
@@ -47,7 +49,7 @@ nothstarsuppliermgmt/
 │       │   ├── suppliers/  # ErpLookupPanel, QuickSupplierModal, SuppliersView
 │       │   └── users/      # UserModal, UsersView
 │       ├── pages/          # LoginPage, WorkspacePage
-│       ├── test/           # Vitest + Testing Library (14 files, 94 tests)
+│       ├── test/           # Vitest + Testing Library (14 files, 96 tests)
 │       └── utils/          # concurrency, countries, docxPreview, format, navigation, useDebouncedValue, validation
 ├── postman/                # Northstar-MVP1.postman_collection.json (8 API test folders)
 └── docs/                   # Documentation set – index in docs/README.md

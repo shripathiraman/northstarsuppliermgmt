@@ -202,6 +202,8 @@ erDiagram
 | `contracts.confidential`, `contracts.created_by_user_id` | `0008_contract_confidential_and_created_by` | Confidential contracts; creator counts as assigned ([ADR-0001](adr/0001-visibility-scoped-and-confidential.md)) |
 | Tables `notifications`, `email_log`; audit actions `REMINDERS_RUN`, `NOTIFICATION_READ` | `0009_notifications_and_email_log` | In-app notifications and simulated email log ([ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md), CC-03) |
 | Tables `renewal_cases`, `renewal_reviews`; renewal audit actions & event types | `0010_renewal_cases_and_reviews` | Renewal workflow & version-bound reviews ([ADR-0011](adr/0011-renewal-workflow-model.md), CC-04) |
+| `renewal_cases.resubmit_note`, `proposed_value`, `proposed_currency`, `proposed_expiry_date`, `proposed_notice_period_days`, `returned_at_version_no` | `0011_renewal_amendment_terms` | Proposed amendment terms & version tracking on renewal resubmit (CC-04) |
+| `renewal_reviews.due_date`, `renewal_cases.resubmit_count`, `last_return_reasons`; table `contract_ref_counters`; `RENEWAL_ESCALATED` | `0012_renewal_controls_and_ref_counter` | Reviewer due dates, resubmit controls, escalation event/audit, and gapless `NS-YYYY-nnnn` ref counter |
 
 ## Enumerations
 

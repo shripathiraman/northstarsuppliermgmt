@@ -763,6 +763,53 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/contracts/{contract_id}/submit:
+    post:
+      tags:
+      - Contracts
+      - Workspace
+      summary: Submit Contract For Review
+      description: Submit a DRAFT contract for review (PROCUREMENT, ADMIN).
+      operationId: submit_contract_for_review_api_v1_contracts__contract_id__submit_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: contract_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Contract Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractDetailOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/contracts/{contract_id}/activity:
     get:
       tags:
@@ -1514,6 +1561,12 @@ paths:
           - type: string
           - type: 'null'
           title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResubmitRenewalRequest'
       responses:
         '200':
           description: Successful Response
@@ -1790,6 +1843,10 @@ components:
           title: Due Date
         approver:
           $ref: '#/components/schemas/UserSummary'
+        is_overdue:
+          type: boolean
+          title: Is Overdue
+          readOnly: true
       type: object
       required:
       - id
@@ -1798,6 +1855,7 @@ components:
       - sequence
       - status
       - approver
+      - is_overdue
       title: ApprovalOut
     ApprovalStatus:
       type: string
@@ -2054,6 +2112,10 @@ components:
           - $ref: '#/components/schemas/NextActionOut'
           - type: 'null'
         current_version:
+          anyOf:
+          - $ref: '#/components/schemas/ContractVersionOut'
+          - type: 'null'
+        latest_version:
           anyOf:
           - $ref: '#/components/schemas/ContractVersionOut'
           - type: 'null'
@@ -2445,6 +2507,11 @@ components:
           - NOTICE_REMINDER_60
           - NOTICE_REMINDER_30
           - ESCALATION
+          - RENEWAL_REVIEW_ASSIGNED
+          - RENEWAL_REVIEW_RETURNED
+          - RENEWAL_REVIEWS_DONE
+          - RENEWAL_DECIDED
+          - RENEWAL_ESCALATED
           title: Event Type
         status:
           type: string
@@ -2637,6 +2704,11 @@ components:
           - NOTICE_REMINDER_60
           - NOTICE_REMINDER_30
           - ESCALATION
+          - RENEWAL_REVIEW_ASSIGNED
+          - RENEWAL_REVIEW_RETURNED
+          - RENEWAL_REVIEWS_DONE
+          - RENEWAL_DECIDED
+          - RENEWAL_ESCALATED
           title: Event Type
         title:
           type: string
@@ -2893,6 +2965,52 @@ components:
           - type: boolean
           - type: 'null'
           title: Notice On Time
+        resubmit_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Resubmit Note
+        proposed_value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Proposed Value
+        proposed_currency:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Proposed Currency
+        proposed_expiry_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Proposed Expiry Date
+        proposed_notice_period_days:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Proposed Notice Period Days
+        returned_at_version_no:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Returned At Version No
+        resubmit_count:
+          type: integer
+          title: Resubmit Count
+          default: 0
+        last_return_reasons:
+          anyOf:
+          - items:
+              additionalProperties:
+                anyOf:
+                - type: string
+                - type: 'null'
+              type: object
+            type: array
+          - type: 'null'
+          title: Last Return Reasons
         version:
           type: integer
           title: Version
@@ -3057,6 +3175,16 @@ components:
             format: date-time
           - type: 'null'
           title: Decided At
+        due_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Due Date
+        is_overdue:
+          type: boolean
+          title: Is Overdue
+          readOnly: true
       additionalProperties: false
       type: object
       required:
@@ -3066,6 +3194,7 @@ components:
       - reviewer_role
       - sequence
       - status
+      - is_overdue
       title: RenewalReviewOut
     RenewalReviewerIn:
       properties:
@@ -3081,6 +3210,12 @@ components:
             minimum: 1.0
           - type: 'null'
           title: Sequence
+        due_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Due Date
       additionalProperties: false
       type: object
       required:
@@ -3100,6 +3235,44 @@ components:
       required:
       - reviewers
       title: RenewalReviewersPutRequest
+    ResubmitRenewalRequest:
+      properties:
+        note:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Note
+        proposed_value:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          - type: 'null'
+          title: Proposed Value
+        proposed_currency:
+          anyOf:
+          - type: string
+            maxLength: 3
+            minLength: 3
+          - type: 'null'
+          title: Proposed Currency
+        proposed_expiry_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Proposed Expiry Date
+        proposed_notice_period_days:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Proposed Notice Period Days
+      additionalProperties: false
+      type: object
+      required:
+      - note
+      title: ResubmitRenewalRequest
     StartRenewalRequest:
       properties:
         reason:

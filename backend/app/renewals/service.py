@@ -1,5 +1,6 @@
 """Business logic for the contract renewal workflow (CC-04)."""
 
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
@@ -195,6 +196,33 @@ async def _notify_user_ids(
         )
 
 
+def _validate_reviewer_assignments(
+    reviewers: list[RenewalReviewerIn],
+    active_users: dict[uuid.UUID, User],
+    notice_deadline: date,
+    today: date,
+) -> None:
+    """Validate reviewer role matching and due dates."""
+    for r in reviewers:
+        u = active_users[r.user_id]
+        if u.role in (UserRole.ADMIN, UserRole.BUSINESS_OWNER) or u.role.value != r.role.value:
+            raise AppError(
+                422,
+                "REVIEWER_ROLE_MISMATCH",
+                f"{u.full_name} ({u.role.value}) cannot be assigned as a {r.role.value} reviewer",
+            )
+        if r.due_date is None:
+            continue
+        if r.due_date < today:
+            raise AppError(422, "INVALID_DUE_DATE", "Reviewer due date cannot be in the past")
+        if notice_deadline >= today and r.due_date > notice_deadline:
+            raise AppError(
+                422,
+                "INVALID_DUE_DATE",
+                "Reviewer due date cannot be after the contract notice deadline",
+            )
+
+
 async def assign_reviewers(
     db: AsyncSession,
     *,
@@ -242,23 +270,7 @@ async def assign_reviewers(
         if contract.notice_deadline >= today
         else contract.notice_deadline
     )
-    for r in reviewers:
-        u = active_users[r.user_id]
-        if u.role in (UserRole.ADMIN, UserRole.BUSINESS_OWNER) or u.role.value != r.role.value:
-            raise AppError(
-                422,
-                "REVIEWER_ROLE_MISMATCH",
-                f"{u.full_name} ({u.role.value}) cannot be assigned as a {r.role.value} reviewer",
-            )
-        if r.due_date is not None:
-            if r.due_date < today:
-                raise AppError(422, "INVALID_DUE_DATE", "Reviewer due date cannot be in the past")
-            if contract.notice_deadline >= today and r.due_date > contract.notice_deadline:
-                raise AppError(
-                    422,
-                    "INVALID_DUE_DATE",
-                    "Reviewer due date cannot be after the contract notice deadline",
-                )
+    _validate_reviewer_assignments(reviewers, active_users, contract.notice_deadline, today)
 
     current_ver = await repository.get_current_contract_version(db, contract.id)
     new_reviews = [

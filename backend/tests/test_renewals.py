@@ -1,15 +1,16 @@
 """Tests for US-13 / CC-04: contract renewal workflow (T1-T4)."""
 
 import uuid
-from datetime import date
-from decimal import Decimal
 
 from sqlalchemy import select
 
 from app.auth.config import get_auth_settings
 from app.contracts.models import Contract, ContractVersion
 from app.core.audit import AuditEvent
-from app.core.enums import AuditAction, ContractCategory, ContractStatus, ContractType, VersionStatus
+from app.core.enums import (
+    AuditAction,
+    ContractStatus,
+)
 from app.notifications.models import Notification
 from app.users.models import User
 
@@ -779,7 +780,6 @@ async def test_resubmit_with_proposed_terms_applied_on_renew(
     c8 = await _contract(db_session, "NS-2026-0008")
     sofia = await _user(db_session, "sofia.marques@northstar.test")
     kavya = await _user(db_session, "kavya.rao@northstar.test")
-    meera = await _user(db_session, "meera.iyer@northstar.test")
 
     # Create a fresh ACTIVE contract within the renewal window so test is isolated from dev DB state
     fresh = (
@@ -893,7 +893,6 @@ async def test_phase3_resubmit_preserves_done_requires_change_escalates_and_keep
     client, db_session, auth_headers
 ):
     """Phase 2 & 3 controls: preserve DONE on resubmit, require change, escalate on urgent notice, gapless ref."""
-    meera = await _user(db_session, "meera.iyer@northstar.test")
     kavya = await _user(db_session, "kavya.rao@northstar.test")
     sofia = await _user(db_session, "sofia.marques@northstar.test")
     daniel = await _user(db_session, "daniel.weber@northstar.test")

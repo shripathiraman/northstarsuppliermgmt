@@ -8,7 +8,6 @@ from pydantic import ConfigDict, Field, computed_field, field_validator
 
 from app.contracts.buckets import business_today
 from app.core.currencies import validate_iso4217_currency
-
 from app.core.enums import (
     ApprovalStatus,
     ApproverRole,

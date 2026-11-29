@@ -68,8 +68,8 @@ export function ApprovalsPanel({
               const isOverdue =
                 item.is_overdue ??
                 ((item.status === "PENDING" || item.status === "IN_REVIEW") &&
-                  Boolean(item.due_date) &&
-                  item.due_date! < todayIso);
+                  item.due_date != null &&
+                  item.due_date < todayIso);
               return (
                 <li
                   key={item.id}
