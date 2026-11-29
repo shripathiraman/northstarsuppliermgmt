@@ -208,19 +208,19 @@ ACs AC-8.50–8.51, AC-8.58–8.62 (resume and Back).
 
 ```mermaid
 flowchart TD
-    A([Wizard step 1 saved<br/>POST /contracts]) --> B{User leaves before<br/>step 2 or 3 is done?}
-    B -->|No| Z([Setup complete])
-    B -->|Yes| C[Contract is DRAFT / IN_REVIEW<br/>without a version or without approvers<br/>→ setup_incomplete = true]
+    A([Wizard step 1 saved<br/>POST /contracts]) --> W{Still in the same<br/>wizard session?}
+    W -->|Yes, on step 2| B1[Back → step 1 with saved values]
+    B1 -->|Save changes & Continue| P[PATCH /contracts/{id} with If-Match<br/>never a second POST]
+    P --> S2a[Step 2]
+    W -->|User leaves before step 2 or 3 is done| C[Contract is DRAFT / IN_REVIEW<br/>without a version or without approvers<br/>→ setup_incomplete = true]
     C --> D[List and detail show 'Setup incomplete' badge]
     D --> E[Procurement / Admin clicks Continue setup]
-    E --> F{What is missing?}
-    F -->|No document| S2[Wizard opens at step 2]
-    F -->|No approvers| S3[Wizard opens at step 3]
+    E --> F{Has a current version?}
+    F -->|No| S2[Wizard opens at step 2<br/>no Back to step 1 – details change via Edit]
+    F -->|Yes| S3[Wizard opens at step 3<br/>existing approvers pre-filled]
     S3 -->|Back| S2
-    S2 -->|Back| S1[Step 1 with saved values]
-    S1 -->|Save again| P[PATCH /contracts/{id} with If-Match<br/>never a second POST]
-    P --> S2
-    S2 --> S3 --> Z
+    S2 --> S3 --> Z([Setup complete])
+    S2a --> S3
 ```
 
 ## F9. Duplicate check (visibility-safe)
