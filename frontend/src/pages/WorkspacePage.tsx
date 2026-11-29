@@ -4,11 +4,13 @@ import {
   ApiError,
   fetchContractActivity,
   fetchContractDetail,
+  fetchContractRenewals,
   fetchContracts,
   fetchWorkspaceSummary,
   type BucketFilter,
   type ContractDetail as ContractDetailModel,
   type ContractListItem,
+  type RenewalCase,
   type UserSummary,
 } from "../api";
 import { ActivityFeed } from "../components/contracts/ActivityFeed";
@@ -19,6 +21,7 @@ import { CreateContractWizard } from "../components/contracts/CreateContractWiza
 import { DocumentViewer } from "../components/contracts/DocumentViewer";
 import { EditContractModal } from "../components/contracts/EditContractModal";
 import { ManageApproversModal } from "../components/contracts/ManageApproversModal";
+import { ReviewPanelModal } from "../components/contracts/ReviewPanelModal";
 import { UploadVersionModal } from "../components/contracts/UploadVersionModal";
 import { NotificationBell } from "../components/layout/NotificationBell";
 import { ProfileMenu } from "../components/layout/ProfileMenu";
@@ -89,7 +92,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   );
   const [viewerVersionId, setViewerVersionId] = useState<string | null>(null);
   const [maintenanceDialog, setMaintenanceDialog] = useState<
-    "edit" | "upload" | "approvers" | null
+    "edit" | "upload" | "approvers" | "review" | null
   >(null);
   const queryClient = useQueryClient();
   const [resumeContract, setResumeContract] = useState<ContractDetailModel | null>(null);
@@ -97,6 +100,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   async function refreshAfterContractChange() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["contract-detail"] }),
+      queryClient.invalidateQueries({ queryKey: ["contract-renewals"] }),
       queryClient.invalidateQueries({ queryKey: ["contracts"] }),
       queryClient.invalidateQueries({ queryKey: ["workspace-summary"] }),
       queryClient.invalidateQueries({ queryKey: ["contract-activity"] }),
@@ -190,6 +194,49 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     },
     enabled: selectedContractId !== null,
   });
+
+  const renewalsQuery = useQuery({
+    queryKey: ["contract-renewals", selectedContractId],
+    queryFn: () => {
+      if (!selectedContractId) return Promise.resolve([] as RenewalCase[]);
+      return fetchContractRenewals(selectedContractId);
+    },
+    enabled: selectedContractId !== null && detailQuery.isSuccess,
+    retry: false,
+  });
+
+  const activeRenewalCase = useMemo(
+    () =>
+      renewalsQuery.data?.find(
+        (c) => c.status === "OPEN" || c.status === "IN_REVIEW",
+      ) ?? renewalsQuery.data?.[0],
+    [renewalsQuery.data],
+  );
+
+  const pendingApproval = useMemo(
+    () =>
+      detailQuery.data?.approvals.find(
+        (a) =>
+          a.approver.id === user.id &&
+          (a.status === "PENDING" || a.status === "IN_REVIEW"),
+      ),
+    [detailQuery.data?.approvals, user.id],
+  );
+
+  const pendingRenewalReview = useMemo(
+    () =>
+      activeRenewalCase?.status === "IN_REVIEW"
+        ? activeRenewalCase.reviews.find(
+            (r) =>
+              r.reviewer_user_id === user.id &&
+              (r.status === "PENDING" || r.status === "IN_REVIEW"),
+          )
+        : undefined,
+    [activeRenewalCase, user.id],
+  );
+
+  const canReviewRole = user.role !== "BUSINESS_OWNER";
+  const hasPendingReview = Boolean(pendingApproval || pendingRenewalReview);
 
   const activityQuery = useQuery({
     queryKey: ["contract-activity", selectedContractId],
@@ -358,6 +405,11 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                       }
                     : undefined
                 }
+                showReviewButton={canReviewRole}
+                onReview={
+                  hasPendingReview ? () => setMaintenanceDialog("review") : undefined
+                }
+                reviewDisabledReason="No pending review assigned to you"
               />
 
               <aside
@@ -408,6 +460,17 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           contract={detailQuery.data}
           onClose={closeMaintenanceDialog}
           onSaved={() => void handleContractMaintained()}
+        />
+      )}
+      {maintenanceDialog === "review" && detailQuery.data && (
+        <ReviewPanelModal
+          contract={detailQuery.data}
+          pendingApproval={pendingApproval}
+          pendingRenewalReview={pendingRenewalReview}
+          renewalCase={activeRenewalCase}
+          onViewSource={(versionId) => setViewerVersionId(versionId)}
+          onClose={closeMaintenanceDialog}
+          onSubmitted={() => void refreshAfterContractChange()}
         />
       )}
 

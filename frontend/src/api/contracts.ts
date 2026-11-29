@@ -1,5 +1,11 @@
 import type { UserSummary } from "./auth";
-import { apiFetch, apiFetchBlob, type FileStreamResult } from "./client";
+import {
+  apiFetch,
+  apiFetchBlob,
+  createIdempotencyKey,
+  withRequestConcurrency,
+  type FileStreamResult,
+} from "./client";
 
 export type Bucket = "DUE_SOON" | "AT_RISK" | "EXPIRED" | null;
 export type BucketFilter = "DUE_SOON" | "AWAITING_ME" | "AT_RISK";
@@ -287,15 +293,20 @@ export function submitApprovalDecision(
   decision: "DONE" | "RETURNED",
   note?: string,
   expectedVersionId?: string,
+  ifMatch?: number,
 ): Promise<Approval[]> {
-  return apiFetch<Approval[]>(`/contracts/${contractId}/approvers/decision`, {
-    method: "POST",
-    body: JSON.stringify({
-      decision,
-      note: note?.trim() || undefined,
-      expected_version_id: expectedVersionId,
+  return withRequestConcurrency(
+    { ifMatch, idempotencyKey: createIdempotencyKey() },
+    () =>
+    apiFetch<Approval[]>(`/contracts/${contractId}/approvers/decision`, {
+      method: "POST",
+      body: JSON.stringify({
+        decision,
+        note: note?.trim() || undefined,
+        expected_version_id: expectedVersionId,
+      }),
     }),
-  });
+  );
 }
 
 export interface DuplicateCandidate {

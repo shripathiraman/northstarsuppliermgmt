@@ -195,7 +195,7 @@ describe("WorkspacePage (S2–S5)", () => {
     const reviewBtn = screen.getByRole("button", { name: "Review contract" });
     expect(reviewBtn).toBeDisabled();
     expect(reviewBtn).toHaveAttribute("aria-disabled", "true");
-    expect(reviewBtn).toHaveAttribute("title", "Coming in MVP2");
+    expect(reviewBtn).toHaveAttribute("title", "No pending review assigned to you");
 
     // Tiles agree with counts
     const summaryRegion = screen.getByRole("region", { name: "Contract status summary" });

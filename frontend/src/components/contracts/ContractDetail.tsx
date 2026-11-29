@@ -34,6 +34,12 @@ interface ContractDetailProps {
   onUploadVersion?: () => void;
   /** Shown only when provided and the contract still needs a document or approvers. */
   onContinueSetup?: () => void;
+  /** Whether the current user's role can perform contract/renewal reviews. */
+  showReviewButton?: boolean;
+  /** Opens the Review panel when the user has a pending review. */
+  onReview?: () => void;
+  /** Reason shown when the Review button is disabled. */
+  reviewDisabledReason?: string;
 }
 
 const UPLOAD_BLOCKED_STATUSES = ["SIGNED", "ACTIVE", "TERMINATED"];
@@ -50,6 +56,9 @@ export function ContractDetail({
   onEdit,
   onUploadVersion,
   onContinueSetup,
+  showReviewButton = false,
+  onReview,
+  reviewDisabledReason,
 }: ContractDetailProps) {
   if (isLoading) {
     return (
@@ -308,17 +317,19 @@ export function ContractDetail({
           </button>
         )}
 
-        <button
-          type="button"
-          disabled
-          aria-disabled="true"
-          title="Coming in MVP2"
-          className="inline-flex h-9.5 cursor-not-allowed items-center gap-2 rounded-sm border border-(--color-border) bg-(--color-muted) px-4 text-sm font-semibold text-(--color-muted-foreground)"
-        >
-          <Pencil className="h-4 w-4" aria-hidden="true" />
-          Review contract
-        </button>
-        <span className="text-xs text-(--color-muted-foreground)">Coming in MVP2</span>
+        {showReviewButton && (
+          <button
+            type="button"
+            disabled={!onReview}
+            aria-disabled={!onReview}
+            title={!onReview ? reviewDisabledReason ?? "No pending review assigned to you" : undefined}
+            onClick={onReview}
+            className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-sm font-semibold text-(--color-foreground) hover:bg-(--color-surface-subtle) disabled:cursor-not-allowed disabled:bg-(--color-muted) disabled:text-(--color-muted-foreground) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            Review contract
+          </button>
+        )}
       </div>
 
       {contract.source_reference && contract.source_reference.startsWith("https://") && (
