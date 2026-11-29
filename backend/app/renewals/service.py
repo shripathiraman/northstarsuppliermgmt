@@ -1,6 +1,7 @@
 """Business logic for the contract renewal workflow (CC-04)."""
 
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -338,6 +339,7 @@ async def submit_review_decision(
     case.version += 1
     if decision == ApprovalStatus.RETURNED:
         case.status = RenewalCaseStatus.OPEN.value
+        case.returned_at_version_no = current_ver.version_no
         await _notify_user_ids(
             db,
             [contract.owner_user_id, case.started_by],
@@ -388,6 +390,11 @@ async def resubmit_renewal(
     contract: Contract,
     actor: User,
     expected_version: int,
+    note: str,
+    proposed_value: Decimal | None = None,
+    proposed_currency: str | None = None,
+    proposed_expiry_date: date | None = None,
+    proposed_notice_period_days: int | None = None,
     commit: bool = True,
 ) -> RenewalCase:
     """Resubmit a returned renewal case after fixes (B2, PROCUREMENT/ADMIN)."""
@@ -400,12 +407,35 @@ async def resubmit_renewal(
             "Resubmit is only allowed when the renewal case is OPEN after a returned review",
         )
 
+    cleaned_note = note.strip()
+    if not cleaned_note:
+        raise AppError(
+            422,
+            "RESUBMIT_NOTE_REQUIRED",
+            "A response note is required when resubmitting a returned renewal",
+        )
+
+    if proposed_expiry_date is not None and proposed_expiry_date <= contract.expiry_date:
+        raise AppError(
+            422,
+            "VALIDATION_ERROR",
+            "Proposed expiry date must be strictly after the current expiry_date",
+            details=[{"field": "proposed_expiry_date", "issue": "must be after current expiry_date"}],
+        )
+
+    cleaned_currency = proposed_currency.strip().upper() if proposed_currency else None
+
     previous_reasons = [
         {"reviewer_user_id": str(r.reviewer_user_id), "reason": r.decision_reason}
         for r in case.reviews
         if r.status == ApprovalStatus.RETURNED
     ]
     current_ver = await repository.get_current_contract_version(db, contract.id)
+    new_version_uploaded = bool(
+        current_ver
+        and case.returned_at_version_no is not None
+        and current_ver.version_no > case.returned_at_version_no
+    )
 
     for review in case.reviews:
         review.status = ApprovalStatus.PENDING
@@ -414,6 +444,11 @@ async def resubmit_renewal(
         review.contract_version_id = current_ver.id if current_ver else None
 
     case.status = RenewalCaseStatus.IN_REVIEW.value
+    case.resubmit_note = cleaned_note
+    case.proposed_value = proposed_value
+    case.proposed_currency = cleaned_currency
+    case.proposed_expiry_date = proposed_expiry_date
+    case.proposed_notice_period_days = proposed_notice_period_days
     case.version += 1
 
     record_audit_event(
@@ -424,8 +459,14 @@ async def resubmit_renewal(
         action=AuditAction.RENEWAL_RESUBMITTED,
         actor_user_id=actor.id,
         details={
+            "resubmit_note": cleaned_note,
+            "new_version_uploaded": new_version_uploaded,
             "previous_return_reasons": previous_reasons,
             "version_no": current_ver.version_no if current_ver else None,
+            "proposed_value": str(proposed_value) if proposed_value is not None else None,
+            "proposed_currency": cleaned_currency,
+            "proposed_expiry_date": str(proposed_expiry_date) if proposed_expiry_date else None,
+            "proposed_notice_period_days": proposed_notice_period_days,
         },
     )
 
@@ -435,7 +476,7 @@ async def resubmit_renewal(
         contract=contract,
         event_type="RENEWAL_REVIEW_ASSIGNED",
         title=f"Renewal resubmitted for review: {contract.contract_ref}",
-        body=f"The renewal for {contract.title} has been resubmitted for review.",
+        body=f"The renewal for {contract.title} has been resubmitted: {cleaned_note}",
         dedupe_prefix=f"RENEWAL_RESUBMITTED:{case.id}:v{case.version}",
     )
 
@@ -528,6 +569,8 @@ def _apply_final_decision_to_contract(
     decision: RenewalDecision,
     new_expiry_date: date | None,
     new_notice_period_days: int | None,
+    proposed_value: Decimal | None = None,
+    proposed_currency: str | None = None,
     actor: User,
 ) -> None:
     if decision == RenewalDecision.RENEW:
@@ -541,6 +584,10 @@ def _apply_final_decision_to_contract(
         contract.expiry_date = new_expiry_date
         if new_notice_period_days is not None:
             contract.notice_period_days = new_notice_period_days
+        if proposed_value is not None:
+            contract.value = proposed_value
+        if proposed_currency is not None:
+            contract.currency = proposed_currency
         contract.next_action_text = "Upload signed renewal copy"
         contract.next_action_owner_id = contract.owner_user_id
     elif decision == RenewalDecision.TERMINATE:
@@ -613,11 +660,20 @@ async def submit_final_decision(
     if not cleaned_reason:
         raise AppError(422, "VALIDATION_ERROR", "Decision reason cannot be blank")
 
+    effective_expiry = new_expiry_date if new_expiry_date is not None else case.proposed_expiry_date
+    effective_notice = (
+        new_notice_period_days
+        if new_notice_period_days is not None
+        else case.proposed_notice_period_days
+    )
+
     _apply_final_decision_to_contract(
         contract,
         decision=decision,
-        new_expiry_date=new_expiry_date,
-        new_notice_period_days=new_notice_period_days,
+        new_expiry_date=effective_expiry,
+        new_notice_period_days=effective_notice,
+        proposed_value=case.proposed_value,
+        proposed_currency=case.proposed_currency,
         actor=actor,
     )
 
@@ -626,9 +682,9 @@ async def submit_final_decision(
     case.decision_reason = cleaned_reason
     case.decided_by = actor.id
     case.decided_at = datetime.now(UTC)
-    case.new_expiry_date = new_expiry_date if decision == RenewalDecision.RENEW else None
+    case.new_expiry_date = effective_expiry if decision == RenewalDecision.RENEW else None
     case.new_notice_period_days = (
-        new_notice_period_days if decision == RenewalDecision.RENEW else None
+        effective_notice if decision == RenewalDecision.RENEW else None
     )
     case.version += 1
 

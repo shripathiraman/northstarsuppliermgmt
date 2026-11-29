@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.auth.config import get_auth_settings
 from app.contracts.models import Contract, ContractVersion
 from app.core.audit import AuditEvent
-from app.core.enums import AuditAction
+from app.core.enums import AuditAction, ContractStatus
 from app.notifications.models import Notification
 from app.users.models import User
 
@@ -329,6 +329,7 @@ async def test_ac_13_6_resubmit_after_return_and_r2_on_contract_approvals(
     # Cannot resubmit before a return (409)
     premature = await client.post(
         f"/api/v1/renewals/{case['id']}/resubmit",
+        json={"note": "Premature resubmit"},
         headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{assigned["version"]}"'},
     )
     assert premature.status_code == 409
@@ -350,6 +351,7 @@ async def test_ac_13_6_resubmit_after_return_and_r2_on_contract_approvals(
     for role_email in ("kavya.rao@northstar.test", "daniel.weber@northstar.test"):
         forbidden = await client.post(
             f"/api/v1/renewals/{case['id']}/resubmit",
+            json={"note": "Attempted resubmit"},
             headers={**auth_headers(role_email), "If-Match": f'"{returned["version"]}"'},
         )
         assert forbidden.status_code == 403
@@ -357,6 +359,7 @@ async def test_ac_13_6_resubmit_after_return_and_r2_on_contract_approvals(
     # Procurement resubmits -> IN_REVIEW, all reviews PENDING
     resubmitted = await client.post(
         f"/api/v1/renewals/{case['id']}/resubmit",
+        json={"note": "Updated pricing schedule"},
         headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{returned["version"]}"'},
     )
     assert resubmitted.status_code == 200, resubmitted.text
@@ -666,3 +669,217 @@ async def test_ac_13_11_due_renewals_list_respects_visibility_and_state(
         )
     ).json()
     assert all(i["contract_ref"] != "NS-2026-0008" for i in daniel_due)
+
+
+async def test_draft_not_in_awaiting_me_and_submit_for_review(
+    client, db_session, auth_headers, monkeypatch
+):
+    """DRAFT contracts are excluded from Awaiting me until submitted via POST /contracts/{id}/submit."""
+    monkeypatch.setattr(get_auth_settings(), "visibility_mode", "ALL")
+    c6 = await _contract(db_session, "NS-2026-0006")
+    sofia = await _user(db_session, "sofia.marques@northstar.test")
+    kavya = await _user(db_session, "kavya.rao@northstar.test")
+
+    created = await client.post(
+        "/api/v1/contracts",
+        json={
+            "title": "Draft Submit Workflow Test",
+            "supplier_id": str(c6.supplier_id),
+            "owner_user_id": str(kavya.id),
+            "contract_type": "SERVICES",
+            "category": "IT_SERVICES",
+            "status": "DRAFT",
+            "start_date": "2026-11-01",
+            "expiry_date": "2027-11-01",
+            "notice_period_days": 30,
+        },
+        headers=auth_headers("meera.iyer@northstar.test"),
+    )
+    assert created.status_code == 201, created.text
+    contract = created.json()
+
+    # Assign Sofia as approver while contract is still DRAFT
+    assigned = await client.put(
+        f"/api/v1/contracts/{contract['id']}/approvers",
+        json={
+            "approvers": [
+                {"approver_user_id": str(sofia.id), "approver_role": "FINANCE", "status": "PENDING"}
+            ]
+        },
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{contract["version"]}"'},
+    )
+    assert assigned.status_code == 200, assigned.text
+    after_assign = (
+        await client.get(
+            f"/api/v1/contracts/{contract['id']}",
+            headers=auth_headers("sofia.marques@northstar.test"),
+        )
+    ).json()
+    assert after_assign["status"] == "DRAFT"
+    assert after_assign["awaiting_me"] is False
+
+    # Cannot submit without a document
+    no_doc = await client.post(
+        f"/api/v1/contracts/{contract['id']}/submit",
+        headers={
+            **auth_headers("meera.iyer@northstar.test"),
+            "If-Match": f'"{after_assign["version"]}"',
+        },
+    )
+    assert no_doc.status_code == 422
+    assert no_doc.json()["error"]["code"] == "SUBMIT_REQUIRES_DOC_AND_APPROVERS"
+
+    # Upload a PDF draft version
+    uploaded = await client.post(
+        f"/api/v1/contracts/{contract['id']}/versions",
+        files={"file": ("draft.pdf", b"%PDF-1.4\n%test\n", "application/pdf")},
+        data={"version_status": "DRAFT", "note": "Initial draft"},
+        headers={
+            **auth_headers("meera.iyer@northstar.test"),
+            "If-Match": f'"{after_assign["version"]}"',
+        },
+    )
+    assert uploaded.status_code == 201, uploaded.text
+
+    refetched = (
+        await client.get(
+            f"/api/v1/contracts/{contract['id']}",
+            headers=auth_headers("meera.iyer@northstar.test"),
+        )
+    ).json()
+
+    # Submit for review -> IN_REVIEW and awaiting_me becomes True for Sofia
+    submitted = await client.post(
+        f"/api/v1/contracts/{contract['id']}/submit",
+        headers={
+            **auth_headers("meera.iyer@northstar.test"),
+            "If-Match": f'"{refetched["version"]}"',
+        },
+    )
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["status"] == "IN_REVIEW"
+
+    sofia_detail = (
+        await client.get(
+            f"/api/v1/contracts/{contract['id']}",
+            headers=auth_headers("sofia.marques@northstar.test"),
+        )
+    ).json()
+    assert sofia_detail["awaiting_me"] is True
+
+
+async def test_resubmit_with_proposed_terms_applied_on_renew(
+    client, db_session, auth_headers
+):
+    """Resubmitting a returned renewal with proposed terms applies them when RENEW is decided."""
+    c8 = await _contract(db_session, "NS-2026-0008")
+    sofia = await _user(db_session, "sofia.marques@northstar.test")
+    kavya = await _user(db_session, "kavya.rao@northstar.test")
+    meera = await _user(db_session, "meera.iyer@northstar.test")
+
+    # Create a fresh ACTIVE contract within the renewal window so test is isolated from dev DB state
+    fresh = (
+        await client.post(
+            "/api/v1/contracts",
+            json={
+                "title": "Isolated Renewal Amendment Test",
+                "supplier_id": str(c8.supplier_id),
+                "owner_user_id": str(kavya.id),
+                "contract_type": "SERVICES",
+                "category": "IT_SERVICES",
+                "status": "DRAFT",
+                "start_date": "2025-02-01",
+                "expiry_date": "2027-01-31",
+                "notice_period_days": 60,
+                "value": 120000.0,
+                "currency": "EUR",
+            },
+            headers=auth_headers("meera.iyer@northstar.test"),
+        )
+    ).json()
+    uploaded = (
+        await client.post(
+            f"/api/v1/contracts/{fresh['id']}/versions",
+            files={"file": ("v1.pdf", b"%PDF-1.4\n%test\n", "application/pdf")},
+            data={"version_status": "DRAFT", "note": "v1"},
+            headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{fresh["version"]}"'},
+        )
+    ).json()
+    fresh_row = await db_session.scalar(select(Contract).where(Contract.id == uuid.UUID(fresh["id"])))
+    assert fresh_row is not None
+    fresh_row.status = ContractStatus.ACTIVE
+    fresh_row.version += 1
+    await db_session.commit()
+    ver_id = uploaded["id"]
+    ver_no = uploaded["version_no"]
+
+    case = (
+        await client.post(
+            f"/api/v1/contracts/{fresh_row.id}/renewals",
+            json={"reason": "60-day notice window"},
+            headers={**auth_headers("kavya.rao@northstar.test"), "If-Match": f'"{fresh_row.version}"'},
+        )
+    ).json()
+
+    assigned = (
+        await client.put(
+            f"/api/v1/renewals/{case['id']}/reviewers",
+            json={"reviewers": [{"user_id": str(sofia.id), "role": "FINANCE"}]},
+            headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{case["version"]}"'},
+        )
+    ).json()
+
+    returned = (
+        await client.post(
+            f"/api/v1/renewals/{case['id']}/reviews/decision",
+            json={
+                "decision": "RETURNED",
+                "reason": "Pricing uplift not budgeted",
+                "expected_version_id": ver_id,
+            },
+            headers={**auth_headers("sofia.marques@northstar.test"), "If-Match": f'"{assigned["version"]}"'},
+        )
+    ).json()
+    assert returned["returned_at_version_no"] == ver_no
+
+    resubmitted = await client.post(
+        f"/api/v1/renewals/{case['id']}/resubmit",
+        json={
+            "note": "Reduced uplift to 3% within Finance budget",
+            "proposed_value": 123600,
+            "proposed_currency": "EUR",
+            "proposed_expiry_date": "2028-01-31",
+            "proposed_notice_period_days": 60,
+        },
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{returned["version"]}"'},
+    )
+    assert resubmitted.status_code == 200, resubmitted.text
+    resub_body = resubmitted.json()
+    assert resub_body["resubmit_note"] == "Reduced uplift to 3% within Finance budget"
+    assert resub_body["proposed_value"] == 123600.0
+
+    approved = (
+        await client.post(
+            f"/api/v1/renewals/{case['id']}/reviews/decision",
+            json={"decision": "DONE", "expected_version_id": ver_id},
+            headers={**auth_headers("sofia.marques@northstar.test"), "If-Match": f'"{resub_body["version"]}"'},
+        )
+    ).json()
+
+    decided = await client.post(
+        f"/api/v1/renewals/{case['id']}/decision",
+        json={
+            "decision": "RENEW",
+            "reason": "Finance budget approved at 123,600 EUR",
+        },
+        headers={**auth_headers("admin@northstar.test"), "If-Match": f'"{approved["version"]}"'},
+    )
+    assert decided.status_code == 200, decided.text
+
+    after = (
+        await client.get(
+            f"/api/v1/contracts/{fresh_row.id}", headers=auth_headers("meera.iyer@northstar.test")
+        )
+    ).json()
+    assert after["value"] == 123600.0
+    assert after["expiry_date"] == "2028-01-31"

@@ -10,6 +10,8 @@ import {
   type UserSummary,
 } from "../api";
 import { ContractList } from "../components/contracts/ContractList";
+import { ContractDetail as ContractDetailView } from "../components/contracts/ContractDetail";
+import { ResubmitRenewalModal } from "../components/contracts/RenewalDialogs";
 import { RenewalSection } from "../components/contracts/RenewalSection";
 import { ReviewPanelModal } from "../components/contracts/ReviewPanelModal";
 
@@ -330,5 +332,128 @@ describe("CC-04 Review UI, Renewal UI, and Workspace wiring", () => {
     await submitApprovalDecision("c8-id", "DONE", undefined, "ver-1", 7);
     const [, init] = fetchMock.mock.calls[0];
     expect(new Headers(init?.headers).get("If-Match")).toBe('"7"');
+  });
+
+  it("shows Submit for review on DRAFT contracts and Upload new version on ACTIVE contracts with open renewal", () => {
+    const draftContract = makeContract({
+      status: "DRAFT",
+      approvals: [
+        {
+          id: "app-1",
+          approver_user_id: DANIEL.id,
+          approver: DANIEL,
+          approver_role: "LEGAL",
+          sequence: 1,
+          status: "PENDING",
+          due_date: "2026-12-10",
+        },
+      ],
+    });
+    const onSubmit = vi.fn();
+    const { rerender } = render(
+      <ContractDetailView
+        contract={draftContract}
+        isLoading={false}
+        isError={false}
+        isNotFound={false}
+        hasAnyContracts={true}
+        onViewSource={vi.fn()}
+        onSubmitForReview={onSubmit}
+      />,
+    );
+    const submitBtn = screen.getByRole("button", { name: /Submit for review/i });
+    expect(submitBtn).toBeEnabled();
+
+    const activeContract = makeContract({ status: "ACTIVE" });
+    rerender(
+      <ContractDetailView
+        contract={activeContract}
+        isLoading={false}
+        isError={false}
+        isNotFound={false}
+        hasAnyContracts={true}
+        onViewSource={vi.fn()}
+        onUploadVersion={vi.fn()}
+        allowUploadDuringRenewal={true}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /Upload new version/i })).toBeInTheDocument();
+  });
+
+  it("ResubmitRenewalModal warns when no new version uploaded and requires a response note", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "rc-1", status: "IN_REVIEW", version: 4 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json", ETag: '"4"' },
+      }),
+    );
+    const contract = makeContract({ status: "ACTIVE", value: 120000, currency: "EUR" });
+    const renewalCase: RenewalCase = {
+      id: "rc-1",
+      contract_id: contract.id,
+      status: "OPEN",
+      started_by: KAVYA.id,
+      started_at: "2026-11-29T10:00:00Z",
+      reason: "60-day notice window",
+      recommendation: null,
+      recommendation_reason: null,
+      recommended_by: null,
+      recommended_at: null,
+      decision: null,
+      decision_reason: null,
+      decided_by: null,
+      decided_at: null,
+      new_expiry_date: null,
+      new_notice_period_days: null,
+      notice_sent_at: null,
+      notice_method: null,
+      notice_reference: null,
+      notice_on_time: null,
+      returned_at_version_no: 1,
+      version: 3,
+      created_at: "2026-11-29T10:00:00Z",
+      updated_at: "2026-11-29T10:00:00Z",
+      reviews: [
+        {
+          id: "rev-1",
+          renewal_case_id: "rc-1",
+          reviewer_user_id: DANIEL.id,
+          reviewer_role: "FINANCE",
+          sequence: 1,
+          status: "RETURNED",
+          decision_reason: "Pricing uplift not budgeted",
+          contract_version_id: "ver-1",
+          decided_at: "2026-11-29T11:00:00Z",
+        },
+      ],
+    };
+    const onSuccess = vi.fn();
+
+    render(
+      <ResubmitRenewalModal
+        contract={contract}
+        renewalCase={renewalCase}
+        onClose={vi.fn()}
+        onSuccess={onSuccess}
+      />,
+    );
+
+    expect(
+      screen.getByText(/No new document version has been uploaded since this review was returned/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Pricing uplift not budgeted/i)).toBeInTheDocument();
+
+    // Submit without note -> inline error
+    await user.click(screen.getByRole("button", { name: /Resubmit for review/i }));
+    expect(
+      screen.getByText("Please enter a response note explaining what changed."),
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Fill note and submit
+    await user.type(screen.getByLabelText(/Response note/i), "Reduced uplift to 3%");
+    await user.click(screen.getByRole("button", { name: /Resubmit for review/i }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
   });
 });

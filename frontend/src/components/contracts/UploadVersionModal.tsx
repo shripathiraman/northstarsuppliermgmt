@@ -30,9 +30,10 @@ export function UploadVersionModal({ contract, onClose, onUploaded }: UploadVers
   const submittingRef = useRef(false);
   const idempotency = useStableIdempotencyKey();
 
-  const completedReviews = contract.approvals.filter(
-    (a) => a.status === "DONE" || a.status === "RETURNED",
-  ).length;
+  const approvalsLocked = ["SIGNED", "ACTIVE", "TERMINATED"].includes(contract.status);
+  const completedReviews = approvalsLocked
+    ? 0
+    : contract.approvals.filter((a) => a.status === "DONE" || a.status === "RETURNED").length;
 
   function handleFileSelect(file: File | null) {
     setConfirmReset(false);

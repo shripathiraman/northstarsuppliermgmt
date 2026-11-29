@@ -533,11 +533,11 @@ def seed_database() -> None:
             (
                 "C1",
                 3,
-                VersionStatus.APPROVED,
+                VersionStatus.DRAFT,
                 "Apex_Support_Renewal_v3.pdf",
                 PDF_MIME,
                 datetime(2026, 11, 12, 9, 14, tzinfo=UTC),
-                "Approved commercial terms for renewal.",
+                "Proposed commercial terms for renewal (pending review).",
             ),
             (
                 "C2",
@@ -834,6 +834,7 @@ def _ensure_c8_renewal_seed(db: Session) -> None:
         return
     meera = db.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
     kavya = db.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
+    sofia = db.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
     if not (meera and kavya):
         print("Seed skipped: required seed users missing for C8.")
         return
@@ -906,6 +907,28 @@ def _ensure_c8_renewal_seed(db: Session) -> None:
     )
     db.flush()
     db.add(ContractVersionFile(version_id=ver_id, content=payload, created_at=uploaded_at))
+    c8_approvals = [
+        ContractApproval(
+            contract_id=c8.id,
+            approver_user_id=meera.id,
+            approver_role=ApproverRole.PROCUREMENT,
+            sequence=1,
+            status=ApprovalStatus.DONE,
+            decided_at=uploaded_at,
+        )
+    ]
+    if sofia is not None:
+        c8_approvals.append(
+            ContractApproval(
+                contract_id=c8.id,
+                approver_user_id=sofia.id,
+                approver_role=ApproverRole.FINANCE,
+                sequence=2,
+                status=ApprovalStatus.DONE,
+                decided_at=uploaded_at,
+            )
+        )
+    db.add_all(c8_approvals)
     db.add(
         AuditEvent(
             entity_type="CONTRACT",

@@ -8,7 +8,7 @@ import {
   fetchContracts,
   fetchDueRenewals,
   fetchWorkspaceSummary,
-  resubmitRenewal,
+  submitContractForReview,
   type BucketFilter,
   type ContractDetail as ContractDetailModel,
   type ContractListItem,
@@ -28,6 +28,7 @@ import {
   FinalDecisionModal,
   NoticeProofModal,
   RecommendationModal,
+  ResubmitRenewalModal,
   StartRenewalModal,
 } from "../components/contracts/RenewalDialogs";
 import { RenewalSection } from "../components/contracts/RenewalSection";
@@ -108,12 +109,13 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     | "review"
     | "start-renewal"
     | "assign-reviewers"
+    | "resubmit-renewal"
     | "recommend"
     | "decide-renewal"
     | "record-notice"
     | null
   >(null);
-  const [resubmittingRenewal, setResubmittingRenewal] = useState(false);
+  const [submittingForReview, setSubmittingForReview] = useState(false);
   const queryClient = useQueryClient();
   const [resumeContract, setResumeContract] = useState<ContractDetailModel | null>(null);
 
@@ -252,12 +254,14 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
 
   const pendingApproval = useMemo(
     () =>
-      detailQuery.data?.approvals.find(
-        (a) =>
-          a.approver.id === user.id &&
-          (a.status === "PENDING" || a.status === "IN_REVIEW"),
-      ),
-    [detailQuery.data?.approvals, user.id],
+      detailQuery.data?.status === "IN_REVIEW"
+        ? detailQuery.data.approvals.find(
+            (a) =>
+              a.approver.id === user.id &&
+              (a.status === "PENDING" || a.status === "IN_REVIEW"),
+          )
+        : undefined,
+    [detailQuery.data?.approvals, detailQuery.data?.status, user.id],
   );
 
   const pendingRenewalReview = useMemo(
@@ -435,6 +439,23 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 onViewSource={(versionId) => setViewerVersionId(versionId)}
                 onEdit={canWrite ? () => setMaintenanceDialog("edit") : undefined}
                 onUploadVersion={canWrite ? () => setMaintenanceDialog("upload") : undefined}
+                allowUploadDuringRenewal={
+                  activeRenewalCase?.status === "OPEN" ||
+                  activeRenewalCase?.status === "IN_REVIEW"
+                }
+                onSubmitForReview={
+                  canWrite && detailQuery.data?.status === "DRAFT"
+                    ? () => {
+                        const target = detailQuery.data;
+                        if (!target) return;
+                        setSubmittingForReview(true);
+                        void submitContractForReview(target.id, target.version)
+                          .then(() => refreshAfterContractChange())
+                          .finally(() => setSubmittingForReview(false));
+                      }
+                    : undefined
+                }
+                submittingForReview={submittingForReview}
                 onContinueSetup={
                   canWrite && detailQuery.data
                     ? () => {
@@ -456,20 +477,10 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                       renewalCase={activeRenewalCase}
                       onStartRenewal={() => setMaintenanceDialog("start-renewal")}
                       onAssignReviewers={() => setMaintenanceDialog("assign-reviewers")}
-                      onResubmit={() => {
-                        if (!activeRenewalCase) return;
-                        setResubmittingRenewal(true);
-                        void resubmitRenewal(
-                          activeRenewalCase.id,
-                          activeRenewalCase.version,
-                        )
-                          .then(() => refreshAfterContractChange())
-                          .finally(() => setResubmittingRenewal(false));
-                      }}
+                      onResubmit={() => setMaintenanceDialog("resubmit-renewal")}
                       onRecommend={() => setMaintenanceDialog("recommend")}
                       onDecide={() => setMaintenanceDialog("decide-renewal")}
                       onRecordNotice={() => setMaintenanceDialog("record-notice")}
-                      resubmitting={resubmittingRenewal}
                     />
                   ) : undefined
                 }
@@ -547,6 +558,16 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
         detailQuery.data &&
         activeRenewalCase && (
           <AssignRenewalReviewersModal
+            contract={detailQuery.data}
+            renewalCase={activeRenewalCase}
+            onClose={closeMaintenanceDialog}
+            onSuccess={() => void handleContractMaintained()}
+          />
+        )}
+      {maintenanceDialog === "resubmit-renewal" &&
+        detailQuery.data &&
+        activeRenewalCase && (
+          <ResubmitRenewalModal
             contract={detailQuery.data}
             renewalCase={activeRenewalCase}
             onClose={closeMaintenanceDialog}

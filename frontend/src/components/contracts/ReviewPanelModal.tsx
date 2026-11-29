@@ -41,7 +41,9 @@ export function ReviewPanelModal({
     reason?: string;
   } | null>(null);
 
-  const currentVersion = contract.current_version;
+  const currentVersion = isRenewal
+    ? (contract.latest_version ?? contract.current_version)
+    : contract.current_version;
   const reviewVersionId = isRenewal
     ? (pendingRenewalReview?.contract_version_id ?? currentVersion?.id)
     : currentVersion?.id;

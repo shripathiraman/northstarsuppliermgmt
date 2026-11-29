@@ -38,6 +38,7 @@ from app.core.enums import (
     VersionStatus,
 )
 from app.core.exceptions import AppError
+from app.notifications import service as notification_service
 from app.suppliers.models import Supplier
 from app.suppliers.schemas import SupplierOut
 from app.users.models import User
@@ -268,7 +269,7 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
         contract.notice_deadline,
         today,
     )
-    awaiting_me = any(
+    awaiting_me = contract.status == ContractStatus.IN_REVIEW and any(
         a.approver_user_id == viewer.id and a.status.value in ("PENDING", "IN_REVIEW")
         for a in contract.approvals
     )
@@ -287,6 +288,8 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
 
     current_ver, current_is_approved = select_current_version(contract.versions)
     current_ver_out = ContractVersionOut.model_validate(current_ver) if current_ver else None
+    latest_ver = max(contract.versions, key=lambda v: v.version_no) if contract.versions else None
+    latest_ver_out = ContractVersionOut.model_validate(latest_ver) if latest_ver else None
     signed_versions = [v for v in contract.versions if v.is_signed]
     latest_signed = max(signed_versions, key=lambda v: v.version_no) if signed_versions else None
     signed_ver_out = ContractVersionOut.model_validate(latest_signed) if latest_signed else None
@@ -316,6 +319,7 @@ def build_contract_detail(contract: Contract, viewer: User, today: date) -> Cont
         source_reference=contract.source_reference,
         next_action=next_action,
         current_version=current_ver_out,
+        latest_version=latest_ver_out,
         current_version_is_approved=current_is_approved,
         has_signed_copy=latest_signed is not None,
         signed_version=signed_ver_out,
@@ -613,6 +617,83 @@ async def update_contract(
         if commit:
             await db.commit()
         db.expire(contract)
+
+    loaded = await get_visible_contract(db, actor, contract_id)
+    if loaded is None:
+        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+    return build_contract_detail(loaded, actor, today)
+
+
+async def submit_for_review(
+    db: AsyncSession,
+    contract_id: uuid.UUID,
+    actor: User,
+    *,
+    expected_version: int | None = None,
+    commit: bool = True,
+) -> ContractDetailOut:
+    """Transition a DRAFT contract to IN_REVIEW once a document and approvers exist."""
+    today = business_today()
+    contract = await db.scalar(
+        select(Contract).where(Contract.id == contract_id).with_for_update()
+    )
+    if contract is None:
+        raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
+
+    check_expected_version(
+        contract.version,
+        expected_version,
+        entity_label="Contract",
+        error_code="STALE_CONTRACT_VERSION",
+    )
+
+    if contract.status != ContractStatus.DRAFT:
+        raise AppError(
+            409,
+            "INVALID_STATUS",
+            f"Only DRAFT contracts can be submitted for review (current status: {contract.status.value}).",
+        )
+
+    has_version = await db.scalar(
+        select(ContractVersion.id).where(ContractVersion.contract_id == contract_id).limit(1)
+    )
+    approvals = list(
+        (
+            await db.scalars(
+                select(ContractApproval).where(ContractApproval.contract_id == contract_id)
+            )
+        ).all()
+    )
+    if has_version is None or not approvals:
+        raise AppError(
+            422,
+            "SUBMIT_REQUIRES_DOC_AND_APPROVERS",
+            "Upload a document and assign at least one approver before submitting for review.",
+        )
+
+    contract.status = ContractStatus.IN_REVIEW
+    contract.version += 1
+
+    record_audit_event(
+        db,
+        entity_type="CONTRACT",
+        entity_id=contract.id,
+        contract_id=contract.id,
+        action=AuditAction.CONTRACT_UPDATED,
+        actor_user_id=actor.id,
+        details={"changed_fields": ["status"], "from": "DRAFT", "to": "IN_REVIEW"},
+    )
+
+    pending_approvals = [
+        a for a in approvals if a.status in (ApprovalStatus.PENDING, ApprovalStatus.IN_REVIEW)
+    ]
+    if pending_approvals:
+        await notification_service.notify_approvers_assigned(db, contract, pending_approvals)
+
+    await db.flush()
+    if commit:
+        await db.commit()
+    db.expire(contract)
 
     loaded = await get_visible_contract(db, actor, contract_id)
     if loaded is None:

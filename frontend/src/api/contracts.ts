@@ -121,6 +121,7 @@ export interface ContractDetail extends ContractListItem {
   currency: string | null;
   next_action: NextAction | null;
   current_version: ContractVersion | null;
+  latest_version?: ContractVersion | null;
   current_version_is_approved: boolean;
   has_signed_copy?: boolean;
   signed_version?: ContractVersion | null;
@@ -262,6 +263,19 @@ export function updateContract(
     method: "PATCH",
     body: JSON.stringify(changes),
   });
+}
+
+export function submitContractForReview(
+  contractId: string,
+  ifMatch?: number,
+): Promise<ContractDetail> {
+  return withRequestConcurrency(
+    { ifMatch, idempotencyKey: createIdempotencyKey() },
+    () =>
+      apiFetch<ContractDetail>(`/contracts/${contractId}/submit`, {
+        method: "POST",
+      }),
+  );
 }
 
 export function uploadContractVersion(

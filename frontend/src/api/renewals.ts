@@ -38,6 +38,12 @@ export interface RenewalCase {
   notice_method: NoticeMethod | null;
   notice_reference: string | null;
   notice_on_time: boolean | null;
+  resubmit_note?: string | null;
+  proposed_value?: number | null;
+  proposed_currency?: string | null;
+  proposed_expiry_date?: string | null;
+  proposed_notice_period_days?: number | null;
+  returned_at_version_no?: number | null;
   version: number;
   created_at: string;
   updated_at: string;
@@ -112,10 +118,29 @@ export function submitRenewalReviewDecision(
   );
 }
 
-export function resubmitRenewal(renewalId: string, ifMatch: number): Promise<RenewalCase> {
+export interface ResubmitRenewalPayload {
+  note: string;
+  proposed_value?: number | null;
+  proposed_currency?: string | null;
+  proposed_expiry_date?: string | null;
+  proposed_notice_period_days?: number | null;
+}
+
+export function resubmitRenewal(
+  renewalId: string,
+  payload: ResubmitRenewalPayload,
+  ifMatch: number,
+): Promise<RenewalCase> {
   return withRequestConcurrency({ ifMatch, idempotencyKey: createIdempotencyKey() }, () =>
     apiFetch<RenewalCase>(`/renewals/${renewalId}/resubmit`, {
       method: "POST",
+      body: JSON.stringify({
+        note: payload.note.trim(),
+        proposed_value: payload.proposed_value ?? undefined,
+        proposed_currency: payload.proposed_currency?.trim().toUpperCase() || undefined,
+        proposed_expiry_date: payload.proposed_expiry_date || undefined,
+        proposed_notice_period_days: payload.proposed_notice_period_days ?? undefined,
+      }),
     }),
   );
 }

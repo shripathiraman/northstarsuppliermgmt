@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -113,6 +115,13 @@ class RenewalCase(Base):
     notice_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
     notice_reference: Mapped[str | None] = mapped_column(String(200), nullable=True)
     notice_on_time: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
+    resubmit_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    proposed_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    proposed_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    proposed_expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    proposed_notice_period_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    returned_at_version_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")

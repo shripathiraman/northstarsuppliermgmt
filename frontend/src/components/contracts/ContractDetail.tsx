@@ -7,6 +7,7 @@ import {
   ListChecks,
   Lock,
   Pencil,
+  Send,
   SquarePen,
   Upload,
 } from "lucide-react";
@@ -31,8 +32,13 @@ interface ContractDetailProps {
   onViewSource: (versionId: string) => void;
   /** Shown only when provided (Procurement / Admin). */
   onEdit?: () => void;
-  /** Shown only when provided and the contract is not SIGNED / ACTIVE / TERMINATED. */
+  /** Shown only when provided and the contract is not SIGNED / ACTIVE / TERMINATED (unless an open renewal is active). */
   onUploadVersion?: () => void;
+  /** Allows uploading a new draft version on SIGNED / ACTIVE contracts while a renewal is open. */
+  allowUploadDuringRenewal?: boolean;
+  /** Shown only when provided on DRAFT contracts to transition to IN_REVIEW. */
+  onSubmitForReview?: () => void;
+  submittingForReview?: boolean;
   /** Shown only when provided and the contract still needs a document or approvers. */
   onContinueSetup?: () => void;
   /** Whether the current user's role can perform contract/renewal reviews. */
@@ -58,6 +64,9 @@ export function ContractDetail({
   onViewSource,
   onEdit,
   onUploadVersion,
+  allowUploadDuringRenewal = false,
+  onSubmitForReview,
+  submittingForReview = false,
   onContinueSetup,
   showReviewButton = false,
   onReview,
@@ -307,12 +316,35 @@ export function ContractDetail({
           </button>
         )}
 
-        {onUploadVersion && !UPLOAD_BLOCKED_STATUSES.includes(contract.status) && (
-          <button type="button" onClick={onUploadVersion} className={SECONDARY_BUTTON_CLASS}>
-            <Upload className="h-4 w-4" aria-hidden="true" />
-            Upload new version
+        {onSubmitForReview && contract.status === "DRAFT" && (
+          <button
+            type="button"
+            disabled={
+              submittingForReview ||
+              !contract.current_version ||
+              contract.approvals.length === 0
+            }
+            title={
+              !contract.current_version || contract.approvals.length === 0
+                ? "Upload a document and assign at least one approver before submitting"
+                : "Submit contract for review"
+            }
+            onClick={onSubmitForReview}
+            className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-sm bg-(--color-accent) px-4 text-sm font-semibold text-(--color-on-accent) hover:opacity-90 disabled:cursor-not-allowed disabled:bg-(--color-muted) disabled:text-(--color-muted-foreground) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
+          >
+            <Send className="h-4 w-4" aria-hidden="true" />
+            {submittingForReview ? "Submitting..." : "Submit for review"}
           </button>
         )}
+
+        {onUploadVersion &&
+          (!UPLOAD_BLOCKED_STATUSES.includes(contract.status) ||
+            (allowUploadDuringRenewal && contract.status !== "TERMINATED")) && (
+            <button type="button" onClick={onUploadVersion} className={SECONDARY_BUTTON_CLASS}>
+              <Upload className="h-4 w-4" aria-hidden="true" />
+              Upload new version
+            </button>
+          )}
 
         {onEdit && (
           <button type="button" onClick={onEdit} className={SECONDARY_BUTTON_CLASS}>

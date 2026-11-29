@@ -8,7 +8,7 @@ import {
   Users,
 } from "lucide-react";
 import type { ContractDetail, RenewalCase, UserSummary } from "../../api";
-import { formatDate } from "../../utils/format";
+import { formatCurrency, formatDate } from "../../utils/format";
 
 interface RenewalSectionProps {
   contract: ContractDetail;
@@ -218,6 +218,23 @@ export function RenewalSection({
                 </li>
               ))}
             </ul>
+          )}
+
+          {renewalCase.resubmit_note && (
+            <p className="rounded-sm border border-(--color-border) bg-(--color-card) px-2.5 py-1.5 text-(--color-foreground)">
+              <span className="font-semibold">Resubmission note:</span>{" "}
+              {renewalCase.resubmit_note}
+              {renewalCase.proposed_value !== null &&
+              renewalCase.proposed_value !== undefined
+                ? ` · Proposed value: ${formatCurrency(
+                    renewalCase.proposed_value,
+                    renewalCase.proposed_currency ?? contract.currency,
+                  )}`
+                : ""}
+              {renewalCase.proposed_expiry_date
+                ? ` · Proposed expiry: ${formatDate(renewalCase.proposed_expiry_date)}`
+                : ""}
+            </p>
           )}
 
           {renewalCase.recommendation && (

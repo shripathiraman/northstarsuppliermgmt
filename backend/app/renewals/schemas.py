@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 
 from pydantic import ConfigDict, Field
 
@@ -51,6 +52,14 @@ class RenewalNoticeRequest(StrictSchema):
     sent_at: datetime
     method: NoticeMethod
     reference: str = Field(..., min_length=1, max_length=200)
+
+
+class ResubmitRenewalRequest(StrictSchema):
+    note: str = Field(..., min_length=1, max_length=2000)
+    proposed_value: Decimal | None = Field(default=None, ge=0)
+    proposed_currency: str | None = Field(default=None, min_length=3, max_length=3)
+    proposed_expiry_date: date | None = None
+    proposed_notice_period_days: int | None = Field(default=None, ge=0)
 
 
 class DueRenewalItemOut(StrictSchema):
@@ -103,6 +112,12 @@ class RenewalCaseOut(StrictSchema):
     notice_method: NoticeMethod | None = None
     notice_reference: str | None = None
     notice_on_time: bool | None = None
+    resubmit_note: str | None = None
+    proposed_value: float | None = None
+    proposed_currency: str | None = None
+    proposed_expiry_date: date | None = None
+    proposed_notice_period_days: int | None = None
+    returned_at_version_no: int | None = None
     version: int
     created_at: datetime
     updated_at: datetime

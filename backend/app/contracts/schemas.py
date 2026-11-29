@@ -117,6 +117,7 @@ class ContractDetailOut(ContractListItemOut):
     currency: str | None = None
     next_action: NextActionOut | None = None
     current_version: ContractVersionOut | None = None
+    latest_version: ContractVersionOut | None = None
     current_version_is_approved: bool
     has_signed_copy: bool = False
     signed_version: ContractVersionOut | None = None

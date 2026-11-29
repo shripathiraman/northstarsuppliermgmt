@@ -25,6 +25,7 @@ from app.renewals.schemas import (
     RenewalRecommendationRequest,
     RenewalReviewDecisionRequest,
     RenewalReviewersPutRequest,
+    ResubmitRenewalRequest,
     StartRenewalRequest,
 )
 from app.users.models import User
@@ -193,6 +194,7 @@ async def post_renewal_review_decision(
 
 @router.post("/renewals/{renewal_id}/resubmit", response_model=RenewalCaseOut)
 async def resubmit_renewal_case(
+    payload: ResubmitRenewalRequest,
     if_match: str | None = Header(default=None, alias="If-Match"),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(PROCUREMENT_ADMIN),
@@ -210,6 +212,11 @@ async def resubmit_renewal_case(
             contract=contract,
             actor=current_user,
             expected_version=expected_version,
+            note=payload.note,
+            proposed_value=payload.proposed_value,
+            proposed_currency=payload.proposed_currency,
+            proposed_expiry_date=payload.proposed_expiry_date,
+            proposed_notice_period_days=payload.proposed_notice_period_days,
             commit=False,
         )
         return RenewalCaseOut.model_validate(updated), {"ETag": format_etag(updated.version)}
@@ -220,7 +227,9 @@ async def resubmit_renewal_case(
         method="POST",
         path=f"/api/v1/renewals/{case.id}/resubmit",
         idempotency_key=idempotency_key,
-        request_hash=compute_request_hash({"if_match": expected_version}),
+        request_hash=compute_request_hash(
+            {"if_match": expected_version, "body": payload.model_dump(mode="json")}
+        ),
         status_code=status.HTTP_200_OK,
         execute=_exec,
     )

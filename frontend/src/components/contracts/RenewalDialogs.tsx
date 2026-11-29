@@ -5,6 +5,7 @@ import {
   assignRenewalReviewers,
   fetchUsers,
   recordRenewalNotice,
+  resubmitRenewal,
   startRenewal,
   submitRenewalDecision,
   submitRenewalRecommendation,
@@ -14,6 +15,7 @@ import {
   type RenewalCase,
   type RenewalDecision,
 } from "../../api";
+import { formatCurrency } from "../../utils/format";
 import { FieldError } from "../common/FieldError";
 import { ModalShell } from "../common/ModalShell";
 
@@ -275,9 +277,9 @@ export function FinalDecisionModal({
     renewalCase.recommendation ?? "RENEW",
   );
   const [reason, setReason] = useState("");
-  const [newExpiry, setNewExpiry] = useState("");
+  const [newExpiry, setNewExpiry] = useState(renewalCase.proposed_expiry_date ?? "");
   const [newNoticeDays, setNewNoticeDays] = useState(
-    String(contract.notice_period_days),
+    String(renewalCase.proposed_notice_period_days ?? contract.notice_period_days),
   );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -334,33 +336,48 @@ export function FinalDecisionModal({
         </div>
 
         {decision === "RENEW" && (
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="new-expiry-date" className="block text-xs font-semibold">
-                New expiry date
-              </label>
-              <input
-                id="new-expiry-date"
-                type="date"
-                value={newExpiry}
-                onChange={(e) => setNewExpiry(e.target.value)}
-                className={INPUT_CLASS}
-              />
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="new-expiry-date" className="block text-xs font-semibold">
+                  New expiry date
+                </label>
+                <input
+                  id="new-expiry-date"
+                  type="date"
+                  value={newExpiry}
+                  onChange={(e) => setNewExpiry(e.target.value)}
+                  className={INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label htmlFor="new-notice-days" className="block text-xs font-semibold">
+                  Notice period (days)
+                </label>
+                <input
+                  id="new-notice-days"
+                  type="number"
+                  min={0}
+                  value={newNoticeDays}
+                  onChange={(e) => setNewNoticeDays(e.target.value)}
+                  className={INPUT_CLASS}
+                />
+              </div>
             </div>
-            <div>
-              <label htmlFor="new-notice-days" className="block text-xs font-semibold">
-                Notice period (days)
-              </label>
-              <input
-                id="new-notice-days"
-                type="number"
-                min={0}
-                value={newNoticeDays}
-                onChange={(e) => setNewNoticeDays(e.target.value)}
-                className={INPUT_CLASS}
-              />
-            </div>
-          </div>
+            {renewalCase.proposed_value !== null &&
+              renewalCase.proposed_value !== undefined && (
+                <p className="rounded-sm border border-(--color-info-border) bg-(--color-info-bg) px-3 py-2 text-xs text-(--color-info-fg)">
+                  Proposed amended value{" "}
+                  <span className="font-semibold">
+                    {formatCurrency(
+                      renewalCase.proposed_value,
+                      renewalCase.proposed_currency ?? contract.currency,
+                    )}
+                  </span>{" "}
+                  will be applied when Renew is recorded.
+                </p>
+              )}
+          </>
         )}
 
         {decision === "TERMINATE" && (
@@ -489,6 +506,206 @@ export function NoticeProofModal({
           </button>
           <button type="submit" disabled={submitting} className={PRIMARY_BTN}>
             {submitting ? "Saving..." : "Record notice proof"}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+export function ResubmitRenewalModal({
+  contract,
+  renewalCase,
+  onClose,
+  onSuccess,
+}: BaseDialogProps & { contract: ContractDetail; renewalCase: RenewalCase }) {
+  const latestVersionNo =
+    contract.latest_version?.version_no ?? contract.current_version?.version_no ?? 0;
+  const newVersionUploaded =
+    renewalCase.returned_at_version_no !== null &&
+    renewalCase.returned_at_version_no !== undefined
+      ? latestVersionNo > renewalCase.returned_at_version_no
+      : false;
+
+  const returnedReviews = renewalCase.reviews.filter(
+    (r) => r.status === "RETURNED" && r.decision_reason,
+  );
+
+  const [note, setNote] = useState("");
+  const [proposedValue, setProposedValue] = useState(
+    renewalCase.proposed_value !== null && renewalCase.proposed_value !== undefined
+      ? String(renewalCase.proposed_value)
+      : contract.value !== null && contract.value !== undefined
+        ? String(contract.value)
+        : "",
+  );
+  const [proposedCurrency, setProposedCurrency] = useState(
+    renewalCase.proposed_currency ?? contract.currency ?? "EUR",
+  );
+  const [proposedExpiry, setProposedExpiry] = useState(
+    renewalCase.proposed_expiry_date ?? "",
+  );
+  const [proposedNoticeDays, setProposedNoticeDays] = useState(
+    String(renewalCase.proposed_notice_period_days ?? contract.notice_period_days),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!note.trim()) {
+      setError("Please enter a response note explaining what changed.");
+      return;
+    }
+    if (proposedExpiry && proposedExpiry <= contract.expiry_date) {
+      setError(`Proposed expiry date must be after ${contract.expiry_date}.`);
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      const parsedValue =
+        proposedValue.trim() !== "" ? Number(proposedValue) : undefined;
+      const parsedNotice =
+        proposedNoticeDays.trim() !== "" ? Number(proposedNoticeDays) : undefined;
+      await resubmitRenewal(
+        renewalCase.id,
+        {
+          note,
+          proposed_value:
+            parsedValue !== undefined && !Number.isNaN(parsedValue)
+              ? parsedValue
+              : undefined,
+          proposed_currency:
+            parsedValue !== undefined ? proposedCurrency : undefined,
+          proposed_expiry_date: proposedExpiry || undefined,
+          proposed_notice_period_days:
+            parsedNotice !== undefined && !Number.isNaN(parsedNotice)
+              ? parsedNotice
+              : undefined,
+        },
+        renewalCase.version,
+      );
+      onSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to resubmit renewal.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <ModalShell title="Resubmit renewal for review" onClose={onClose} widthClass="max-w-lg">
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4 p-5 text-sm">
+        {returnedReviews.length > 0 && (
+          <div className="rounded-sm border border-(--color-border) bg-(--color-surface-subtle) p-3 text-xs">
+            <div className="font-semibold text-(--color-foreground)">
+              Return reason{returnedReviews.length > 1 ? "s" : ""}
+            </div>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-(--color-destructive)">
+              {returnedReviews.map((r) => (
+                <li key={r.id}>
+                  {r.reviewer_role}: {r.decision_reason}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {!newVersionUploaded && (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-sm border border-(--color-warning-border) bg-(--color-warning-bg) p-3 text-xs text-(--color-warning-fg)"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              No new document version has been uploaded since this review was returned. You can
+              still resubmit with a response note and/or updated amendment terms below.
+            </span>
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="resubmit-note" className="block text-xs font-semibold">
+            Response note (required)
+          </label>
+          <textarea
+            id="resubmit-note"
+            rows={3}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="e.g., Adjusted annual pricing uplift to 3% within Finance budget and uploaded v2."
+            className={INPUT_CLASS}
+          />
+        </div>
+
+        <fieldset className="rounded-sm border border-(--color-border) p-3">
+          <legend className="px-1 text-xs font-semibold text-(--color-muted-foreground)">
+            Proposed amendment terms (optional)
+          </legend>
+          <div className="mt-1 grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="resubmit-value" className="block text-xs font-semibold">
+                Proposed value
+              </label>
+              <input
+                id="resubmit-value"
+                type="number"
+                min={0}
+                step="0.01"
+                value={proposedValue}
+                onChange={(e) => setProposedValue(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="resubmit-currency" className="block text-xs font-semibold">
+                Currency
+              </label>
+              <input
+                id="resubmit-currency"
+                type="text"
+                maxLength={3}
+                value={proposedCurrency}
+                onChange={(e) => setProposedCurrency(e.target.value.toUpperCase())}
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="resubmit-expiry" className="block text-xs font-semibold">
+                Proposed new expiry
+              </label>
+              <input
+                id="resubmit-expiry"
+                type="date"
+                value={proposedExpiry}
+                onChange={(e) => setProposedExpiry(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="resubmit-notice" className="block text-xs font-semibold">
+                Notice period (days)
+              </label>
+              <input
+                id="resubmit-notice"
+                type="number"
+                min={0}
+                value={proposedNoticeDays}
+                onChange={(e) => setProposedNoticeDays(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+        </fieldset>
+
+        <FieldError id="resubmit-error" message={error} />
+        <div className="flex justify-end gap-2 border-t border-(--color-border) pt-3">
+          <button type="button" onClick={onClose} className={SECONDARY_BTN}>
+            Cancel
+          </button>
+          <button type="submit" disabled={submitting} className={PRIMARY_BTN}>
+            {submitting ? "Resubmitting..." : "Resubmit for review"}
           </button>
         </div>
       </form>

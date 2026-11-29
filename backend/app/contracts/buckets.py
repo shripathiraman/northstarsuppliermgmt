@@ -66,6 +66,7 @@ def sql_awaiting_me_expr(user: User):
         .where(
             ContractApproval.contract_id == Contract.id,
             ContractApproval.approver_user_id == user.id,
+            Contract.status == ContractStatus.IN_REVIEW,
             ContractApproval.status.in_([ApprovalStatus.PENDING, ApprovalStatus.IN_REVIEW]),
         )
     )
