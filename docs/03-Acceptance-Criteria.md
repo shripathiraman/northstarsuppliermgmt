@@ -11,7 +11,7 @@ supersedes: "1.1 (in git history)"
 
 ## Story Context
 
-These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`:
+These criteria define "done" for the MVP1 stories in `02-User-Stories.md` plus US-12 (CC-03):
 
 | Story | Slice |
 |---|---|
@@ -26,8 +26,9 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 | US-9 | Document versions (wizard step 2 + API) |
 | US-10 | Approver assignment and approval controls (wizard step 3 + API) |
 | US-11 | Admin user management and email validation |
+| US-12 | In-app notifications, 90/60/30 reminders, Monday escalation and simulated email log (CC-03) |
 
-**Scope boundary.** MVP1 has **no approve / return / sign buttons in the UI**. The approval decision API and the status guards in US-10 exist so the controls in discovery answers Q49 ("no self-approval", "no signature before the required reviews", "no hidden change to an approved document") and Q65 ("what must be complete before Approved or Active") are enforced on the server from day one. Renewal workflow, alerts, RAG and MCP are out of scope for this document.
+**Scope boundary.** MVP1 has **no approve / return / sign buttons in the UI**. The approval decision API and the status guards in US-10 exist so the controls in discovery answers Q49 ("no self-approval", "no signature before the required reviews", "no hidden change to an approved document") and Q65 ("what must be complete before Approved or Active") are enforced on the server from day one. Renewal workflow, RAG and MCP are out of scope for this document. Notifications and renewal alerts were added by CC-03 (US-12).
 
 **This file is the only source of acceptance criteria.** The headline criteria in `02-User-Stories.md` are summaries and must link here rather than define their own IDs.
 
@@ -2259,6 +2260,118 @@ Edit rules (decision A, 29 Nov 2026): while a contract is DRAFT or IN_REVIEW eve
 
 ---
 
+## US-12 In-app notifications and simulated email log (CC-03)
+
+Spec: `docs/specs/CC-03-notifications.md` · Decision: `docs/adr/0010-notifications-in-app-and-simulated-email.md` · Discovery: Q76, Q81, OD-6.
+
+Every notification below is written twice in one transaction: an in-app row in `notifications` and a `SIMULATED` row in `email_log` (no real email is sent). Both are deduplicated by `(recipient, dedupe_key)`.
+
+### Happy Path
+
+#### AC-12.1 [API] (P) Assigning a PENDING approver notifies that approver
+
+**Given** NS-2026-0003 has approvers Meera and Lucas
+
+**When** Meera sends `PUT /contracts/{id}/approvers` adding Sofia (FINANCE, `PENDING`) with the current `If-Match`
+
+**Then** Sofia has one `APPROVAL_ASSIGNED` notification and one `SIMULATED` email log entry for NS-2026-0003, addressed to her email
+
+**And** Meera and Lucas, who were already assigned, are not notified again
+
+#### AC-12.2 [API] (P) Returning a contract notifies the owner
+
+**Given** Lucas is a PENDING approver on NS-2026-0003 (owner Kavya)
+
+**When** Lucas submits `RETURNED` with the note "Security terms missing"
+
+**Then** Kavya has one `CONTRACT_RETURNED` notification whose body contains the note, and one `SIMULATED` email log entry
+
+#### AC-12.3 [API] (P) 90 / 60 / 30-day reminders fire once per threshold
+
+**Given** today is Saturday 28 Nov 2026 and the seed data
+
+**When** Admin calls `POST /notifications/run-reminders`
+
+**Then** the owner and the next-action owner of each non-expired contract with 0–90 days to its notice deadline get one reminder for the **tightest** threshold crossed: C2 (19 days) → `NOTICE_REMINDER_30` to Tom and Meera, C4 (38 days) → `NOTICE_REMINDER_60`, C1 (63) and C3 (84) → `NOTICE_REMINDER_90` (no 60/90 burst for a 19-day contract)
+
+**And** the expired contract C6 gets no reminder
+
+**And** calling the endpoint again creates no new notifications or emails (`milestone_notifications = 0`, `emails_logged = 0`, `duplicates_skipped` = the first run's count); the dedupe key is `NOTICE_REMINDER_<n>:<contract_id>:<notice_deadline>`, so changing the dates allows the reminder again
+
+**And** each run records a `REMINDERS_RUN` audit event with the summary
+
+#### AC-12.4 [API] (P) Monday escalation to Procurement & Admin, once per ISO week
+
+**Given** today is Monday 30 Nov 2026 (Europe/Luxembourg)
+
+**When** reminders run
+
+**Then** every active PROCUREMENT and ADMIN user who can see the contract gets one `ESCALATION` for each non-expired contract that is At risk (≤ 30 days to notice, including a passed notice deadline) or has a PENDING / IN_REVIEW review past its due date – here C2 for Meera and Admin, with dedupe key `ESCALATION:<contract_id>:2026-W49`
+
+**And** a second run in the same ISO week adds nothing; Business owners, Legal, Finance and Security are not escalation recipients
+
+**And** on Monday 7 Dec 2026 C2 escalates again (`2026-W50`) and the body mentions the overdue review (Meera's was due 3 Dec 2026); on any other weekday no escalation is created
+
+#### AC-12.5 [API] (P/C) Mark as read uses optimistic locking; read-all marks everything
+
+**Given** Tom has an unread notification at `version` 1
+
+**When** he calls `POST /notifications/{id}/read` without `If-Match` → **Then** 428 `IF_MATCH_REQUIRED`
+
+**When** he sends `If-Match: "7"` → **Then** 409 `STALE_NOTIFICATION_VERSION`
+
+**When** he sends `If-Match: "1"` → **Then** 200 with `read_at` set, `version` 2, `ETag: "2"`, `unread_count` drops by one and a `NOTIFICATION_READ` audit event is recorded
+
+**And** `POST /notifications/read-all` marks all of the caller's visible unread notifications read (each `version` + 1), returns `{ "updated": n }`, and `GET /notifications?unread_only=true` is then empty
+
+### Non-Functional: Security
+
+#### AC-12.6 [API] (S) Notifications and email log enforce visibility and ownership
+
+**Given** a notification or email about a contract
+
+**Then** `GET /notifications` and `GET /email-log` only return rows whose contract passes `visibility_predicate` for the caller (including `confidential`); a notification Meera holds about confidential C7, which she is not assigned to, is not listed
+
+**And** Admin sees all email log rows; any other user sees only rows with `to_user_id` = themselves
+
+**And** a confidential At-risk contract escalates to Admin but not to Meera (Procurement, unassigned)
+
+**And** marking another user's notification read returns 404 `NOTIFICATION_NOT_FOUND` and records `PERMISSION_DENIED`; calls without a token return 401
+
+#### AC-12.9 [API] (S) Only Procurement and Admin can run reminders
+
+**Given** Kavya (BUSINESS_OWNER)
+
+**When** she calls `POST /notifications/run-reminders`
+
+**Then** the API returns 403 `FORBIDDEN` and records `PERMISSION_DENIED`
+
+### UI
+
+#### AC-12.7 [UI] (P) Header bell with unread badge, list and mark read
+
+**Given** a signed-in user with notifications
+
+**Then** the header shows a bell next to the profile button, labelled "Notifications, N unread" with a numeric badge (9+ above nine); no badge when everything is read
+
+**When** the bell is clicked **Then** a "Notifications" panel lists the newest 20 (unread first in bold) with event label, time and the contract reference; Escape or an outside click closes it and focus returns to the bell
+
+**And** clicking the contract reference filters the workspace to that reference, selects the contract and marks the notification read
+
+**And** "Mark as read" sends `If-Match` with the notification's version; "Mark all as read" calls read-all and is disabled when nothing is unread; an empty list says "You're all caught up."; "View email log" opens the Email log page; the list refreshes every 60 seconds
+
+#### AC-12.8 [UI] (P/S) Simulated Email Log page
+
+**Given** any signed-in user
+
+**When** they choose **Email log** in the sidebar (`/email-log`)
+
+**Then** a "Simulated Email Log" table shows Sent, To, Subject + preview, Contract, Event, Status (`SIMULATED`), Dedupe key and ID – the caller's own emails for non-admins, all visible emails for Admin – with paging and the empty state "No simulated emails yet."
+
+**And** PROCUREMENT and ADMIN see a **Run reminders** button that shows the run summary; other roles do not see it
+
+---
+
 ## US-X Cross-cutting criteria
 
 ### Concurrency and retries (Q62–Q64)
@@ -2364,6 +2477,7 @@ Edit rules (decision A, 29 Nov 2026): while a contract is DRAFT or IN_REVIEW eve
 | US-9 Versions | 9.1–9.6, 9.17–9.19 | 9.7–9.9, 9.11–9.14, 9.20 | 9.10, 9.15 | 9.16 | – |
 | US-10 Approvers & controls | 10.1–10.6, 10.14–10.16, 10.25, 10.30 | 10.7–10.10, 10.13, 10.19, 10.29 | 10.20, 10.31 | 10.11, 10.12, 10.17, 10.18, 10.21–10.24, 10.26–10.28 | – |
 | US-11 Admin users | 11.1–11.7 | 11.8, 11.9, 11.12, 11.13 | – | 11.10, 11.11, 11.14, 11.15 | – |
+| US-12 Notifications & email log | 12.1–12.5, 12.7, 12.8 | – | 12.3 (dedupe), 12.4 (ISO week) | 12.6, 12.8, 12.9 | – |
 | US-X Cross-cutting | – | X.3, X.4 | X.1, X.2, X.5 | – | X.6–X.10 |
 
 ## Notes

@@ -7,16 +7,16 @@ Acceptance criteria are in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md
 
 ## 1. Latest run
 
-Run on **29 Nov 2026, 11:24** (CC-02, branch `feature_shri_imp_be_best_practice`), local PostgreSQL with the seed data.
+Run on **29 Nov 2026, 15:05** (CC-03, branch `feature_shri_imp_be_best_practice`), local PostgreSQL with the seed data and migration `0009`.
 
 | Suite | Command | Result |
 |---|---|---|
 | Backend lint | `..\.venv\Scripts\ruff.exe check app tests seed.py scripts` | ✅ All checks passed |
-| Backend tests | `..\.venv\Scripts\python.exe -m pytest -v` | ✅ **64 passed**, 0 failed (9 files) |
+| Backend tests | `..\.venv\Scripts\python.exe -m pytest -v` | ✅ **78 passed**, 0 failed (10 files) |
 | Frontend typecheck | `npm run typecheck` | ✅ clean |
 | Frontend lint | `npm run lint` | ✅ clean |
-| Frontend tests | `npm test` | ✅ **78 passed**, 0 failed (12 files) |
-| Postman / Newman | see §2 | ⏳ not run in CC-02 – it writes to the local dev database; run it before the demo |
+| Frontend tests | `npm test` | ✅ **90 passed**, 0 failed (13 files) |
+| Postman / Newman | see §2 | ⏳ not run in CC-02 / CC-03 – it writes to the local dev database; run it before the demo (folder 7 covers notifications) |
 
 ## 2. How to run the tests
 
@@ -62,7 +62,7 @@ Every PATCH/PUT request reads the current `ETag` in a pre-request script and sen
 ## 4. Traceability – AC → test
 
 Generated on 29 Nov 2026 from the test reports by searching test names for `test_ac_<story>_<n>` (pytest) and
-`AC-<story>.<n>` at the start of Vitest titles. **51 of 142 tests** are traced (25 pytest, 26 Vitest), covering 51 AC IDs. Status is from the run in §1.
+`AC-<story>.<n>` at the start of Vitest titles. **77 of 168 tests** are traced (39 pytest, 38 Vitest), covering 60 AC IDs (CC-03 added AC-12.1–12.9). Status is from the run in §1.
 
 | AC | Test | Layer | Status |
 |---|---|---|---|
@@ -117,6 +117,32 @@ Generated on 29 Nov 2026 from the test reports by searching test names for `test
 | AC-10.29 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-10.29 does not offer the contract owner as an approver" | UI (Vitest) | pass |
 | AC-10.30 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-10.30 replacing a pending approver sends the full list with the version" | UI (Vitest) | pass |
 | AC-10.31 | `frontend/src/test/ContractMaintenance.test.tsx` › "AC-10.31 shows the server message when a decided approver is locked" | UI (Vitest) | pass |
+| AC-12.1 | `backend/tests/test_notifications.py::test_ac_12_1_assigning_pending_approver_notifies_and_logs_email` | API (pytest) | pass |
+| AC-12.2 | `backend/tests/test_notifications.py::test_ac_12_2_returning_contract_notifies_owner_and_logs_email` | API (pytest) | pass |
+| AC-12.3 | `backend/tests/test_notifications.py::test_ac_12_3_dedupe_key_unique_per_user` | API (pytest) | pass |
+| AC-12.3 | `backend/tests/test_notifications.py::test_ac_12_3_milestone_reminders_fire_once_per_threshold` | API (pytest) | pass |
+| AC-12.3 | `backend/tests/test_notifications.py::test_ac_12_3_run_reminders_endpoint_is_idempotent_and_audited` | API (pytest) | pass |
+| AC-12.4 | `backend/tests/test_notifications.py::test_ac_12_4_monday_escalation_to_procurement_and_admin_weekly` | API (pytest) | pass |
+| AC-12.5 | `backend/tests/test_notifications.py::test_ac_12_5_mark_read_requires_if_match_and_bumps_version` | API (pytest) | pass |
+| AC-12.5 | `backend/tests/test_notifications.py::test_ac_12_5_read_all_marks_every_unread_notification` | API (pytest) | pass |
+| AC-12.6 | `backend/tests/test_notifications.py::test_ac_12_6_escalation_respects_confidential_visibility` | API (pytest) | pass |
+| AC-12.6 | `backend/tests/test_notifications.py::test_ac_12_6_cannot_read_other_users_notification` | API (pytest) | pass |
+| AC-12.6 | `backend/tests/test_notifications.py::test_ac_12_6_notifications_hidden_when_contract_not_visible` | API (pytest) | pass |
+| AC-12.6 | `backend/tests/test_notifications.py::test_ac_12_6_email_log_admin_sees_all_non_admin_sees_own` | API (pytest) | pass |
+| AC-12.6 | `backend/tests/test_notifications.py::test_ac_12_6_notifications_require_authentication` | API (pytest) | pass |
+| AC-12.9 | `backend/tests/test_notifications.py::test_ac_12_9_run_reminders_forbidden_for_business_owner` | API (pytest) | pass |
+| AC-12.7 | `frontend/src/test/notifications.test.tsx` › "AC-12.7 shows the unread count badge on the header bell" | UI (Vitest) | pass |
+| AC-12.7 | `frontend/src/test/notifications.test.tsx` › "AC-12.7 shows no badge when everything is read" | UI (Vitest) | pass |
+| AC-12.7 | `frontend/src/test/notifications.test.tsx` › "AC-12.7 opens the list and closes it with Escape" | UI (Vitest) | pass |
+| AC-12.7 | `frontend/src/test/notifications.test.tsx` › "AC-12.7 one-click contract link opens the contract and marks it read" | UI (Vitest) | pass |
+| AC-12.7 | `frontend/src/test/notifications.test.tsx` › "AC-12.7 Mark as read sends If-Match with the notification version and refreshes" | UI (Vitest) | pass |
+| AC-12.7 | `frontend/src/test/notifications.test.tsx` › "AC-12.7 Mark all as read is disabled with nothing unread and calls read-all otherwise" | UI (Vitest) | pass |
+| AC-12.7 | `frontend/src/test/notifications.test.tsx` › "AC-12.7 header bell link filters the workspace to the contract and selects it" | UI (Vitest) | pass |
+| AC-12.7 | `frontend/src/test/notifications.test.tsx` › "AC-12.7 shows an empty state and links to the email log" | UI (Vitest) | pass |
+| AC-12.8 | `frontend/src/test/notifications.test.tsx` › "AC-12.8 renders the caller's own simulated emails for a non-admin" | UI (Vitest) | pass |
+| AC-12.8 | `frontend/src/test/notifications.test.tsx` › "AC-12.8 admin sees all emails and can run reminders" | UI (Vitest) | pass |
+| AC-12.8 | `frontend/src/test/notifications.test.tsx` › "AC-12.8 shows an empty state" | UI (Vitest) | pass |
+| AC-12.8 | `frontend/src/test/notifications.test.tsx` › "AC-12.8 the sidebar Email log entry opens the page for every role" | UI (Vitest) | pass |
 
 ## 5. Not yet traced
 

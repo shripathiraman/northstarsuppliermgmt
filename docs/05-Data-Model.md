@@ -23,6 +23,10 @@ erDiagram
     contracts |o--o{ audit_events : "contract_id"
     users ||--o{ audit_events : "actor_user_id"
     users ||--o{ idempotency_keys : "actor_user_id"
+    users ||--o{ notifications : "user_id"
+    contracts |o--o{ notifications : "contract_id"
+    users ||--o{ email_log : "to_user_id"
+    contracts |o--o{ email_log : "contract_id"
 
     users {
         uuid id PK
@@ -128,6 +132,30 @@ erDiagram
         datetime created_at
         datetime expires_at
     }
+    notifications {
+        uuid id PK
+        uuid user_id FK
+        uuid contract_id FK "nullable"
+        string event_type
+        string title
+        string body
+        string dedupe_key
+        datetime read_at "nullable"
+        integer version
+        datetime created_at
+    }
+    email_log {
+        uuid id PK
+        uuid to_user_id FK
+        string to_email
+        string subject
+        string body_preview
+        uuid contract_id FK "nullable"
+        string event_type
+        string status
+        string dedupe_key
+        datetime created_at
+    }
 ```
 
 ### Columns added after the initial schema
@@ -138,6 +166,7 @@ erDiagram
 | `contracts.version`, `suppliers.version`, `users.version`; table `idempotency_keys` | `0006_optimistic_locking_and_idempotency` | `If-Match` and `Idempotency-Key` ([ADR-0008](adr/0008-optimistic-locking-and-idempotency.md)) |
 | `contracts.category`, `contracts.source_reference` | `0007_contract_category_and_source_reference` | Fixed category list; legacy SharePoint link ([ADR-0009](adr/0009-legacy-sharepoint-link-reference-only.md)) |
 | `contracts.confidential`, `contracts.created_by_user_id` | `0008_contract_confidential_and_created_by` | Confidential contracts; creator counts as assigned ([ADR-0001](adr/0001-visibility-scoped-and-confidential.md)) |
+| Tables `notifications`, `email_log`; audit actions `REMINDERS_RUN`, `NOTIFICATION_READ` | `0009_notifications_and_email_log` | In-app notifications and simulated email log ([ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md), CC-03) |
 
 ## Enumerations
 
@@ -151,7 +180,9 @@ erDiagram
 | `VersionStatus` | DRAFT, APPROVED, SUPERSEDED |
 | `ApprovalStatus` | PENDING, IN_REVIEW, DONE, RETURNED (`PUT /approvers` accepts only PENDING, IN_REVIEW) |
 | `ApproverRole` | PROCUREMENT, LEGAL, FINANCE, SECURITY |
-| `AuditAction` | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED, PERMISSION_DENIED, APPROVAL_DECIDED, VERSION_APPROVED, SIGNED_COPY_UPLOADED |
+| `AuditAction` | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED, PERMISSION_DENIED, APPROVAL_DECIDED, VERSION_APPROVED, SIGNED_COPY_UPLOADED, REMINDERS_RUN, NOTIFICATION_READ |
+| Notification `event_type` (VARCHAR + CHECK, not a PG enum) | APPROVAL_ASSIGNED, CONTRACT_RETURNED, NOTICE_REMINDER_90, NOTICE_REMINDER_60, NOTICE_REMINDER_30, ESCALATION |
+| `email_log.status` (VARCHAR + CHECK) | SIMULATED (only value in V1; real delivery statuses arrive with SMTP in V2) |
 
 ## Key constraints
 
@@ -164,6 +195,7 @@ erDiagram
 - `suppliers`: `UNIQUE (lower(name), country)` and `UNIQUE (erp_reference)`.
 - `idempotency_keys`: `UNIQUE (actor_user_id, method, path, idempotency_key)`; index on `expires_at` (24 h TTL).
 - `audit_events`: append-only via trigger `trg_audit_events_append_only` (`BEFORE UPDATE OR DELETE`) and `northstar_app` role grants (`INSERT`/`SELECT` only).
+- `notifications`: `UNIQUE (user_id, dedupe_key)`; index `(user_id, created_at DESC)`; `northstar_app` has `SELECT`/`INSERT`/`UPDATE` (mark read). `email_log`: `UNIQUE (to_user_id, dedupe_key)`; indexes `(created_at DESC)` and `(to_user_id, created_at DESC)`; append-only for `northstar_app` (`SELECT`/`INSERT`). Inserts use `ON CONFLICT DO NOTHING`, so reminder runs are idempotent. Dedupe keys: `APPROVAL_ASSIGNED:<approval_id>`, `CONTRACT_RETURNED:<approval_id>:<contract version>`, `NOTICE_REMINDER_<n>:<contract_id>:<notice_deadline>`, `ESCALATION:<contract_id>:<ISO year>-W<week>`.
 - Indexes: `contracts(notice_deadline)`, `contracts(owner_user_id)`, `contracts(created_by_user_id)`, `contract_approvals(approver_user_id, status)`, trigram (GIN) indexes on `contracts.title` and `suppliers.name` (search and duplicate check).
 
 ## Derived values

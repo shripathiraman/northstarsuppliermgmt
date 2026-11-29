@@ -60,7 +60,7 @@ flowchart LR
 | Layer | Component | Responsibility |
 |---|---|---|
 | **Frontend** | `pages/LoginPage` | Email/password sign-in with inline email check; JWT in `sessionStorage`, session restored via `/auth/me` |
-| | `pages/WorkspacePage`, `layout/Sidebar`, `layout/ProfileMenu` | Navigation shell (`Workspace`, `Contract Creation`, `Suppliers`, ADMIN-only `Users`); `canWrite` (Procurement/Admin), `isAdmin` |
+| | `pages/WorkspacePage`, `layout/Sidebar`, `layout/ProfileMenu` | Navigation shell (`Workspace`, `Contract Creation`, `Suppliers`, `Email log`, ADMIN-only `Users`); `canWrite` (Procurement/Admin), `isAdmin` |
 | | `common/StatusTiles`, `common/SearchBar`, `contracts/ContractList` | Tiles with click-to-filter; search ≥ 2 chars (debounced); paged list with bucket, Confidential and Setup incomplete badges |
 | | `contracts/ContractDetail` | Owner, dates, status, next action; **Edit**, **Upload new version**, **Continue setup**, **View source**; greyed-out Review contract; legacy SharePoint link (reference only) |
 | | `contracts/ApprovalsPanel`, `contracts/ActivityFeed` | Approvals in sequence with **Manage approvers**; last 10 audit events |
@@ -72,6 +72,7 @@ flowchart LR
 | | `contracts/CreateContractWizard/` | 3 steps (details, document, approvers) with Back, resume at the missing step, duplicate banner ([F8](06-Flows.md#f8-resume-an-unfinished-contract-and-back), [F9](06-Flows.md#f9-duplicate-check-visibility-safe)) |
 | | `suppliers/SuppliersView`, `suppliers/QuickSupplierModal`, `suppliers/ErpLookupPanel` | Supplier directory with Unverified badge; create/edit/deactivate; "Look up in ERP (simulated)" with Retry ([F10](06-Flows.md#f10-erp-supplier-lookup-incl-outage)) |
 | | `users/UsersView`, `users/UserModal` | ADMIN-only user search, filters, create/edit/password reset, self-lockout protection |
+| | `layout/NotificationBell`, `pages/EmailLogPage` | Header bell with unread badge, list, open contract, Mark as read (`If-Match`) / Mark all as read, 60 s polling; Simulated Email Log table with Run reminders for Procurement/Admin ([F12](06-Flows.md#f12-notifications-reminders-and-escalation-cc-03)) |
 | | `api/*`, `utils/*` | `apiFetch` (JWT, 401 redirect, error parsing), `withRequestConcurrency`, `useStableIdempotencyKey`, `isStaleVersionError`, countries, DOCX preview, validation |
 | **Backend** | Routers (`*/router.py`, `contracts/versions_router.py`, `contracts/approvers_router.py`, `suppliers/erp_router.py`) | HTTP only: Pydantic validation (`StrictSchema`, `extra="forbid"`), call a service, shape the response, `ETag` |
 | | `auth/dependencies.py`, `contracts/dependencies.py` | `get_current_user` (JWT, active user), `require_role(...)`, `valid_visible_contract` (404 + `PERMISSION_DENIED` audit) |
@@ -83,6 +84,7 @@ flowchart LR
 | | `contracts/approver_service.py` | Approver diff-update, decided-approver lock, decisions, promotion to `APPROVED` |
 | | `suppliers/service.py`, `suppliers/erp.py` | Supplier rules; ERP adapter protocol, `MockErpAdapter`, `validate_against_erp` ([ADR-0006](adr/0006-erp-optional-simulated-master.md)) |
 | | `users/service.py` | Admin user management, case-insensitive email uniqueness, self-lockout guards |
+| | `notifications/` (router, service, repository, models, schemas) | In-app notifications + simulated `email_log` behind one `notify()` call, deduplicated by `(recipient, dedupe_key)`; approval event hooks (called from `approver_service`); `run_reminders` (90/60/30 + Monday escalation); visibility-scoped reads ([ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md)) |
 | | `core/audit.py` | Append-only audit events incl. `record_permission_denied` |
 | | `core/concurrency.py` | `check_expected_version`, `parse_if_match`, `run_idempotent`, `IdempotencyKey` model ([ADR-0008](adr/0008-optimistic-locking-and-idempotency.md)) |
 | | `core/storage.py` | Document storage adapter (PostgreSQL `BYTEA` now, object storage later) |
@@ -192,23 +194,24 @@ nothstarsuppliermgmt/
 │   │   │                         # approver_service, reviews, repository, buckets, models, schemas
 │   │   ├── suppliers/            # router, erp_router, service, erp (mock adapter), countries, models, schemas
 │   │   ├── users/                # admin users router, service, models
+│   │   ├── notifications/        # router (+ email-log), service (notify, run_reminders), repository, models, schemas
 │   │   ├── workspace/            # summary router
 │   │   └── core/                 # audit, concurrency, config, database, enums, exceptions, schemas, storage
-│   ├── alembic/versions/         # 0001 … 0008
+│   ├── alembic/versions/         # 0001 … 0009
 │   ├── data/erp_suppliers.json   # simulated ERP supplier master
 │   ├── scripts/export_openapi.py # writes docs/openapi.yaml
 │   ├── seed.py                   # demo data (today = 28 Nov 2026)
 │   └── tests/                    # pytest (async client, frozen clock)
 ├── frontend/src/
-│   ├── api/                      # client.ts (apiFetch, withRequestConcurrency), auth, contracts, suppliers, users
+│   ├── api/                      # client.ts (apiFetch, withRequestConcurrency), auth, contracts, notifications, suppliers, users
 │   ├── components/
 │   │   ├── common/               # FieldError, ModalShell, PaginationBar, SearchBar, SearchableSelect, StatusTiles
 │   │   ├── contracts/            # ActivityFeed, ApprovalsPanel, ContractDetail, ContractList, DocumentViewer,
 │   │   │                         # EditContractModal, UploadVersionModal, ManageApproversModal, CreateContractWizard/
-│   │   ├── layout/               # ProfileMenu, Sidebar
+│   │   ├── layout/               # NotificationBell, ProfileMenu, Sidebar
 │   │   ├── suppliers/            # ErpLookupPanel, QuickSupplierModal, SuppliersView
 │   │   └── users/                # UserModal, UsersView
-│   ├── pages/                    # LoginPage, WorkspacePage
+│   ├── pages/                    # EmailLogPage, LoginPage, WorkspacePage
 │   ├── utils/                    # concurrency, countries, docxPreview, format, navigation, useDebouncedValue, validation
 │   └── test/                     # Vitest + Testing Library
 ├── postman/                      # Northstar-MVP1.postman_collection.json
@@ -220,7 +223,7 @@ nothstarsuppliermgmt/
 ## 2. Database design
 
 Tables, columns, constraints, the Mermaid ER diagram and the seed data are in [05-Data-Model.md](05-Data-Model.md).
-In short: eight tables in schema `northstar`; versions and approvals hang off contracts; document bytes are separate;
+In short: ten tables in schema `northstar` (incl. `notifications` and the append-only `email_log`, CC-03); versions and approvals hang off contracts; document bytes are separate;
 audit events are append-only (trigger + grants); `idempotency_keys` stores replayable responses.
 
 **Why there is no DELETE:** nothing in the audit trail may disappear (Q60, Q61). Suppliers and users are deactivated;
@@ -242,7 +245,8 @@ lists `{items, page, size, total}`, one error envelope, `ETag` on every entity r
   file, clause and version (Q66–Q69).
 - **MCP:** tools such as `list_due_renewals`, `get_contract`, `create_review_task` calling the same services through
   the same dependencies; a person confirms sensitive actions (Week 8 brief slide 7, Q72, Q73).
-- **Review UI and renewal workflow (MVP2):** UI behind **Review contract**, renewal/exit decision records, alerts.
+- **Review UI and renewal workflow (MVP2):** UI behind **Review contract**, renewal/exit decision records. (In-app alerts and a simulated email log arrived with CC-03.)
 - **Real ERP adapter** replacing `MockErpAdapter` (OD-5).
+- **Real email / Teams delivery and a scheduler** behind the `notifications` service boundary (V2 of CC-03).
 
 See [10-Real-Simulated-Backlog.md](10-Real-Simulated-Backlog.md) for the full list.

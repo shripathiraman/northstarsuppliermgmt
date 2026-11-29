@@ -16,6 +16,7 @@ All diagrams are Mermaid and render on GitHub. Business rules (BR-n) are in [01-
 | F9 | Duplicate check (visibility-safe) |
 | F10 | ERP supplier lookup incl. outage |
 | F11 | Confidential access decision |
+| F12 | Notifications, reminders and escalation (CC-03) |
 
 ## F1. MVP1 at a glance – how data gets in and how users see it
 
@@ -289,4 +290,36 @@ flowchart TD
     E -->|Yes| OK
     E -->|No| NO
     NO --> F[Lists / search / counts: omitted<br/>Direct ID: 404 CONTRACT_NOT_FOUND + PERMISSION_DENIED audit]
+```
+
+## F12. Notifications, reminders and escalation (CC-03)
+
+[ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md). ACs AC-12.1–12.9. Every "notify" writes an
+in-app row (`notifications`) and a `SIMULATED` row (`email_log`) in the same transaction; both skip silently when
+`(recipient, dedupe_key)` already exists.
+
+```mermaid
+flowchart TD
+    subgraph Events["Domain events (inside the write transaction)"]
+        E1[PUT /contracts/id/approvers<br/>adds approver with PENDING] --> N1[Notify approver<br/>APPROVAL_ASSIGNED]
+        E2[POST …/approvers/decision<br/>RETURNED] --> N2[Notify contract owner<br/>CONTRACT_RETURNED + note]
+    end
+
+    subgraph Runner["POST /notifications/run-reminders (Procurement / Admin)"]
+        R0([today = Europe/Luxembourg]) --> R1[Non-expired contracts with<br/>0–90 days to notice deadline]
+        R1 --> R2{Tightest threshold<br/>crossed: 30 / 60 / 90}
+        R2 --> R3[Notify owner + next-action owner<br/>NOTICE_REMINDER_n<br/>key: contract + notice_deadline]
+        R0 --> M{Monday?}
+        M -->|No| DONE
+        M -->|Yes| R4[For each active Procurement / Admin user:<br/>visible contracts that are At risk<br/>or have an overdue review]
+        R4 --> R5[Notify ESCALATION<br/>key: contract + ISO week]
+        R3 --> DONE([Audit REMINDERS_RUN<br/>return summary counts])
+        R5 --> DONE
+    end
+
+    N1 --> UI
+    N2 --> UI
+    R3 --> UI
+    R5 --> UI
+    UI["Header bell: unread badge, list,<br/>open contract, Mark as read (If-Match), Mark all as read<br/>Email log page: own emails / Admin all visible"]
 ```

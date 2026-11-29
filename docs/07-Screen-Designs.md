@@ -30,6 +30,8 @@ unless stated.
 - [ ] `11-erp-outage.png` (optional) – same with `ERP_MOCK_FAIL=true`: error and **Retry**.
 - [ ] `12-suppliers-unverified.png` – Suppliers table with one supplier created without ERP reference, showing **Unverified**.
 - [ ] `13-users.png` – Users screen, signed in as **Admin**.
+- [ ] `14-notifications.png` – bell panel open as **Tom** after Admin ran reminders (30-day reminder for NS-2026-0002).
+- [ ] `15-email-log.png` – Simulated Email Log as **Admin** with the Run reminders summary shown.
 
 ## Screens
 
@@ -47,6 +49,8 @@ unless stated.
 | S10 | Supplier register + ERP lookup | Simulated ERP lookup, outage + Retry, manual entry | US-7 | AC-7.29, AC-7.30 | [suppliers.md](../design-system/northstar/pages/suppliers.md) |
 | S11 | Suppliers | Directory with Unverified badge, activate/deactivate | US-7 | AC-7.31 | suppliers.md |
 | S12 | Users (Admin) | User search, filters, create/edit, activate/deactivate | US-11 | AC-11.1 | [users.md](../design-system/northstar/pages/users.md) |
+| S13 | Notifications panel (header bell) | Unread badge, newest 20 notifications, open contract, Mark as read / Mark all as read | US-12 | AC-12.7 | workspace.md |
+| S14 | Simulated Email Log | Paged table of simulated emails (own; Admin all visible); Run reminders for Procurement/Admin | US-12 | AC-12.8 | [email-log.md](../design-system/northstar/pages/email-log.md) |
 
 ### S2 · Workspace – layout
 
@@ -56,7 +60,17 @@ unless stated.
   **Continue setup** (Procurement/Admin), **View source**, greyed-out **Review contract** ("Coming in MVP2"); the legacy
   SharePoint link as a small "reference only" note.
 - **Right:** approvals (with **Manage approvers** for Procurement/Admin) and activity.
-- **Sidebar:** Workspace, Contract Creation (Procurement/Admin), Suppliers, Users (Admin only).
+- **Sidebar:** Workspace, Contract Creation (Procurement/Admin), Suppliers, Email log, Users (Admin only).
+- **Header (right):** notification bell (S13) then the profile button.
+
+### S13–S14 · Notifications and Simulated Email Log (CC-03)
+
+The bell (`components/layout/NotificationBell.tsx`) is a 36 px square button matching the profile button, with a
+destructive-token badge (9+ cap) and the accessible name "Notifications, N unread". Its panel is a non-modal
+`role="dialog"` (Escape / outside click close, focus returns to the bell): event icon + label chip, title (bold when
+unread), two-line body, time, contract reference link, per-row **Mark as read**, header **Mark all as read**
+(disabled when nothing is unread), footer **View email log**. It polls every 60 s. The Email Log page
+(`pages/EmailLogPage.tsx`) follows the Users table pattern. Flow [F12](06-Flows.md#f12-notifications-reminders-and-escalation-cc-03).
 
 ### S6–S8 · Maintenance dialogs
 

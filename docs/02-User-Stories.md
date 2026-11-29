@@ -31,6 +31,7 @@ Each story links to its section in [03-Acceptance-Criteria.md](03-Acceptance-Cri
 | US-9 | Document Versions (UI + API) | Procurement coordinator | P0 | M | US-8 |
 | US-10 | Approver Management (UI + API) | Procurement coordinator | P0 | S | US-8 |
 | US-11 | Admin User Management (UI + API) | Admin | P1 | M | US-1 |
+| US-12 | Notifications, renewal reminders and simulated email log (CC-03) | Any internal user; Procurement & Admin for escalation | P1 | M | US-10, US-2 |
 
 Build order: US-7 → US-8 → US-9 / US-10 → US-1 → US-3 → US-2 → US-4 → US-5 → US-6
 
@@ -491,3 +492,22 @@ See [03-Acceptance-Criteria.md – US-11 Admin user management and email validat
 ### Out of Scope
 
 - Self-service password reset, SSO / corporate IdP integration.
+
+---
+
+## US-12: Notifications, renewal reminders and simulated email log (CC-03)
+
+**As an** approver, contract owner or Procurement / Admin user, **I want** to be told in the app (and by a simulated email) when a review is assigned to me, when my contract is returned, when a notice deadline is 90 / 60 / 30 days away, and – for Procurement and Admin – every Monday while a contract is at risk or a review is overdue, **so that** I act before the notice deadline instead of watching the tiles.
+
+### Acceptance Criteria
+
+See [03-Acceptance-Criteria.md – US-12 In-app notifications and simulated email log (CC-03)](03-Acceptance-Criteria.md#us-12-in-app-notifications-and-simulated-email-log-cc-03). Acceptance criteria live only there ([ADR-0007](adr/0007-acceptance-criteria-single-source.md)).
+
+### Technical Notes
+
+- Endpoints: `GET /api/v1/notifications`, `POST /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all`, `POST /api/v1/notifications/run-reminders`, `GET /api/v1/email-log`.
+- UI: `NotificationBell` in the header; `EmailLogPage` from the sidebar. Decision: [ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md).
+
+### Out of Scope
+
+- Real email / Teams delivery, notification preferences and digests, a background scheduler, delegation routing (V2).

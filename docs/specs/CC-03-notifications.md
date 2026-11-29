@@ -1,6 +1,6 @@
 # CC-03 – In-App Notifications and Simulated Email Log (V1)
 
-> **Status:** Draft — awaiting product owner approval
+> **Status:** Built — 29 Nov 2026 (implementation requested by the product owner; decisions confirmed 29 Nov 2026)
 
 > **How to run this in Claude Code (from the repo root `D:\nothstarsuppliermgmt`):**
 >
@@ -22,16 +22,41 @@
 
 | ID | Status | Commit | Notes |
 |---|---|---|---|
-| T0 | Pending | — | Alembic migration + ORM models (`notifications`, `email_log`) |
-| T1 | Pending | — | Notification & email log repository, service, and domain event hooks |
-| T2 | Pending | — | 90 / 60 / 30-day milestone reminders & Monday escalation job/endpoint |
-| T3 | Pending | — | REST API endpoints (`notifications`, `email-log`, `run-reminders`) + OpenAPI export |
-| T4 | Pending | — | Frontend header bell, notifications dropdown/list, mark read / mark all read |
-| T5 | Pending | — | Frontend Simulated Email Log page/table (Admin all, user own) |
-| T6 | Pending | — | Documentation & ADR-0010 updates (`03`, `04`, `05`, `06`, `07`, `08`, `10`, `README`, `CHANGELOG`) |
+| T0 | Done | `14002bc` | Migration `0009_notifications_and_email_log` (reversible; grants: `email_log` append-only) + ORM models; audit actions `REMINDERS_RUN`, `NOTIFICATION_READ` |
+| T1 | Done | `2cff59d` | Repository (`ON CONFLICT DO NOTHING` dedupe, visibility-scoped reads), `notify()`, hooks in `approver_service` |
+| T2 | Done | `827e274` | `run_reminders`: tightest 90/60/30 threshold once per contract + notice deadline; Monday escalation per ISO week |
+| T3 | Done | `950e193`, `f58b547` | Endpoints + OpenAPI export; tests made independent of existing dev data in the fix commit |
+| T4 | Done | `8abaf22` | `NotificationBell` in the header |
+| T5 | Done | `4158562` | `EmailLogPage`, sidebar entry **Email log**, route `/email-log` |
+| T6 | Done | see `git log` | `02`, `03` (US-12, AC-12.1–12.9), `04`, `05`, `06` (F12), `07` (S13/S14), `08`, `09`, `10`, `00` (OD-6 closed), ADR-0010, design-system `email-log.md` + `workspace.md`, Postman folder 7, README, CHANGELOG |
 
-**Deviations from this spec** – None yet.  
-**Verification** – Pending implementation.
+**Deviations from this spec / clarifications made while building**
+- **Milestone recipients and burst rule** (S3 did not name them): reminders go to the contract owner and the
+  next-action owner. If a contract has already crossed several thresholds at its first run, only the tightest fires
+  (a 19-day contract gets the 30-day reminder, not three). The dedupe key includes `notice_deadline`, so a changed
+  deadline can remind again.
+- **"Overdue review"** (S4) = a `PENDING`/`IN_REVIEW` approval whose `due_date` is before today. **At risk** includes a
+  passed notice deadline on a non-expired contract (BR-3). Escalation recipients = active PROCUREMENT and ADMIN users
+  **who can see the contract** (D4).
+- **"Approver assigned (PENDING)"** (S2a) = an approver newly added with status `PENDING`. Approvals reset to
+  `PENDING` by a new document version are not notified in V1.
+- **Extra AC-12.9** (run-reminders is Procurement/Admin only, `403` + `PERMISSION_DENIED`), plus a **Run reminders**
+  button on the Email log page for Procurement/Admin, because no scheduler exists in V1.
+- **Audit:** `NOTIFICATION_READ` is recorded for mark-read and read-all (CLAUDE.md "every write is audited");
+  `REMINDERS_RUN` records each run's summary.
+- **Not built:** the optional startup reminder check (§2 Out of scope) – the endpoint/button is the only trigger.
+  `run-reminders` accepts no `Idempotency-Key`; `dedupe_key` makes it idempotent.
+- **Email log table:** `to_user_id` is shown as the tooltip of the *To* (email) cell and `id` is shortened to
+  8 characters with the full UUID in the tooltip, to keep the table readable.
+
+**Verification** (29 Nov 2026, local PostgreSQL, seed data):
+- `alembic upgrade head` → `downgrade -1` → `upgrade head` clean.
+- Backend `ruff` clean; `pytest` **78 passed** (14 new in `tests/test_notifications.py`).
+- Frontend `typecheck` and `lint` clean; `vitest` **90 passed** (12 new in `src/test/notifications.test.tsx`).
+  One full-suite run had a single failure that did not reproduce in three later full runs or four runs of the new
+  file (likely a timing flake under load; the failing test was not captured).
+- OpenAPI regenerated. **Not done:** Newman run (writes to the dev DB) and a manual browser check at
+  375/768/1024/1440 px; screenshots `14-notifications.png` / `15-email-log.png` still to capture.
 
 ---
 

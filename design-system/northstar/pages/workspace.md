@@ -38,7 +38,12 @@
 
 ## Page-Specific Components
 
-- No unique components for this page
+- **Notification bell** (`layout/NotificationBell.tsx`, CC-03): header, left of the profile button, same 36 px
+  bordered square. Unread badge uses `--color-destructive` / `--color-on-destructive`, capped at "9+", `aria-hidden`
+  (the button name carries the count: "Notifications, N unread"). Panel: `z-30` (same layer as the profile popover),
+  `w-88` capped at `100vw - 2rem`, list max height `min(28rem, 70vh)`; non-modal `role="dialog"` closed by Escape or an
+  outside click with focus returned to the bell. Unread rows: bold title, light accent tint, `sr-only` "Unread:" prefix.
+  Clicking the contract reference filters the list by that reference and selects the contract.
 
 ---
 

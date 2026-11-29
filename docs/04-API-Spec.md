@@ -68,6 +68,21 @@ ERP record. `ERP_MOCK_FAIL=true` simulates an outage.
 | PUT | `/contracts/{contract_id}/approvers` | Diff-update the approver list; decided approvers locked; audited `APPROVERS_ASSIGNED` with full before/after | write + visible | IM, IK | US-10 |
 | POST | `/contracts/{contract_id}/approvers/decision` | Signed-in approver records `DONE` or `RETURNED` (optional `note`, `expected_version_id`); all `DONE` promotes the latest draft to `APPROVED`; audited `APPROVAL_DECIDED` / `VERSION_APPROVED` | assigned approver | IM?, IK | US-10 |
 
+### Notifications and simulated email log (CC-03)
+
+| Method | Path | Purpose | Roles | Headers | Story |
+|---|---|---|---|---|---|
+| GET | `/notifications?unread_only=&page=&size=` | Caller's notifications, newest first, plus `unread_count`; rows about contracts the caller can no longer see are hidden | any (own only) | – | US-12 |
+| POST | `/notifications/{notification_id}/read` | Mark one notification read (`version` + 1, `ETag`); audited `NOTIFICATION_READ` | any (own only) | IM | US-12 |
+| POST | `/notifications/read-all` | Mark all visible unread notifications read → `{ "updated": n }`; audited `NOTIFICATION_READ` | any (own only) | – | US-12 |
+| POST | `/notifications/run-reminders` | Create due 90/60/30 reminders and (Mondays, Europe/Luxembourg) escalations; idempotent through `dedupe_key`; returns the run summary; audited `REMINDERS_RUN` | write | – | US-12 |
+| GET | `/email-log?page=&size=` | Simulated outbound emails (`status: SIMULATED`): ADMIN sees all visible rows, others only `to_user_id` = themselves | any | – | US-12 |
+
+Notification rules ([ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md)): assigning a `PENDING`
+approver (`PUT …/approvers`) and a `RETURNED` decision write the notification and the email row in the same
+transaction as the change, so an idempotent replay never sends twice. `run-reminders` takes no body and no
+`Idempotency-Key`; repeating it on the same day or ISO week adds nothing.
+
 `GET /health` (no auth) returns `{"status": "ok"}`.
 
 ## 2. Concurrency and retries
@@ -77,7 +92,7 @@ Rules in [ADR-0008](adr/0008-optimistic-locking-and-idempotency.md); helpers in 
 | Header | Direction | Rule |
 |---|---|---|
 | `ETag` | response | Strong ETag of the entity's integer `version`, e.g. `"3"`; also returned as `version` in the body. Exposed to the browser via CORS |
-| `If-Match` | request | Required on every update marked **IM** (`"3"` or `3`). Missing → `428 IF_MATCH_REQUIRED`; malformed → `422 INVALID_IF_MATCH`; stale → `409 STALE_CONTRACT_VERSION` / `STALE_SUPPLIER_VERSION` / `STALE_USER_VERSION` |
+| `If-Match` | request | Required on every update marked **IM** (`"3"` or `3`). Missing → `428 IF_MATCH_REQUIRED`; malformed → `422 INVALID_IF_MATCH`; stale → `409 STALE_CONTRACT_VERSION` / `STALE_SUPPLIER_VERSION` / `STALE_USER_VERSION` / `STALE_NOTIFICATION_VERSION` |
 | `Idempotency-Key` | request | Optional on mutating calls (**IK**), 1–128 characters. Stored per user + method + path for 24 h. Same key + same payload → stored response replayed; same key + different payload → `409 IDEMPOTENCY_KEY_REUSED` |
 | `Idempotency-Replayed: true` | response | The response is a replay of an earlier identical request |
 
@@ -103,12 +118,13 @@ new code.
 | 404 | `VERSION_NOT_FOUND` | Version ID not found on this contract | `contracts/version_service.py` |
 | 404 | `FILE_NOT_FOUND` | Version exists but its stored bytes are missing ("Document unavailable – contact Procurement") | `contracts/version_service.py` |
 | 404 | `ERP_REFERENCE_NOT_FOUND` | `GET /erp/suppliers/{ref}` – no such ERP record | `suppliers/erp_router.py` |
+| 404 | `NOTIFICATION_NOT_FOUND` | Notification does not exist, belongs to another user, or its contract is no longer visible (audited `PERMISSION_DENIED` when it exists) | `notifications/service.py` |
 
 ### 409 Conflict
 
 | Code | Meaning | Raised in |
 |---|---|---|
-| `STALE_CONTRACT_VERSION`, `STALE_SUPPLIER_VERSION`, `STALE_USER_VERSION` | `If-Match` does not match the current version; reload and retry | `contracts/`, `suppliers/service.py`, `users/service.py` |
+| `STALE_CONTRACT_VERSION`, `STALE_SUPPLIER_VERSION`, `STALE_USER_VERSION`, `STALE_NOTIFICATION_VERSION` | `If-Match` does not match the current version; reload and retry | `contracts/`, `suppliers/service.py`, `users/service.py`, `notifications/service.py` |
 | `IDEMPOTENCY_KEY_REUSED` | Same `Idempotency-Key` with a different payload | `core/concurrency.py` |
 | `DOCUMENT_CHANGED` | Decision sent for a document version that is no longer the latest (`expected_version_id`) | `contracts/approver_service.py` |
 | `DECIDED_APPROVER_LOCKED` | Tried to remove an approver who already decided (`DONE`/`RETURNED`) | `contracts/approver_service.py` |
@@ -287,7 +303,7 @@ If-Match: "2"
 ## 5. Postman collection
 
 [`postman/Northstar-MVP1.postman_collection.json`](../postman/Northstar-MVP1.postman_collection.json) – folders
-Auth, Suppliers, Contracts, Versions, Approvers, Workspace. Every PATCH/PUT reads the current `ETag` in a
+Auth, Suppliers, Contracts, Versions, Approvers, Workspace, Notifications (CC-03). Every PATCH/PUT reads the current `ETag` in a
 pre-request script and sends `If-Match`. Run with Newman as described in [09-Test-Evidence.md](09-Test-Evidence.md).
 
 ## 6. Implementation notes (FastAPI)

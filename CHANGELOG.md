@@ -4,7 +4,32 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
-## [Unreleased] – CC-02 documentation maintenance – 2026-11-29
+## [Unreleased] – CC-03 in-app notifications and simulated email log – 2026-11-29
+
+Spec: [docs/specs/CC-03-notifications.md](docs/specs/CC-03-notifications.md) · Decision:
+[ADR-0010](docs/adr/0010-notifications-in-app-and-simulated-email.md) · Closes OD-6.
+
+### Added
+- Migration `0009_notifications_and_email_log`: tables `notifications` and append-only `email_log`
+  (unique `(recipient, dedupe_key)`), audit actions `REMINDERS_RUN` and `NOTIFICATION_READ`.
+- `backend/app/notifications/` (router, service, repository, models, schemas). Notifications plus a `SIMULATED`
+  email row when a `PENDING` approver is assigned or a contract is `RETURNED`.
+- `POST /notifications/run-reminders` (Procurement/Admin): 90/60/30-day notice reminders once per threshold to the
+  owner and next-action owner; Monday escalation of At-risk / overdue-review contracts to Procurement & Admin once
+  per ISO week. Idempotent through `dedupe_key`.
+- `GET /notifications`, `POST /notifications/{id}/read` (`If-Match`, `409 STALE_NOTIFICATION_VERSION`),
+  `POST /notifications/read-all`, `GET /email-log` (Admin all visible, others own); `404 NOTIFICATION_NOT_FOUND`.
+- Header notification bell with unread badge, list, one-click contract link, Mark as read / Mark all as read.
+- Simulated Email Log page (`/email-log`, all roles) with Run reminders for Procurement/Admin.
+- US-12 with AC-12.1–12.9; 14 pytest and 12 Vitest tests; Postman folder "7. Notifications (CC-03)";
+  flow F12; screens S13/S14; `design-system/northstar/pages/email-log.md`.
+
+### Security
+- All notification and email-log reads apply `visibility_predicate` (incl. confidential); escalation recipients
+  are filtered by it, so Procurement is never notified about confidential contracts it cannot see. Reading
+  another user's notification is audited as `PERMISSION_DENIED`.
+
+## [CC-02] – documentation maintenance – 2026-11-29
 
 Spec: [docs/specs/CC-02-documentation-maintenance.md](docs/specs/CC-02-documentation-maintenance.md).
 
