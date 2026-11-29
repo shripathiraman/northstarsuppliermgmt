@@ -240,6 +240,6 @@ Each item needs a decision before it is built. Until then the current behaviour 
 | ~~OD-6~~ | ~~**Notification channel**~~ – **closed 29 Nov 2026**: in-app notifications + simulated email log; 90/60/30 reminders once per threshold; Monday escalation to Procurement & Admin ([ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md), CC-03) | Built (US-12) | Q76, Q81 | Business owner |
 | OD-7 | **At risk measured from the notice deadline or the expiry date** | Notice deadline (BR-3) | [01-PRD.md](01-PRD.md) Open Questions | Business owner |
 | OD-8 | **Business "today" in Europe/Luxembourg** – confirm the time zone | `Europe/Luxembourg` (BR-2) | [01-PRD.md](01-PRD.md) Open Questions | Procurement product owner |
-| OD-9 | **Visibility fallback when `VISIBILITY_MODE` is not set** – the code falls back to `ALL`; `.env.example` sets `SCOPED` | Depends on deployment configuration | `backend/app/auth/config.py`, [ADR-0001](adr/0001-visibility-scoped-and-confidential.md) | Engineering, confirmed by the product owner |
+| ~~OD-9~~ | ~~**Visibility fallback when `VISIBILITY_MODE` is not set**~~ – **closed 29 Nov 2026**: `AuthSettings.visibility_mode` in `backend/app/auth/config.py` defaults to `SCOPED` when `VISIBILITY_MODE` is unset ([ADR-0001](adr/0001-visibility-scoped-and-confidential.md)) | `SCOPED` default in code and `.env.example` | `backend/app/auth/config.py`, [ADR-0001](adr/0001-visibility-scoped-and-confidential.md) | Engineering, confirmed by the product owner |
 
 Closed decisions are recorded as ADRs in [adr/](adr/).

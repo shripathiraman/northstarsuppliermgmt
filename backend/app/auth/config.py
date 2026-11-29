@@ -18,7 +18,7 @@ class AuthSettings(BaseSettings):
         extra="ignore",
     )
 
-    visibility_mode: Literal["ALL", "SCOPED"] = "ALL"
+    visibility_mode: Literal["ALL", "SCOPED"] = "SCOPED"
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 15

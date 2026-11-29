@@ -3,7 +3,7 @@
 from freezegun import freeze_time
 from sqlalchemy import select
 
-from app.auth.config import get_auth_settings
+from app.auth.config import AuthSettings, get_auth_settings
 from app.contracts.models import Contract, ContractVersion
 
 
@@ -131,3 +131,10 @@ async def test_visibility_mode_scoped_counts_and_404(client, db_session, auth_he
     r_search = await client.get("/api/v1/contracts?q=meridian", headers=daniel_hdr)
     assert r_search.status_code == 200
     assert r_search.json()["total"] == 0
+
+
+def test_visibility_mode_defaults_to_scoped(monkeypatch):
+    """OD-9: AuthSettings falls back to SCOPED when VISIBILITY_MODE is unset."""
+    monkeypatch.delenv("VISIBILITY_MODE", raising=False)
+    settings = AuthSettings(_env_file=None, jwt_secret_key="test-secret")
+    assert settings.visibility_mode == "SCOPED"

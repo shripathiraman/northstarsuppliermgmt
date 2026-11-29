@@ -99,7 +99,7 @@ Copy `backend/.env.example` to `backend/.env` and verify values:
 
 - `ADMIN_DATABASE_URL`: PostgreSQL URL as `fde` (used by Alembic migrations and `seed.py`)
 - `DATABASE_URL`: PostgreSQL URL as least-privilege `northstar_app` role (used by FastAPI at runtime; `INSERT`/`SELECT` only on `audit_events` and `contract_version_files`)
-- `VISIBILITY_MODE`: `SCOPED` (MVP1 default – set it explicitly; the code falls back to `ALL` if it is missing) or `ALL`. Under `SCOPED`, users see contracts they own, approve, created, or hold the next action on; `PROCUREMENT` sees all non-confidential contracts; `ADMIN` can read all contracts including confidential ones ([ADR-0001](docs/adr/0001-visibility-scoped-and-confidential.md)).
+- `VISIBILITY_MODE`: `SCOPED` (MVP1 default, including when unset) or `ALL`. Under `SCOPED`, users see contracts they own, approve, created, or hold the next action on; `PROCUREMENT` sees all non-confidential contracts; `ADMIN` can read all contracts including confidential ones ([ADR-0001](docs/adr/0001-visibility-scoped-and-confidential.md)).
 - `ERP_MOCK_FAIL`: `false` by default; `true` simulates an ERP outage for the demo.
 - `JWT_EXPIRE_MINUTES`: `15` (`900` seconds)
 - `BUSINESS_TIMEZONE`: `Europe/Luxembourg`

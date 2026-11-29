@@ -31,8 +31,7 @@ parallel ([01-PRD.md](../01-PRD.md) BR-7).
   (Q59, Q68, Q73).
 - Division-level visibility (Q58 "business owner sees contracts for their division") is **not** implemented –
   contracts have no division. Open decision OD-2 in [00](../00-Discovery-and-Problem.md#6-open-decisions).
-- The code fallback in `backend/app/auth/config.py` is `ALL` when the variable is missing, so every deployment must
-  set `VISIBILITY_MODE=SCOPED` explicitly (OD-9).
+- The code fallback in `backend/app/auth/config.py` is `SCOPED` when `VISIBILITY_MODE` is unset (closing OD-9).
 - Proven by AC-1.4–1.6, AC-1.13–1.18, AC-4.19, AC-8.55 and `backend/tests/test_auth_and_visibility.py`,
   `backend/tests/test_confidential_contracts.py`.
 
