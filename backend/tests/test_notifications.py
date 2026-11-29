@@ -8,6 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.contracts.models import Contract
+from app.core.audit import AuditEvent
+from app.core.enums import AuditAction
 from app.notifications import service as notification_service
 from app.notifications.models import EmailLog, Notification
 from app.users.models import User
@@ -224,3 +226,194 @@ async def test_ac_12_6_escalation_respects_confidential_visibility(db_session):
         select(EmailLog).where(EmailLog.to_user_id == meera.id, EmailLog.contract_id == c7.id)
     )
     assert list(meera_c7) == []
+
+
+# ---------------------------------------------------------------- API (T3)
+
+
+async def _run_reminders_as_admin(client, auth_headers):
+    resp = await client.post(
+        "/api/v1/notifications/run-reminders", headers=auth_headers("admin@northstar.test")
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+async def test_ac_12_3_run_reminders_endpoint_is_idempotent_and_audited(
+    client, db_session, auth_headers
+):
+    """AC-12.3: POST run-reminders (Procurement/Admin) returns a summary, dedupes, and is audited."""
+    meera = await _user(db_session, "meera.iyer@northstar.test")
+    hdr = auth_headers("meera.iyer@northstar.test")
+
+    first = await client.post("/api/v1/notifications/run-reminders", headers=hdr)
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["run_date"] == "2026-11-28"
+    assert body["is_monday"] is False
+    assert body["milestone_notifications"] > 0
+
+    second = await client.post("/api/v1/notifications/run-reminders", headers=hdr)
+    assert second.status_code == 200
+    assert second.json()["milestone_notifications"] == 0
+    assert second.json()["emails_logged"] == 0
+
+    runs = await db_session.scalars(
+        select(AuditEvent).where(
+            AuditEvent.action == AuditAction.REMINDERS_RUN, AuditEvent.actor_user_id == meera.id
+        )
+    )
+    assert len(list(runs)) == 2
+
+
+async def test_ac_12_3_run_reminders_forbidden_for_business_owner(client, db_session, auth_headers):
+    """AC-12.3 (S): Non Procurement/Admin roles get 403 and a PERMISSION_DENIED audit event."""
+    kavya = await _user(db_session, "kavya.rao@northstar.test")
+    resp = await client.post(
+        "/api/v1/notifications/run-reminders", headers=auth_headers("kavya.rao@northstar.test")
+    )
+    assert resp.status_code == 403
+    assert resp.json()["error"]["code"] == "FORBIDDEN"
+    denied = await db_session.scalars(
+        select(AuditEvent).where(
+            AuditEvent.action == AuditAction.PERMISSION_DENIED, AuditEvent.actor_user_id == kavya.id
+        )
+    )
+    assert len(list(denied)) == 1
+
+
+async def test_ac_12_5_mark_read_requires_if_match_and_bumps_version(
+    client, db_session, auth_headers
+):
+    """AC-12.5: mark-read needs If-Match (428 missing, 409 stale) and increments version."""
+    tom_hdr = auth_headers("tom.becker@northstar.test")
+    await _run_reminders_as_admin(client, auth_headers)
+
+    listing = await client.get("/api/v1/notifications", headers=tom_hdr)
+    assert listing.status_code == 200, listing.text
+    data = listing.json()
+    assert data["unread_count"] == data["total"] >= 1
+    item = data["items"][0]
+    assert item["read_at"] is None and item["version"] == 1
+    assert item["contract_ref"].startswith("NS-2026-")
+
+    url = f"/api/v1/notifications/{item['id']}/read"
+    missing = await client.post(url, headers=tom_hdr)
+    assert missing.status_code == 428
+    assert missing.json()["error"]["code"] == "IF_MATCH_REQUIRED"
+
+    stale = await client.post(url, headers={**tom_hdr, "If-Match": '"7"'})
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "STALE_NOTIFICATION_VERSION"
+
+    ok = await client.post(url, headers={**tom_hdr, "If-Match": '"1"'})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["version"] == 2 and ok.json()["read_at"] is not None
+    assert ok.headers["ETag"] == '"2"'
+
+    after = (await client.get("/api/v1/notifications", headers=tom_hdr)).json()
+    assert after["unread_count"] == data["unread_count"] - 1
+
+    reads = await db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == AuditAction.NOTIFICATION_READ)
+    )
+    assert len(list(reads)) == 1
+
+
+async def test_ac_12_5_read_all_marks_every_unread_notification(client, db_session, auth_headers):
+    """AC-12.5: read-all marks all visible unread notifications read and reports the count."""
+    kavya_hdr = auth_headers("kavya.rao@northstar.test")
+    await _run_reminders_as_admin(client, auth_headers)
+    before = (await client.get("/api/v1/notifications", headers=kavya_hdr)).json()
+    assert before["unread_count"] >= 3
+
+    resp = await client.post("/api/v1/notifications/read-all", headers=kavya_hdr)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["updated"] == before["unread_count"]
+
+    after = (await client.get("/api/v1/notifications", headers=kavya_hdr)).json()
+    assert after["unread_count"] == 0
+    assert all(i["read_at"] is not None and i["version"] == 2 for i in after["items"])
+    unread_only = await client.get("/api/v1/notifications?unread_only=true", headers=kavya_hdr)
+    assert unread_only.json()["items"] == []
+
+
+async def test_ac_12_6_cannot_read_other_users_notification(client, db_session, auth_headers):
+    """AC-12.6: another user's notification is 404 NOTIFICATION_NOT_FOUND and audited."""
+    await _run_reminders_as_admin(client, auth_headers)
+    tom_item = (
+        await client.get("/api/v1/notifications", headers=auth_headers("tom.becker@northstar.test"))
+    ).json()["items"][0]
+    sofia = await _user(db_session, "sofia.marques@northstar.test")
+
+    resp = await client.post(
+        f"/api/v1/notifications/{tom_item['id']}/read",
+        headers={**auth_headers("sofia.marques@northstar.test"), "If-Match": '"1"'},
+    )
+    assert resp.status_code == 404
+    assert resp.json()["error"]["code"] == "NOTIFICATION_NOT_FOUND"
+    denied = await db_session.scalars(
+        select(AuditEvent).where(
+            AuditEvent.action == AuditAction.PERMISSION_DENIED, AuditEvent.actor_user_id == sofia.id
+        )
+    )
+    assert len(list(denied)) == 1
+
+
+async def test_ac_12_6_notifications_hidden_when_contract_not_visible(
+    client, db_session, auth_headers
+):
+    """AC-12.6: notifications/emails about a confidential contract the user cannot see are hidden."""
+    meera = await _user(db_session, "meera.iyer@northstar.test")
+    c7 = await _contract(db_session, "NS-2026-0007")  # confidential; Meera not assigned
+    await notification_service.notify(
+        db_session,
+        meera,
+        contract=c7,
+        event_type="ESCALATION",
+        title="Escalation: NS-2026-0007",
+        body="secret",
+        dedupe_key="test-hidden",
+    )
+    await db_session.flush()
+
+    hdr = auth_headers("meera.iyer@northstar.test")
+    notes = (await client.get("/api/v1/notifications", headers=hdr)).json()
+    assert all(i["contract_id"] != str(c7.id) for i in notes["items"])
+    emails = (await client.get("/api/v1/email-log", headers=hdr)).json()
+    assert all(e["contract_id"] != str(c7.id) for e in emails["items"])
+
+    admin_emails = (
+        await client.get("/api/v1/email-log?size=100", headers=auth_headers("admin@northstar.test"))
+    ).json()
+    assert any(e["contract_id"] == str(c7.id) for e in admin_emails["items"])
+
+
+async def test_ac_12_6_email_log_admin_sees_all_non_admin_sees_own(client, db_session, auth_headers):
+    """AC-12.6: Admin sees all visible email log rows; non-admin only rows addressed to them."""
+    tom = await _user(db_session, "tom.becker@northstar.test")
+    await _run_reminders_as_admin(client, auth_headers)
+
+    own = await client.get("/api/v1/email-log", headers=auth_headers("tom.becker@northstar.test"))
+    assert own.status_code == 200, own.text
+    own_body = own.json()
+    assert own_body["total"] >= 1
+    assert {e["to_user_id"] for e in own_body["items"]} == {str(tom.id)}
+    first = own_body["items"][0]
+    assert first["status"] == "SIMULATED"
+    assert set(first) >= {
+        "id", "to_user_id", "to_email", "subject", "body_preview", "contract_id",
+        "event_type", "status", "dedupe_key", "created_at",
+    }
+
+    everyone = (
+        await client.get("/api/v1/email-log?size=100", headers=auth_headers("admin@northstar.test"))
+    ).json()
+    assert everyone["total"] > own_body["total"]
+    assert len({e["to_user_id"] for e in everyone["items"]}) > 1
+
+
+async def test_ac_12_6_notifications_require_authentication(client):
+    """AC-12.6 (S): anonymous calls are rejected with 401."""
+    assert (await client.get("/api/v1/notifications")).status_code == 401
+    assert (await client.get("/api/v1/email-log")).status_code == 401

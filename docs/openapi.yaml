@@ -1071,6 +1071,163 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/notifications:
+    get:
+      tags:
+      - Notifications
+      summary: List Notifications
+      description: List the signed-in user's notifications (newest first) with the unread count.
+      operationId: list_notifications_api_v1_notifications_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: unread_only
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Unread Only
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationListOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/notifications/read-all:
+    post:
+      tags:
+      - Notifications
+      summary: Read All Notifications
+      description: Mark every visible unread notification of the signed-in user as read.
+      operationId: read_all_notifications_api_v1_notifications_read_all_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadAllOut'
+      security:
+      - HTTPBearer: []
+  /api/v1/notifications/run-reminders:
+    post:
+      tags:
+      - Notifications
+      summary: Run Reminders
+      description: Create due 90/60/30 reminders and Monday escalations (idempotent; PROCUREMENT, ADMIN).
+      operationId: run_reminders_api_v1_notifications_run_reminders_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderRunOut'
+      security:
+      - HTTPBearer: []
+  /api/v1/notifications/{notification_id}/read:
+    post:
+      tags:
+      - Notifications
+      summary: Read Notification
+      description: Mark one notification as read (requires If-Match with the current version).
+      operationId: read_notification_api_v1_notifications__notification_id__read_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: notification_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Notification Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/email-log:
+    get:
+      tags:
+      - Notifications
+      summary: List Email Log
+      description: 'Simulated email log: Admin sees all visible rows, other users only their own.'
+      operationId: list_email_log_api_v1_email_log_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 25
+          title: Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResponse_EmailLogOut_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
     ActivityEventOut:
@@ -1743,6 +1900,69 @@ components:
       - status
       - expiry_date
       title: DuplicateCandidateOut
+    EmailLogOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        to_user_id:
+          type: string
+          format: uuid
+          title: To User Id
+        to_email:
+          type: string
+          title: To Email
+        subject:
+          type: string
+          title: Subject
+        body_preview:
+          type: string
+          title: Body Preview
+        contract_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Id
+        contract_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Contract Ref
+        event_type:
+          type: string
+          enum:
+          - APPROVAL_ASSIGNED
+          - CONTRACT_RETURNED
+          - NOTICE_REMINDER_90
+          - NOTICE_REMINDER_60
+          - NOTICE_REMINDER_30
+          - ESCALATION
+          title: Event Type
+        status:
+          type: string
+          const: SIMULATED
+          title: Status
+        dedupe_key:
+          type: string
+          title: Dedupe Key
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - to_user_id
+      - to_email
+      - subject
+      - body_preview
+      - event_type
+      - status
+      - dedupe_key
+      - created_at
+      title: EmailLogOut
     ErpSupplierOut:
       properties:
         erp_reference:
@@ -1846,6 +2066,93 @@ components:
       required:
       - text
       title: NextActionOut
+    NotificationListOut:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/NotificationOut'
+          type: array
+          title: Items
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        total:
+          type: integer
+          title: Total
+        unread_count:
+          type: integer
+          title: Unread Count
+      type: object
+      required:
+      - items
+      - page
+      - size
+      - total
+      - unread_count
+      title: NotificationListOut
+    NotificationOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        contract_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Id
+        contract_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Contract Ref
+        contract_title:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Contract Title
+        event_type:
+          type: string
+          enum:
+          - APPROVAL_ASSIGNED
+          - CONTRACT_RETURNED
+          - NOTICE_REMINDER_90
+          - NOTICE_REMINDER_60
+          - NOTICE_REMINDER_30
+          - ESCALATION
+          title: Event Type
+        title:
+          type: string
+          title: Title
+        body:
+          type: string
+          title: Body
+        read_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Read At
+        version:
+          type: integer
+          title: Version
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - event_type
+      - title
+      - body
+      - version
+      - created_at
+      title: NotificationOut
     PaginatedResponse_ContractListItemOut_:
       properties:
         items:
@@ -1869,6 +2176,29 @@ components:
       - size
       - total
       title: PaginatedResponse[ContractListItemOut]
+    PaginatedResponse_EmailLogOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/EmailLogOut'
+          type: array
+          title: Items
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - items
+      - page
+      - size
+      - total
+      title: PaginatedResponse[EmailLogOut]
     PaginatedResponse_SupplierOut_:
       properties:
         items:
@@ -1915,6 +2245,45 @@ components:
       - size
       - total
       title: PaginatedResponse[UserDetailOut]
+    ReadAllOut:
+      properties:
+        updated:
+          type: integer
+          title: Updated
+      type: object
+      required:
+      - updated
+      title: ReadAllOut
+    ReminderRunOut:
+      properties:
+        run_date:
+          type: string
+          format: date
+          title: Run Date
+        is_monday:
+          type: boolean
+          title: Is Monday
+        milestone_notifications:
+          type: integer
+          title: Milestone Notifications
+        escalation_notifications:
+          type: integer
+          title: Escalation Notifications
+        emails_logged:
+          type: integer
+          title: Emails Logged
+        duplicates_skipped:
+          type: integer
+          title: Duplicates Skipped
+      type: object
+      required:
+      - run_date
+      - is_monday
+      - milestone_notifications
+      - escalation_notifications
+      - emails_logged
+      - duplicates_skipped
+      title: ReminderRunOut
     SupplierCreate:
       properties:
         name:

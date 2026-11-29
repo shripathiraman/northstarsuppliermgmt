@@ -4,9 +4,10 @@ Every notification is written twice behind one call: an in-app row (real) and a 
 email_log row (Q81 - no SMTP in V1). Both are deduplicated by (recipient, dedupe_key).
 """
 
+import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import func, not_, or_, select
@@ -15,9 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts.buckets import business_today, sql_days_to_notice, sql_is_expired
 from app.contracts.models import Contract, ContractApproval
 from app.contracts.repository import visibility_predicate
-from app.core.audit import record_audit_event
+from app.core.audit import record_audit_event, record_permission_denied
+from app.core.concurrency import check_expected_version
 from app.core.enums import ApprovalStatus, AuditAction, UserRole
+from app.core.exceptions import AppError
 from app.notifications import repository
+from app.notifications.models import Notification
 from app.users.models import User
 
 MILESTONE_THRESHOLDS = (30, 60, 90)  # checked tightest first (D2, Option A)
@@ -126,6 +130,70 @@ async def notify_contract_returned(
         ),
         dedupe_key=f"CONTRACT_RETURNED:{approval.id}:{contract.version}",
     )
+
+
+async def mark_read(
+    db: AsyncSession,
+    user: User,
+    notification_id: uuid.UUID,
+    *,
+    expected_version: int | None,
+    path: str,
+) -> Notification:
+    """Mark one of the user's visible notifications read (If-Match required, ADR-0008)."""
+    notification = await repository.get_visible_notification(
+        db, user, notification_id, for_update=True
+    )
+    if notification is None:
+        if await repository.notification_exists(db, notification_id):
+            await record_permission_denied(
+                db,
+                actor=user,
+                method="POST",
+                path=path,
+                status_code=404,
+                error_code="NOTIFICATION_NOT_FOUND",
+                reason="Notification belongs to another user or its contract is not visible",
+                entity_type="NOTIFICATION",
+                entity_id=notification_id,
+            )
+        raise AppError(404, "NOTIFICATION_NOT_FOUND", "Notification not found.")
+
+    check_expected_version(
+        notification.version,
+        expected_version,
+        entity_label="Notification",
+        error_code="STALE_NOTIFICATION_VERSION",
+    )
+    if notification.read_at is None:
+        notification.read_at = datetime.now(UTC)
+        notification.version += 1
+        record_audit_event(
+            db,
+            entity_type="NOTIFICATION",
+            entity_id=notification.id,
+            contract_id=notification.contract_id,
+            action=AuditAction.NOTIFICATION_READ,
+            actor_user_id=user.id,
+            details={"event_type": notification.event_type},
+        )
+    await db.flush()
+    return notification
+
+
+async def mark_all_read(db: AsyncSession, user: User) -> int:
+    """Mark all of the user's visible unread notifications read; audit once when any changed."""
+    updated = await repository.mark_all_read(db, user)
+    if updated:
+        record_audit_event(
+            db,
+            entity_type="NOTIFICATION",
+            entity_id=user.id,
+            action=AuditAction.NOTIFICATION_READ,
+            actor_user_id=user.id,
+            details={"scope": "ALL", "count": updated},
+        )
+    return updated
 
 
 def milestone_threshold(days_to_notice: int) -> int | None:

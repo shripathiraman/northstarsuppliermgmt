@@ -77,6 +77,33 @@ def _visible_contract_or_none(user: User):
     return or_(Notification.contract_id.is_(None), visibility_predicate(user))
 
 
+def _notification_row_select():
+    return (
+        select(
+            Notification.id,
+            Notification.contract_id,
+            Contract.contract_ref,
+            Contract.title.label("contract_title"),
+            Notification.event_type,
+            Notification.title,
+            Notification.body,
+            Notification.read_at,
+            Notification.version,
+            Notification.created_at,
+        )
+        .select_from(Notification)
+        .outerjoin(Contract, Notification.contract_id == Contract.id)
+    )
+
+
+async def get_notification_row(db: AsyncSession, notification_id: uuid.UUID) -> dict:
+    """Load one notification in the list-row shape (caller has already checked access)."""
+    row = (
+        await db.execute(_notification_row_select().where(Notification.id == notification_id))
+    ).mappings().one()
+    return dict(row)
+
+
 async def list_notifications(
     db: AsyncSession,
     user: User,
@@ -105,20 +132,7 @@ async def list_notifications(
     )
 
     stmt = (
-        select(
-            Notification.id,
-            Notification.contract_id,
-            Contract.contract_ref,
-            Contract.title.label("contract_title"),
-            Notification.event_type,
-            Notification.title,
-            Notification.body,
-            Notification.read_at,
-            Notification.version,
-            Notification.created_at,
-        )
-        .select_from(Notification)
-        .outerjoin(Contract, Notification.contract_id == Contract.id)
+        _notification_row_select()
         .where(*filters)
         .order_by(Notification.created_at.desc(), Notification.id.desc())
         .offset((page - 1) * size)
