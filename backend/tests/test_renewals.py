@@ -535,14 +535,31 @@ async def test_ac_13_8_final_decision_r1_b3_renew_and_double_decision_guard(
     assert dec_body["status"] == "DECIDED"
     assert dec_body["decision"] == "RENEW"
 
-    # Contract expiry_date and notice_deadline updated (R4)
+    # Contract expiry_date does NOT change until signed renewal copy is uploaded
     detail = (
         await client.get(
             f"/api/v1/contracts/{c8.id}", headers=auth_headers("meera.iyer@northstar.test")
         )
     ).json()
-    assert detail["expiry_date"] == "2028-01-31"
-    assert detail["notice_deadline"] == "2027-12-02"
+    assert detail["expiry_date"] == "2027-01-31"
+    assert detail["next_action"]["text"] == "Upload signed renewal copy"
+
+    signed_upload = await client.post(
+        f"/api/v1/contracts/{c8.id}/versions",
+        data={"version_status": "DRAFT", "is_signed": "true", "note": "Signed renewal copy"},
+        files={"file": ("signed_renewal.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf")},
+        headers={**auth_headers("meera.iyer@northstar.test"), "If-Match": f'"{detail["version"]}"'},
+    )
+    assert signed_upload.status_code == 201, signed_upload.text
+    assert signed_upload.json()["version_status"] == "APPROVED"
+
+    detail_after = (
+        await client.get(
+            f"/api/v1/contracts/{c8.id}", headers=auth_headers("meera.iyer@northstar.test")
+        )
+    ).json()
+    assert detail_after["expiry_date"] == "2028-01-31"
+    assert detail_after["notice_deadline"] == "2027-12-02"
 
     # Double decision -> 409 RENEWAL_ALREADY_DECIDED
     dup = await client.post(
@@ -811,8 +828,26 @@ async def test_resubmit_with_proposed_terms_applied_on_renew(
     ).json()
     fresh_row = await db_session.scalar(select(Contract).where(Contract.id == uuid.UUID(fresh["id"])))
     assert fresh_row is not None
+    fresh_ver = await db_session.scalar(
+        select(ContractVersion).where(ContractVersion.id == uuid.UUID(uploaded["id"]))
+    )
+    assert fresh_ver is not None
+    from app.contracts.models import ContractApproval
+    from app.core.enums import ApprovalStatus, ApproverRole, VersionStatus
+
+    fresh_ver.version_status = VersionStatus.APPROVED
     fresh_row.status = ContractStatus.ACTIVE
     fresh_row.version += 1
+
+    db_session.add(
+        ContractApproval(
+            contract_id=fresh_row.id,
+            approver_user_id=sofia.id,
+            approver_role=ApproverRole.FINANCE,
+            sequence=1,
+            status=ApprovalStatus.DONE,
+        )
+    )
     await db_session.commit()
     ver_id = uploaded["id"]
     ver_no = uploaded["version_no"]
@@ -879,6 +914,24 @@ async def test_resubmit_with_proposed_terms_applied_on_renew(
         headers={**auth_headers("admin@northstar.test"), "If-Match": f'"{approved["version"]}"'},
     )
     assert decided.status_code == 200, decided.text
+
+    before_signed = (
+        await client.get(
+            f"/api/v1/contracts/{fresh_row.id}", headers=auth_headers("meera.iyer@northstar.test")
+        )
+    ).json()
+    assert before_signed["expiry_date"] == "2027-01-31"
+
+    signed_up = await client.post(
+        f"/api/v1/contracts/{fresh_row.id}/versions",
+        data={"version_status": "DRAFT", "is_signed": "true", "note": "Signed amended renewal"},
+        files={"file": ("signed_amend.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf")},
+        headers={
+            **auth_headers("meera.iyer@northstar.test"),
+            "If-Match": f'"{before_signed["version"]}"',
+        },
+    )
+    assert signed_up.status_code == 201, signed_up.text
 
     after = (
         await client.get(

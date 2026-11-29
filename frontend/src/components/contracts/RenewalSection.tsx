@@ -161,6 +161,7 @@ export function RenewalSection({
 
           {(isProcOrAdmin || isOwner) &&
             renewalCase?.status === "DECIDED" &&
+            renewalCase.decision !== "RENEW" &&
             !renewalCase.notice_sent_at && (
               <button
                 type="button"

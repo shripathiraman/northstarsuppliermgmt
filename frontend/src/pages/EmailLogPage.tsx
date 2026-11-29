@@ -8,7 +8,7 @@ import { BellRing, Mail } from "lucide-react";
 import { useState } from "react";
 import { fetchEmailLog, runReminders, type ReminderRunSummary } from "../api";
 import { PaginationBar } from "../components/common/PaginationBar";
-import { NOTIFICATION_EVENT_STYLES } from "../components/layout/NotificationBell";
+import { getNotificationEventStyle } from "../components/layout/NotificationBell";
 import { formatApiError, formatDateTime } from "../utils/format";
 
 interface EmailLogPageProps {
@@ -159,13 +159,16 @@ export function EmailLogPage({ isAdmin, canRunReminders }: EmailLogPageProps) {
                       {e.contract_ref ?? "–"}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
-                      <span
-                        className={`inline-flex rounded-sm border px-2 py-0.5 text-[11px] font-medium ${
-                          NOTIFICATION_EVENT_STYLES[e.event_type].tone
-                        }`}
-                      >
-                        {NOTIFICATION_EVENT_STYLES[e.event_type].label}
-                      </span>
+                      {(() => {
+                        const style = getNotificationEventStyle(e.event_type);
+                        return (
+                          <span
+                            className={`inline-flex rounded-sm border px-2 py-0.5 text-[11px] font-medium ${style.tone}`}
+                          >
+                            {style.label}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="px-4 py-3">
                       <span className="inline-flex rounded-sm border border-(--color-border) bg-(--color-surface-subtle) px-2 py-0.5 text-[11px] font-semibold text-(--color-muted-foreground)">

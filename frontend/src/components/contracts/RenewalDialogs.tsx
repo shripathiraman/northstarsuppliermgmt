@@ -475,7 +475,8 @@ export function NoticeProofModal({
   onClose,
   onSuccess,
 }: BaseDialogProps & { renewalCase: RenewalCase }) {
-  const [sentAt, setSentAt] = useState("2026-11-30");
+  const todayLocalIso = new Date().toLocaleDateString("en-CA");
+  const [sentAt, setSentAt] = useState(todayLocalIso);
   const [method, setMethod] = useState<NoticeMethod>("EMAIL");
   const [reference, setReference] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -485,6 +486,10 @@ export function NoticeProofModal({
     e.preventDefault();
     if (!sentAt || !reference.trim()) {
       setError("Sent date and reference are required.");
+      return;
+    }
+    if (sentAt > todayLocalIso) {
+      setError("Notice sent date cannot be in the future.");
       return;
     }
     setError(null);
@@ -517,6 +522,7 @@ export function NoticeProofModal({
           <input
             id="notice-sent-date"
             type="date"
+            max={todayLocalIso}
             value={sentAt}
             onChange={(e) => setSentAt(e.target.value)}
             className={INPUT_CLASS}

@@ -44,6 +44,7 @@ def _validate_approver_row(
     existing: ContractApproval | None,
     seen_users: set[uuid.UUID],
     today: Any,
+    notice_deadline: Any,
 ) -> None:
     """Validate a single approver assignment row before DB user lookup."""
     if item.status not in (
@@ -77,13 +78,21 @@ def _validate_approver_row(
         ApprovalStatus.RETURNED,
     )
     due_changed = existing is None or existing.due_date != item.due_date
-    if not is_decided and due_changed and item.due_date is not None and item.due_date < today:
-        raise AppError(
-            422,
-            "INVALID_DUE_DATE",
-            "Approver due date cannot be in the past.",
-            details=[{"field": "due_date", "issue": "cannot be in the past"}],
-        )
+    if not is_decided and due_changed and item.due_date is not None:
+        if item.due_date < today:
+            raise AppError(
+                422,
+                "INVALID_DUE_DATE",
+                "Approver due date cannot be in the past.",
+                details=[{"field": "due_date", "issue": "cannot be in the past"}],
+            )
+        if notice_deadline >= today and item.due_date > notice_deadline:
+            raise AppError(
+                422,
+                "INVALID_DUE_DATE",
+                "Approver due date cannot be after the contract notice deadline.",
+                details=[{"field": "due_date", "issue": "cannot be after notice deadline"}],
+            )
 
 
 async def _validate_approver_inputs(
@@ -103,6 +112,7 @@ async def _validate_approver_inputs(
             existing_by_user.get(item.approver_user_id),
             seen_users,
             today,
+            contract.notice_deadline,
         )
         seen_users.add(item.approver_user_id)
 

@@ -144,6 +144,70 @@ async def validate_and_read_upload(upload: UploadFile) -> tuple[str, bytes, str,
     return safe_name, file_bytes, mime_type, digest
 
 
+async def _apply_pending_renewal_on_signed_upload(
+    db: AsyncSession,
+    contract: Contract,
+    signed_version: ContractVersion,
+) -> bool:
+    """Apply pending RENEW terms to contract when its signed renewal copy is uploaded."""
+    from app.core.enums import RenewalCaseStatus, RenewalDecision
+    from app.renewals.models import RenewalCase
+
+    pending_renew = await db.scalar(
+        select(RenewalCase)
+        .where(
+            RenewalCase.contract_id == contract.id,
+            RenewalCase.status == RenewalCaseStatus.DECIDED.value,
+            RenewalCase.decision == RenewalDecision.RENEW.value,
+            RenewalCase.new_expiry_date.is_not(None),
+        )
+        .order_by(RenewalCase.decided_at.desc())
+        .limit(1)
+    )
+    if pending_renew is None or pending_renew.new_expiry_date is None:
+        return False
+    if contract.expiry_date >= pending_renew.new_expiry_date:
+        return False
+
+    prior_approved = list(
+        (
+            await db.scalars(
+                select(ContractVersion).where(
+                    ContractVersion.contract_id == contract.id,
+                    ContractVersion.version_status == VersionStatus.APPROVED,
+                    ContractVersion.id != signed_version.id,
+                )
+            )
+        ).all()
+    )
+    for prev in prior_approved:
+        prev.version_status = VersionStatus.SUPERSEDED
+    await db.flush()
+    signed_version.version_status = VersionStatus.APPROVED
+
+    contract.expiry_date = pending_renew.new_expiry_date
+    if pending_renew.new_notice_period_days is not None:
+        contract.notice_period_days = pending_renew.new_notice_period_days
+    if pending_renew.proposed_value is not None:
+        contract.value = pending_renew.proposed_value
+    if pending_renew.proposed_currency is not None:
+        contract.currency = pending_renew.proposed_currency
+    contract.next_action_text = None
+    contract.next_action_owner_id = None
+    return True
+
+
+async def _resolve_upload_bytes(
+    upload: UploadFile | None,
+    pre_read: tuple[str, bytes, str, str] | None,
+) -> tuple[str, bytes, str, str]:
+    if pre_read is not None:
+        return pre_read
+    if upload is not None:
+        return await validate_and_read_upload(upload)
+    raise ValueError("upload is required when pre_read is not provided")
+
+
 async def upload_version(
     db: AsyncSession,
     *,
@@ -171,12 +235,7 @@ async def upload_version(
     if contract_exists is None:
         raise AppError(404, "CONTRACT_NOT_FOUND", "Contract not found.")
 
-    if pre_read is not None:
-        safe_name, file_bytes, mime_type, digest = pre_read
-    elif upload is not None:
-        safe_name, file_bytes, mime_type, digest = await validate_and_read_upload(upload)
-    else:
-        raise ValueError("upload is required when pre_read is not provided")
+    safe_name, file_bytes, mime_type, digest = await _resolve_upload_bytes(upload, pre_read)
 
     # Lock contract row so concurrent uploads receive distinct consecutive version numbers (AC-9.7)
     contract = await db.scalar(
@@ -231,9 +290,12 @@ async def upload_version(
         logger.error("Document storage unavailable during version upload: %s", exc)
         raise AppError(503, "STORAGE_UNAVAILABLE", "Document storage is unavailable.") from exc
 
+    if is_signed:
+        await _apply_pending_renewal_on_signed_upload(db, contract, version)
+
     details: dict[str, object] = {
         "version_no": next_vno,
-        "version_status": VersionStatus.DRAFT.value,
+        "version_status": version.version_status.value,
         "is_signed": is_signed,
         "file_name": safe_name,
     }

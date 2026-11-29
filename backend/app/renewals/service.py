@@ -708,13 +708,8 @@ def _apply_final_decision_to_contract(
                 "RENEW requires new_expiry_date strictly after the current expiry_date",
                 details=[{"field": "new_expiry_date", "issue": "must be after current expiry_date"}],
             )
-        contract.expiry_date = new_expiry_date
-        if new_notice_period_days is not None:
-            contract.notice_period_days = new_notice_period_days
-        if proposed_value is not None:
-            contract.value = proposed_value
-        if proposed_currency is not None:
-            contract.currency = proposed_currency
+        # Expiry and amended commercial terms are held on the RenewalCase and applied
+        # to the Contract only once the signed renewal copy is uploaded and approved.
         contract.next_action_text = "Upload signed renewal copy"
         contract.next_action_owner_id = contract.owner_user_id
     elif decision == RenewalDecision.TERMINATE:
@@ -902,10 +897,24 @@ async def record_notice_proof(
             "INVALID_STATUS",
             "Notice proof can only be recorded after the final decision",
         )
+    if case.decision == RenewalDecision.RENEW.value:
+        raise AppError(
+            422,
+            "NOTICE_NOT_APPLICABLE",
+            "Notice proof is not applicable when the renewal decision is RENEW",
+        )
 
     cleaned_ref = reference.strip()
     if not cleaned_ref:
         raise AppError(422, "VALIDATION_ERROR", "Notice reference cannot be blank")
+
+    if sent_at.date() > business_today():
+        raise AppError(
+            422,
+            "INVALID_SENT_DATE",
+            "Notice sent date cannot be in the future",
+            details=[{"field": "sent_at", "issue": "cannot be in the future"}],
+        )
 
     on_time = sent_at.date() <= contract.notice_deadline
     case.notice_sent_at = sent_at

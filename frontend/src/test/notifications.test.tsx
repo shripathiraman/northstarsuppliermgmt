@@ -116,6 +116,33 @@ describe("Notification bell (US-12)", () => {
     expect(bell).toHaveFocus();
   });
 
+  it("renders renewal notification event types without crashing", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchNotifications").mockResolvedValue(
+      listOf([
+        {
+          ...UNREAD_RETURNED,
+          id: "n-renewal-1",
+          event_type: "RENEWAL_REVIEW_ASSIGNED",
+          title: "Renewal review requested: NS-2026-0008",
+        },
+        {
+          ...READ_REMINDER,
+          id: "n-renewal-2",
+          event_type: "RENEWAL_DECIDED",
+          title: "Renewal decided: NS-2026-0008",
+        },
+      ]),
+    );
+    renderBell();
+
+    const bell = await screen.findByRole("button", { name: /Notifications/ });
+    await user.click(bell);
+    const panel = screen.getByRole("dialog", { name: "Notifications" });
+    expect(within(panel).getByText("Renewal review requested: NS-2026-0008")).toBeInTheDocument();
+    expect(within(panel).getByText("Renewal decided: NS-2026-0008")).toBeInTheDocument();
+  });
+
   it("AC-12.7 one-click contract link opens the contract and marks it read", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "fetchNotifications").mockResolvedValue(listOf([UNREAD_RETURNED]));

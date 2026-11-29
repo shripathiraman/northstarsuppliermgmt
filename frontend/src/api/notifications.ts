@@ -7,7 +7,12 @@ export type NotificationEventType =
   | "NOTICE_REMINDER_90"
   | "NOTICE_REMINDER_60"
   | "NOTICE_REMINDER_30"
-  | "ESCALATION";
+  | "ESCALATION"
+  | "RENEWAL_REVIEW_ASSIGNED"
+  | "RENEWAL_REVIEW_RETURNED"
+  | "RENEWAL_REVIEWS_DONE"
+  | "RENEWAL_DECIDED"
+  | "RENEWAL_ESCALATED";
 
 export interface NotificationItem {
   id: string;

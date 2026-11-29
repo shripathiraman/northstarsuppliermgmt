@@ -44,7 +44,22 @@ export const NOTIFICATION_EVENT_STYLES: Record<NotificationEventType, EventStyle
   NOTICE_REMINDER_60: { label: "60-day reminder", icon: CalendarClock, tone: INFO },
   NOTICE_REMINDER_30: { label: "30-day reminder", icon: CalendarClock, tone: WARNING },
   ESCALATION: { label: "Escalation", icon: AlertTriangle, tone: DANGER },
+  RENEWAL_REVIEW_ASSIGNED: { label: "Renewal review", icon: UserCheck, tone: INFO },
+  RENEWAL_REVIEW_RETURNED: { label: "Renewal returned", icon: Undo2, tone: WARNING },
+  RENEWAL_REVIEWS_DONE: { label: "Renewal reviews done", icon: Check, tone: INFO },
+  RENEWAL_DECIDED: { label: "Renewal decided", icon: CalendarClock, tone: INFO },
+  RENEWAL_ESCALATED: { label: "Renewal escalation", icon: AlertTriangle, tone: DANGER },
 };
+
+const FALLBACK_EVENT_STYLE: EventStyle = {
+  label: "Notification",
+  icon: Bell,
+  tone: INFO,
+};
+
+export function getNotificationEventStyle(eventType: string): EventStyle {
+  return (NOTIFICATION_EVENT_STYLES as Record<string, EventStyle>)[eventType] ?? FALLBACK_EVENT_STYLE;
+}
 
 interface NotificationBellProps {
   userId: string;
@@ -245,7 +260,7 @@ interface NotificationRowProps {
 }
 
 function NotificationRow({ item, onOpenContract, onMarkRead, isMarking }: NotificationRowProps) {
-  const style = NOTIFICATION_EVENT_STYLES[item.event_type];
+  const style = getNotificationEventStyle(item.event_type);
   const Icon = style.icon;
   const isUnread = item.read_at === null;
 

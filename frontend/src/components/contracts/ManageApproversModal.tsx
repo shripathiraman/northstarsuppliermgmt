@@ -106,6 +106,20 @@ export function ManageApproversModal({ contract, onClose, onSaved }: ManageAppro
       setError("Approver due date cannot be in the past.");
       return;
     }
+    const afterNoticeRow =
+      contract.notice_deadline >= todayIso
+        ? filled.find(
+            (r) =>
+              !lockedRows.has(r.key) &&
+              r.due_date &&
+              r.due_date > contract.notice_deadline &&
+              existingDueById.get(r.key) !== r.due_date,
+          )
+        : undefined;
+    if (afterNoticeRow) {
+      setError("Approver due date cannot be after the contract notice deadline.");
+      return;
+    }
     const payload: ApprovalInput[] = filled.map((r, idx) => ({
       approver_user_id: r.approver_user_id,
       approver_role: r.approver_role,
