@@ -51,6 +51,7 @@ import {
 } from "../components/contracts/ContractListFilters";
 import { EmailLogPage } from "./EmailLogPage";
 import { ContractPage } from "./ContractPage";
+import { DocumentsPage } from "./DocumentsPage";
 import { SupplierPage } from "./SupplierPage";
 import { createIdempotencyKey } from "../api";
 import {
@@ -602,6 +603,8 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
               }}
             />
           </div>
+        ) : activeView === "documents" ? (
+          <DocumentsPage currentUser={user} />
         ) : activeView === "email-log" ? (
           <EmailLogPage
             isAdmin={isAdmin}
@@ -654,55 +657,53 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 openRenewalContractIds={openRenewalContractIds}
               />
 
-              <ContractDetail
-                contract={detailQuery.data}
-                isLoading={selectedContractId !== null && detailQuery.isLoading}
-                isError={detailQuery.isError}
-                isNotFound={isDetailNotFound}
-                hasAnyContracts={firstPageItems.length > 0}
-                onViewSource={(versionId) => setViewerVersionId(versionId)}
-                onOpenContractPage={
-                  detailQuery.data
-                    ? () => {
-                        if (detailQuery.data) {
-                          handleNavigateToContract(detailQuery.data.id);
+              <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+                <ContractDetail
+                  contract={detailQuery.data}
+                  isLoading={selectedContractId !== null && detailQuery.isLoading}
+                  isError={detailQuery.isError}
+                  isNotFound={isDetailNotFound}
+                  hasAnyContracts={firstPageItems.length > 0}
+                  onViewSource={(versionId) => setViewerVersionId(versionId)}
+                  onOpenContractPage={
+                    detailQuery.data
+                      ? () => {
+                          if (detailQuery.data) {
+                            handleNavigateToContract(detailQuery.data.id);
+                          }
                         }
-                      }
-                    : undefined
-                }
-                onEdit={canWrite ? () => setMaintenanceDialog("edit") : undefined}
-                onUploadVersion={canWrite ? () => setMaintenanceDialog("upload") : undefined}
-                allowUploadDuringCycle={
-                  currentCycle?.status === "OPEN" ||
-                  currentCycle?.status === "IN_REVIEW" ||
-                  currentCycle?.status === "RETURNED"
-                }
-                onContinueSetup={
-                  canWrite && detailQuery.data
-                    ? () => {
-                        setResumeContract(detailQuery.data ?? null);
-                        handleSelectView("create-contract");
-                      }
-                    : undefined
-                }
-                showReviewButton={canReviewRole}
-                onReview={
-                  hasPendingReview && currentCycle
-                    ? () => {
-                        setActiveModalCycle(currentCycle);
-                        setMaintenanceDialog("review");
-                      }
-                    : undefined
-                }
-                reviewDisabledReason="No active review step assigned to you"
-              />
+                      : undefined
+                  }
+                  onEdit={canWrite ? () => setMaintenanceDialog("edit") : undefined}
+                  onUploadVersion={canWrite ? () => setMaintenanceDialog("upload") : undefined}
+                  allowUploadDuringCycle={
+                    currentCycle?.status === "OPEN" ||
+                    currentCycle?.status === "IN_REVIEW" ||
+                    currentCycle?.status === "RETURNED"
+                  }
+                  onContinueSetup={
+                    canWrite && detailQuery.data
+                      ? () => {
+                          setResumeContract(detailQuery.data ?? null);
+                          handleSelectView("create-contract");
+                        }
+                      : undefined
+                  }
+                  showReviewButton={canReviewRole}
+                  onReview={
+                    hasPendingReview && currentCycle
+                      ? () => {
+                          setActiveModalCycle(currentCycle);
+                          setMaintenanceDialog("review");
+                        }
+                      : undefined
+                  }
+                  reviewDisabledReason="No active review step assigned to you"
+                />
 
-              <aside
-                aria-label="Review cycle and activity"
-                className="grid min-h-0 grid-rows-[auto_1fr] gap-4"
-              >
                 {detailQuery.data ? (
                   <ReviewCyclePanel
+                    layout="wide"
                     contract={detailQuery.data}
                     currentUser={user}
                     readiness={readinessQuery.data}
@@ -754,6 +755,12 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                     Select a contract to inspect its review cycle.
                   </section>
                 )}
+              </div>
+
+              <aside
+                aria-label="Recent activity"
+                className="flex min-h-0 flex-col"
+              >
                 <ActivityFeed
                   events={activityQuery.data}
                   isLoading={

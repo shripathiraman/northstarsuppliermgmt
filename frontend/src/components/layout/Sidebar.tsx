@@ -1,6 +1,7 @@
 import {
   Building2,
   FilePlus2,
+  FolderOpen,
   LayoutDashboard,
   Mail,
   PanelLeftClose,
@@ -12,6 +13,7 @@ export type WorkspaceView =
   | "workspace"
   | "create-contract"
   | "suppliers"
+  | "documents"
   | "email-log"
   | "users";
 
@@ -41,6 +43,7 @@ const NAV_ITEMS: NavItem[] = [
     requiresWrite: true,
   },
   { id: "suppliers", label: "Suppliers", icon: Building2 },
+  { id: "documents", label: "Documents", icon: FolderOpen },
   { id: "email-log", label: "Email log", icon: Mail },
   {
     id: "users",

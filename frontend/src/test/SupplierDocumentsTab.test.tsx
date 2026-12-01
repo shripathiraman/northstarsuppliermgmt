@@ -84,6 +84,7 @@ const supplierDocs: PaginatedResponse<DocumentListItem> = {
           email: "meera.iyer@northstar.test",
           full_name: "Meera Iyer",
           role: "PROCUREMENT",
+          department: "Procurement",
         },
         uploaded_at: "2026-11-20T09:00:00Z",
         superseded_at: null,
