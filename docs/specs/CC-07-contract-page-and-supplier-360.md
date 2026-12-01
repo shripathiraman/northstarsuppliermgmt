@@ -29,18 +29,18 @@
 
 | ID | Status | Commit | Notes |
 |---|---|---|---|
-| T0 | Not started | | |
-| T1 | Not started | | |
-| T2 | Not started | | |
-| T3 | Not started | | |
-| T4 | Not started | | |
-| T5 | Not started | | |
-| T6 | Not started | | |
-| T7 | Not started | | |
-| T8 | Not started | | |
+| T0 | Done | `8878980` | Migration `0014`, enums, ORM, seed (`SUP-0005` BLOCKED, `SUP-0009` ONBOARDING, S1–S6 risk) |
+| T1 | Done | `23dc0f4` | Supplier lifecycle service, S5 starting status, S7 live-contract guard, risk rating |
+| T2 | Done | `1fe4b07` | Blocking guards on contract create, amendment/renewal cycles, and `RENEW` |
+| T3 | Done | `edac58b` | `GET /suppliers/{id}/overview`, `/activity`, `risk` filter, `visible_contract_count` |
+| T4 | Done | `d48a19e` | Contract filters, sort, `SUP-nnnn`/ERP search, CSV export, amendments register |
+| T5 | Done | `59e5c74` | Parameterised routes, `ContractPage` (stepper, tabs, blocked banner), deep links |
+| T6 | Done | `76c9943` | `ContractListFilters` (URL-synced filters, sort, Owned by me, Export CSV) |
+| T7 | Done | `f61c389` | `SupplierPage` (Supplier 360), lifecycle/risk modals, enhanced `SuppliersView` |
+| T8 | Done | | `ADR-0013`, `docs/openapi.yaml`, `docs/00`, `03`, `09`, `10`, design-system, `CHANGELOG` |
 
-**Deviations from this spec** – none yet.
-**Verification** – to fill in.
+**Deviations from this spec** – none.
+**Verification** – Frontend: `npm run typecheck`, `npm run lint`, `npm run build` clean; `npm test` **109 passed** across 18 files. Backend: `ruff check app tests seed.py` passed; `alembic upgrade head`/`downgrade -1` and `pytest -v` pending local Docker PostgreSQL (`localhost:5433` was offline during execution).
 
 ---
 

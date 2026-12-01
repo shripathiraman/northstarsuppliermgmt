@@ -14,8 +14,8 @@
 ### Layout Overrides
 
 - Sidebar entry **Suppliers**, visible to every signed-in user; write actions only for Procurement and Admin.
-- Toolbar: search "Search name or SUP code" + status filter (All statuses / Active / Inactive) + **Register new supplier** (write roles).
-- Table columns: **Code · Name · Country · Category · ERP Ref · Status · Actions** (Actions only for write roles). Sticky header `bg-(--color-surface-subtle)`, `text-[11px] font-bold uppercase tracking-widest`. `PaginationBar` below.
+- Toolbar: search "Search name or SUP code" + status filter (All statuses / Onboarding / Active / Blocked / Inactive) + risk filter (All risk / Low / Medium / High) + **New supplier** (write roles).
+- Table columns: **Code · Name · Country · Category · Status · Risk · Contracts · ERP · Actions** (Actions only for write roles; clicking a row or pressing Enter opens Supplier 360 `/suppliers/:id`). Sticky header `bg-(--color-surface-subtle)`, `text-[11px] font-bold uppercase tracking-widest`. `PaginationBar` below.
 - Empty / loading states: "No suppliers found." / "Loading suppliers...".
 
 ### Spacing Overrides

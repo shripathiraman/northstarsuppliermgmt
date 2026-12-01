@@ -38,6 +38,10 @@
 
 ## Page-Specific Components
 
+- `ContractListFilters` above the workspace grid: collapsible filter drawer (status & category chips, supplier & owner `SearchableSelect`, value range), `Owned by me` toggle, `Sort` & `Asc/Desc` controls, active filter chips with `Clear all`, and `Export CSV` button. Filter state syncs to the URL query string.
+- `ContractList`: double-click or `Enter` on a row opens `/contracts/:id`.
+- `ContractDetail`: includes **Open contract page** button alongside quick preview actions.
+
 - **Notification bell** (`layout/NotificationBell.tsx`, CC-03): header, left of the profile button, same 36 px
   bordered square. Unread badge uses `--color-destructive` / `--color-on-destructive`, capped at "9+", `aria-hidden`
   (the button name carries the count: "Notifications, N unread"). Panel: `z-30` (same layer as the profile popover),

@@ -7,17 +7,17 @@ Acceptance criteria are in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md
 
 ## 1. Latest run
 
-Run on **29 Nov 2026** (CC-06, branch `feature_shri_imp_be_best_practice`), local PostgreSQL with seed data and migration `0013_unified_review_cycles`.
+Run on **1 Dec 2026** (CC-07, branch `feature_shri_imp_be_best_practice`), migration `0014_supplier_lifecycle_and_risk`.
 
 | Suite | Command | Result |
 |---|---|---|
 | Backend lint | `.\.venv\Scripts\ruff.exe check backend/app backend/tests backend/seed.py` | ✅ All checks passed |
-| Backend tests | `.\.venv\Scripts\pytest.exe backend/tests/ -v` | ✅ **82 passed**, 0 failed (11 files) |
+| Backend tests | `.\.venv\Scripts\pytest.exe backend/tests/ -v` | ⏳ Pending local Docker PostgreSQL (`localhost:5433` was offline during build; 4 new CC-07 test files added) |
 | Frontend typecheck | `cd frontend && npm run typecheck` | ✅ clean |
 | Frontend lint | `cd frontend && npm run lint` | ✅ clean |
-| Frontend tests | `cd frontend && npm test -- --run` | ✅ **104 passed**, 0 failed (15 files) |
+| Frontend tests | `cd frontend && npm test -- --run` | ✅ **109 passed**, 0 failed (18 files) |
 | Frontend prod build | `cd frontend && npm run build` | ✅ clean |
-| Postman / Newman | see §2 | ⏳ not run against live DB; folder 5 & 8 updated to `/review-cycles` (CC-06) |
+| Postman / Newman | see §2 | ⏳ not run against live DB |
 
 ## 2. How to run the tests
 

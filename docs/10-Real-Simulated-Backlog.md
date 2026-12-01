@@ -58,6 +58,8 @@ State as of 29 Nov 2026 (CC-06). Update this page whenever something moves betwe
 | Obligations and SLA tracking | Supplier duties and own commitments | Q35, Q37 |
 | Certificate and insurance expiry dates | Extra tracked dates per contract | Q51, Q13 |
 | Division-level visibility | Contracts have no division yet (OD-2) | Q58 |
-| Supplier code / ERP ID in contract search | OD-4 | Q75 |
+| Supplier code / ERP ID in contract search | **Real (CC-07, OD-4 decided)** | Q75 |
+| Supplier lifecycle (`ONBOARDING`, `ACTIVE`, `BLOCKED`, `INACTIVE`), risk rating, and Supplier 360 | **Real (CC-07, ADR-0013)** | Q06, Q20 |
+| Contract page (`/contracts/:id`), filters, sort, CSV export, and amendment register | **Real (CC-07)** | Q74, Q75, Q80 |
 | Supplier self-service portal | Out of scope for v1 | Q79 |
 | Dashboards and cycle-time reporting | Baselines are estimates today | Q33, Q74, Q43 |

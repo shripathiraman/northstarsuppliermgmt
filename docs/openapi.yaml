@@ -299,7 +299,7 @@ paths:
       tags:
       - Suppliers
       summary: List Suppliers
-      description: List or search suppliers.
+      description: List or search suppliers with visibility-safe contract counts.
       operationId: list_suppliers_api_v1_suppliers_get
       security:
       - HTTPBearer: []
@@ -320,6 +320,14 @@ paths:
           - $ref: '#/components/schemas/SupplierStatus'
           - type: 'null'
           title: Status
+      - name: risk
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/SupplierRisk'
+          - type: 'null'
+          title: Risk
       - name: page
         in: query
         required: false
@@ -467,6 +475,135 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/suppliers/{supplier_id}/overview:
+    get:
+      tags:
+      - Suppliers
+      summary: Get Supplier Overview
+      description: Fetch Supplier 360 overview with visibility-safe contracts and KPI totals.
+      operationId: get_supplier_overview_api_v1_suppliers__supplier_id__overview_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: supplier_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Supplier Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierOverviewOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/suppliers/{supplier_id}/activity:
+    get:
+      tags:
+      - Suppliers
+      summary: Get Supplier Activity
+      description: Fetch newest-first audit activity events for a supplier.
+      operationId: get_supplier_activity_api_v1_suppliers__supplier_id__activity_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: supplier_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Supplier Id
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 25
+          title: Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResponse_ActivityEventOut_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/suppliers/{supplier_id}/status:
+    post:
+      tags:
+      - Suppliers
+      summary: Change Supplier Status
+      description: Transition a supplier's lifecycle status (PROCUREMENT, ADMIN).
+      operationId: change_supplier_status_api_v1_suppliers__supplier_id__status_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: supplier_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Supplier Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierStatusChange'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/erp/suppliers:
     get:
       tags:
@@ -536,7 +673,7 @@ paths:
       - Contracts
       - Workspace
       summary: List Contracts
-      description: List or search visible contracts sorted by nearest notice deadline.
+      description: List or search visible contracts with filters and sorting.
       operationId: list_contracts_api_v1_contracts_get
       security:
       - HTTPBearer: []
@@ -562,6 +699,85 @@ paths:
             type: string
           - type: 'null'
           title: Bucket
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              $ref: '#/components/schemas/ContractStatus'
+          - type: 'null'
+          title: Status
+      - name: category
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              $ref: '#/components/schemas/ContractCategory'
+          - type: 'null'
+          title: Category
+      - name: supplier_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supplier Id
+      - name: owner_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Owner Id
+      - name: mine
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Mine
+      - name: value_min
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          - type: 'null'
+          title: Value Min
+      - name: value_max
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          - type: 'null'
+          title: Value Max
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          default: notice_deadline
+          title: Sort
+      - name: order
+        in: query
+        required: false
+        schema:
+          type: string
+          default: asc
+          title: Order
       - name: page
         in: query
         required: false
@@ -623,6 +839,129 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContractDetailOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/contracts/export.csv:
+    get:
+      tags:
+      - Contracts
+      - Workspace
+      summary: Export Contracts Csv
+      description: Export filtered visible contracts as UTF-8 BOM CSV (max 5,000 rows), audited.
+      operationId: export_contracts_csv_api_v1_contracts_export_csv_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            minLength: 2
+          - type: 'null'
+          title: Q
+      - name: bucket
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - DUE_SOON
+            - AWAITING_ME
+            - AT_RISK
+            type: string
+          - type: 'null'
+          title: Bucket
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              $ref: '#/components/schemas/ContractStatus'
+          - type: 'null'
+          title: Status
+      - name: category
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              $ref: '#/components/schemas/ContractCategory'
+          - type: 'null'
+          title: Category
+      - name: supplier_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supplier Id
+      - name: owner_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Owner Id
+      - name: mine
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Mine
+      - name: value_min
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          - type: 'null'
+          title: Value Min
+      - name: value_max
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          - type: 'null'
+          title: Value Max
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          default: notice_deadline
+          title: Sort
+      - name: order
+        in: query
+        required: false
+        schema:
+          type: string
+          default: asc
+          title: Order
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
         '422':
           description: Validation Error
           content:
@@ -800,6 +1139,40 @@ paths:
                 items:
                   $ref: '#/components/schemas/ActivityEventOut'
                 title: Response Get Contract Activity Api V1 Contracts  Contract Id  Activity Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/contracts/{contract_id}/amendments:
+    get:
+      tags:
+      - Contracts
+      - Workspace
+      summary: Get Contract Amendments
+      description: Return read-only amendment register built from approved AMENDMENT review cycles.
+      operationId: get_contract_amendments_api_v1_contracts__contract_id__amendments_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: contract_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Contract Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AmendmentRegisterItemOut'
+                title: Response Get Contract Amendments Api V1 Contracts  Contract Id  Amendments Get
         '422':
           description: Validation Error
           content:
@@ -1648,6 +2021,84 @@ components:
       - actor
       - occurred_at
       title: ActivityEventOut
+    AmendmentApproverOut:
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        role:
+          type: string
+          title: Role
+        decided_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Decided At
+      type: object
+      required:
+      - user
+      - role
+      title: AmendmentApproverOut
+    AmendmentFieldChangeOut:
+      properties:
+        field:
+          type: string
+          title: Field
+        from:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: From
+        to:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: To
+      type: object
+      required:
+      - field
+      title: AmendmentFieldChangeOut
+    AmendmentRegisterItemOut:
+      properties:
+        cycle_id:
+          type: string
+          format: uuid
+          title: Cycle Id
+        approved_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Approved At
+        version_no:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Version No
+        change_summary:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Change Summary
+        changed_fields:
+          items:
+            $ref: '#/components/schemas/AmendmentFieldChangeOut'
+          type: array
+          title: Changed Fields
+        requested_by:
+          $ref: '#/components/schemas/UserSummary'
+        approvers:
+          items:
+            $ref: '#/components/schemas/AmendmentApproverOut'
+          type: array
+          title: Approvers
+      type: object
+      required:
+      - cycle_id
+      - changed_fields
+      - requested_by
+      - approvers
+      title: AmendmentRegisterItemOut
     ApproverRole:
       type: string
       enum:
@@ -2203,6 +2654,19 @@ components:
       - uploaded_by
       - uploaded_at
       title: ContractVersionOut
+    CurrencyTotalOut:
+      properties:
+        currency:
+          type: string
+          title: Currency
+        total:
+          type: string
+          title: Total
+      type: object
+      required:
+      - currency
+      - total
+      title: CurrencyTotalOut
     DiffLineOut:
       properties:
         field:
@@ -2646,6 +3110,29 @@ components:
       - version
       - created_at
       title: NotificationOut
+    PaginatedResponse_ActivityEventOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ActivityEventOut'
+          type: array
+          title: Items
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - items
+      - page
+      - size
+      - total
+      title: PaginatedResponse[ActivityEventOut]
     PaginatedResponse_ContractListItemOut_:
       properties:
         items:
@@ -3707,6 +4194,30 @@ components:
           title: Contact Email
         status:
           $ref: '#/components/schemas/SupplierStatus'
+        risk_rating:
+          anyOf:
+          - $ref: '#/components/schemas/SupplierRisk'
+          - type: 'null'
+        risk_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Risk Note
+        status_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Status Reason
+        status_changed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Status Changed At
+        visible_contract_count:
+          type: integer
+          title: Visible Contract Count
+          default: 0
         version:
           type: integer
           title: Version
@@ -3736,12 +4247,82 @@ components:
       - updated_at
       - erp_verified
       title: SupplierOut
+    SupplierOverviewOut:
+      properties:
+        supplier:
+          $ref: '#/components/schemas/SupplierOut'
+        contracts:
+          items:
+            $ref: '#/components/schemas/ContractListItemOut'
+          type: array
+          title: Contracts
+        totals:
+          $ref: '#/components/schemas/SupplierOverviewTotalsOut'
+      type: object
+      required:
+      - supplier
+      - contracts
+      - totals
+      title: SupplierOverviewOut
+    SupplierOverviewTotalsOut:
+      properties:
+        visible_contract_count:
+          type: integer
+          title: Visible Contract Count
+        value_by_currency:
+          items:
+            $ref: '#/components/schemas/CurrencyTotalOut'
+          type: array
+          title: Value By Currency
+        next_notice_deadline:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Next Notice Deadline
+        renewals_due_90d:
+          type: integer
+          title: Renewals Due 90D
+        open_review_cycles:
+          type: integer
+          title: Open Review Cycles
+      type: object
+      required:
+      - visible_contract_count
+      - value_by_currency
+      - renewals_due_90d
+      - open_review_cycles
+      title: SupplierOverviewTotalsOut
+    SupplierRisk:
+      type: string
+      enum:
+      - LOW
+      - MEDIUM
+      - HIGH
+      title: SupplierRisk
     SupplierStatus:
       type: string
       enum:
+      - ONBOARDING
       - ACTIVE
+      - BLOCKED
       - INACTIVE
       title: SupplierStatus
+    SupplierStatusChange:
+      properties:
+        status:
+          $ref: '#/components/schemas/SupplierStatus'
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - status
+      title: SupplierStatusChange
     SupplierUpdate:
       properties:
         name:
@@ -3784,6 +4365,16 @@ components:
           anyOf:
           - $ref: '#/components/schemas/SupplierStatus'
           - type: 'null'
+        risk_rating:
+          anyOf:
+          - $ref: '#/components/schemas/SupplierRisk'
+          - type: 'null'
+        risk_note:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Risk Note
       additionalProperties: false
       type: object
       title: SupplierUpdate

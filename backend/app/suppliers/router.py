@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user, require_role
-from app.contracts.schemas import ActivityEventOut
+from app.contracts.schemas import ActivityEventOut, ContractListItemOut
 from app.core.concurrency import (
     compute_request_hash,
     format_etag,
@@ -27,6 +27,10 @@ from app.suppliers.schemas import (
     SupplierUpdate,
 )
 from app.users.models import User
+
+SupplierOverviewOut.model_rebuild(
+    _types_namespace={"ContractListItemOut": ContractListItemOut}
+)
 
 router = APIRouter(prefix="/suppliers", tags=["Suppliers"])
 WRITE_ROLES = require_role(UserRole.PROCUREMENT, UserRole.ADMIN)

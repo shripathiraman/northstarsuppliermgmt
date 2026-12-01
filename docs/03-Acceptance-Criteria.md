@@ -2522,7 +2522,7 @@ Every notification below is written twice in one transaction: an in-app row in `
 **Open questions (to confirm with the business owner before MVP2)**
 
 - ~~**Return without a reason.**~~ Closed in CC-04 (R2 / OD-3): `422 RETURN_REASON_REQUIRED` is enforced on both contract approvals and renewal reviews.
-- **Supplier code and ERP reference in contract search** (AC-4.9 currently asserts they do *not* match). Q75 asks to find a contract "by supplier or ID" in under a minute.
+- ~~**Supplier code and ERP reference in contract search**~~ Closed in CC-07 (OD-4 decided): `GET /contracts?q=` now matches `Supplier.supplier_code` and `Supplier.erp_reference` (`AC-17.7`); `AC-4.9` covers fields still outside scope (e.g. owner email).
 - **Visibility mode.** `VISIBILITY_MODE=SCOPED` is now the default, and the `confidential` contract flag is implemented (Q58, Q59). Both `SCOPED` and `ALL` modes are tested.
 
 **Follow-up to this rewrite**
@@ -2530,3 +2530,28 @@ Every notification below is written twice in one transaction: an in-app row in `
 - ~~Update `02-User-Stories.md` so each story links to its section here instead of carrying its own headline AC IDs.~~ Done in CC-02.
 - Rename pytest and Vitest tests so each test name carries the AC ID it proves (for example `test_ac_4_16_api_rejects_one_char_search`).
 - Version 1.1 of this file is kept in git history (removed in CC-02).
+
+---
+
+## US-17 Contract page and findability (CC-07)
+
+- **AC-17.1 [UI/API] (P/S)** Contract page (`/contracts/:id`) loads by URL for a visible contract; for an invisible or unknown id, shows `"Not found or you don't have access"` and the API returns `404` (audited `PERMISSION_DENIED` when the contract exists).
+- **AC-17.2 [UI] (P)** Lifecycle stepper shows the current stage with `aria-current="step"`; overlay chip shows `"Amendment in progress"` or `"Renewal in progress"` when a cycle is open; blocked suppliers show a red warning banner.
+- **AC-17.3 [UI] (P)** Contract page tabs (`Overview`, `Documents`, `Reviews`, `Amendments`, `Activity`) are reachable via keyboard arrow keys (`ArrowLeft`/`ArrowRight`/`Home`/`End`) and URL hash (`#overview`..`#activity`); reload preserves the active tab.
+- **AC-17.4 [UI] (P)** Notification bell items and Email log rows with a `contract_id` navigate to `/contracts/:id`; browser back/forward works.
+- **AC-17.5 [API/UI] (P/S)** `GET /contracts/{id}/amendments` returns approved `AMENDMENT` cycles with `changed_fields` (`field`, `from`, `to`), `requested_by`, and `approvers`; Amendments tab shows `"No amendments yet"` when empty.
+- **AC-17.6 [API/UI] (P/N)** `GET /contracts` supports repeatable `status` and `category`, `supplier_id`, `owner_id`, `mine`, `value_min`, `value_max`, `sort` (`notice_deadline`, `expiry_date`, `value`, `title`, `updated_at`), and `order` (`asc`/`desc`); filters combine with AND; unknown sort returns `422 INVALID_SORT_FIELD`. Filter state syncs with URL query string.
+- **AC-17.7 [API] (P/N)** Search `q` matches `Supplier.supplier_code` (`SUP-nnnn`) and `Supplier.erp_reference` (`AC-4.9` updated so out-of-scope fields like owner email do not match).
+- **AC-17.8 [API/UI] (S)** `GET /contracts/export.csv` exports the filtered visible list (UTF-8 with BOM, max 5,000 rows), excludes confidential contracts for unassigned users, and audits `CONTRACTS_EXPORTED` with `row_count`.
+
+---
+
+## US-18 Supplier 360 and lifecycle (CC-07, ADR-0013)
+
+- **AC-18.1 [API] (P)** Manual suppliers (no `erp_reference`) start in `ONBOARDING`; ERP-verified suppliers start in `ACTIVE` (S5).
+- **AC-18.2 [API] (P/N)** `POST /suppliers/{id}/status` enforces `ONBOARDING → ACTIVE`, `ACTIVE ⇄ BLOCKED`, `ACTIVE ⇄ INACTIVE` (`422 INVALID_SUPPLIER_TRANSITION` otherwise) and requires a 10–300 char reason for `BLOCKED`, `INACTIVE`, and leaving `BLOCKED` (`422 SUPPLIER_REASON_REQUIRED`). `PATCH /suppliers/{id}` supports `ACTIVE ⇄ INACTIVE` for back-compat and `risk_rating`/`risk_note` updates.
+- **AC-18.3 [API] (N/S)** Deactivating (`INACTIVE`) a supplier with live contracts (`IN_REVIEW`, `APPROVED`, `SIGNED`, `ACTIVE`) returns `409 SUPPLIER_HAS_LIVE_CONTRACTS`, with `details.live_contract_refs` containing only contracts visible to the actor.
+- **AC-18.4 [API] (N)** Non-`ACTIVE` suppliers cannot get new contracts (`422 SUPPLIER_INACTIVE` naming the status). `BLOCKED` suppliers cannot open `AMENDMENT`/`RENEWAL` cycles or record `RENEW` (`422 SUPPLIER_BLOCKED`); `RENEGOTIATE` and `TERMINATE` remain allowed.
+- **AC-18.5 [API/UI] (S)** Non-write roles see no lifecycle or risk controls on Supplier 360; API calls return `403 FORBIDDEN` + `PERMISSION_DENIED` audit.
+- **AC-18.6 [API/UI] (S)** `GET /suppliers/{id}/overview` and `GET /suppliers` `visible_contract_count` exclude invisible confidential contracts from counts, contract lists, and per-currency totals.
+- **AC-18.7 [API/UI] (P)** `GET /suppliers/{id}/activity` returns newest-first `SUPPLIER` audit events including `SUPPLIER_STATUS_CHANGED` and `SUPPLIER_RISK_UPDATED`.

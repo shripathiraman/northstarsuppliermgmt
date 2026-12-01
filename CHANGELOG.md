@@ -4,6 +4,18 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
+## [Unreleased] – CC-07 Contract Page, Findability, and Supplier 360 – 2026-12-01
+
+Spec: [docs/specs/CC-07-contract-page-and-supplier-360.md](docs/specs/CC-07-contract-page-and-supplier-360.md) · Decision: [ADR-0013](docs/adr/ADR-0013-supplier-lifecycle-and-blocking-rules.md) · Closes OD-4.
+
+### Added
+- Migration `0014_supplier_lifecycle_and_risk`: `ONBOARDING` and `BLOCKED` values on `supplier_status`, `supplier_risk` enum (`LOW`, `MEDIUM`, `HIGH`), `suppliers` risk/status-reason columns, and `SUPPLIER_STATUS_CHANGED`, `SUPPLIER_RISK_UPDATED`, `CONTRACTS_EXPORTED` audit actions; seed updated with `SUP-0005` `BLOCKED`, `SUP-0009` `ONBOARDING`, and S1–S6 risk ratings.
+- Supplier lifecycle & Supplier 360 APIs: `POST /suppliers/{id}/status` (with S1 transitions, 10–300 char reason checks, S7 visibility-safe `409 SUPPLIER_HAS_LIVE_CONTRACTS`), `GET /suppliers/{id}/overview` (per-currency totals & KPIs via `visibility_predicate`), `GET /suppliers/{id}/activity`, plus `risk` filter and `visible_contract_count` on `GET /suppliers`.
+- Blocking guards (S6): non-`ACTIVE` suppliers blocked on `POST /contracts`; `BLOCKED` suppliers blocked (`422 SUPPLIER_BLOCKED`) on `AMENDMENT`/`RENEWAL` cycles and `RENEW` decisions (`RENEGOTIATE`/`TERMINATE` remain allowed).
+- Contract findability, export, and amendments: repeatable `status`/`category`, `supplier_id`, `owner_id`, `mine`, `value_min`/`value_max`, `sort`/`order` on `GET /contracts`; `q` matches `Supplier.supplier_code` and `Supplier.erp_reference` (OD-4); `GET /contracts/export.csv` (UTF-8 BOM, audited); `GET /contracts/{id}/amendments` read-only register.
+- Frontend pages & components: `ContractPage` (`/contracts/:id`) with lifecycle stepper, blocked-supplier banner, and keyboard-navigable hash-synced tabs; `SupplierPage` (`/suppliers/:id`) with KPIs, contracts table, activity, and lifecycle/risk modals; `ContractListFilters` with URL-synced filters, sort, Owned by me, and Export CSV; deep links from notification bell, email log, and workspace.
+- Docs & tests: `ADR-0013`, regenerated `docs/openapi.yaml`, `US-17`/`US-18` (`AC-17.1..17.8`, `AC-18.1..18.7`), design-system pages (`contract-page.md`, `supplier-360.md`), 4 new backend test files, and 3 new frontend Vitest suites (109 tests passing).
+
 ## [Unreleased] – CC-06 Unified ReviewCycle Workflow – 2026-11-29
 
 Spec: [docs/specs/CC-06-unified-review-cycle.md](docs/specs/CC-06-unified-review-cycle.md) · Decision: [ADR-0012](docs/adr/0012-unified-review-cycle.md) (supersedes [ADR-0011](docs/adr/0011-renewal-workflow-model.md)).

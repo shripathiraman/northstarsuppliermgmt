@@ -1,15 +1,20 @@
 """Supplier request and response schemas."""
 
+from __future__ import annotations
+
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from pydantic import Field, computed_field, field_validator
 
-from app.contracts.schemas import ContractListItemOut
 from app.core.enums import SupplierRisk, SupplierStatus
 from app.core.schemas import OrmSchema, StrictSchema, ValidEmail
 from app.suppliers.countries import REQUIRED_COUNTRY_MESSAGE, ValidCountryCode
+
+if TYPE_CHECKING:
+    from app.contracts.schemas import ContractListItemOut
 
 
 class SupplierCreate(StrictSchema):
