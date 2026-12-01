@@ -1,9 +1,10 @@
 """Idempotent seed script for Northstar Contract Workspace MVP1 (baseline today = 2026-11-28)."""
 
+import asyncio
 import hashlib
 import io
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import bcrypt
@@ -22,6 +23,12 @@ from app.models import (
     ContractType,
     ContractVersion,
     ContractVersionFile,
+    DocumentFile,
+    DocumentOwnerType,
+    DocumentStatus,
+    DocumentType,
+    DocumentVersion,
+    ExtractionStatus,
     ReviewCycle,
     ReviewCyclePurpose,
     ReviewCycleStatus,
@@ -34,6 +41,9 @@ from app.models import (
     User,
     UserRole,
     VersionStatus,
+)
+from app.models import (
+    Document as ManagedDocument,
 )
 
 PDF_MIME = "application/pdf"
@@ -126,6 +136,7 @@ def _seed_existing_db(db: Session, existing_users: int) -> None:
     if existing_cycles == 0:
         _ensure_seed_review_cycles(db)
     _ensure_cc07_supplier_seed(db)
+    _ensure_cc08_documents_seed(db, commit=True)
     print(f"Seed check complete ({existing_users} user(s) in northstar.users).")
 
 
@@ -647,6 +658,7 @@ def seed_database() -> None:
         # 5. Seed CC-06 ReviewCycles + sequential ReviewSteps for C1..C5, C7
         db.flush()
         _ensure_seed_review_cycles(db, commit=False)
+        _ensure_cc08_documents_seed(db, commit=False)
 
         # Advance sequences & contract_ref_counters so next generated refs start after C7 / SUP-0009
         db.execute(text("SELECT setval('northstar.supplier_code_seq', 9, true)"))
@@ -1118,5 +1130,381 @@ def _ensure_cc07_supplier_seed(db: Session) -> None:
         print("Ensured CC-07 supplier lifecycle and risk seed data.")
 
 
+def _build_headed_docx(title: str, sections: list[tuple[str, str]]) -> bytes:
+    """Build a DOCX document with explicit Heading 1 sections for CC-08 extraction."""
+    doc = Document()
+    doc.add_heading(title, level=0)
+    for heading, body in sections:
+        doc.add_heading(heading, level=1)
+        doc.add_paragraph(body)
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def _seed_doc_row(
+    db: Session,
+    *,
+    owner_type: DocumentOwnerType,
+    doc_type: DocumentType,
+    title: str,
+    description: str,
+    versions_spec: list[tuple[str, str, bytes, str | None, datetime | None]],
+    actor_id: uuid.UUID,
+    contract_id: uuid.UUID | None = None,
+    supplier_id: uuid.UUID | None = None,
+    expiry_date: date | None = None,
+) -> None:
+    doc = ManagedDocument(
+        owner_type=owner_type,
+        contract_id=contract_id,
+        supplier_id=supplier_id,
+        doc_type=doc_type,
+        title=title,
+        description=description,
+        expiry_date=expiry_date,
+        status=DocumentStatus.ACTIVE,
+        current_version_no=len(versions_spec),
+        created_by=actor_id,
+        version=1,
+    )
+    db.add(doc)
+    db.flush()
+    for idx, (fname, mime, content, note, superseded_at) in enumerate(versions_spec, start=1):
+        ver = DocumentVersion(
+            document_id=doc.id,
+            version_no=idx,
+            file_name=fname,
+            mime_type=mime,
+            size_bytes=len(content),
+            sha256=hashlib.sha256(content).hexdigest(),
+            note=note,
+            uploaded_by=actor_id,
+            superseded_at=superseded_at,
+            extraction_status=ExtractionStatus.PENDING,
+        )
+        db.add(ver)
+        db.flush()
+        db.add(DocumentFile(version_id=ver.id, content=content))
+    db.add(
+        AuditEvent(
+            entity_type="DOCUMENT",
+            entity_id=doc.id,
+            contract_id=contract_id,
+            action=AuditAction.DOCUMENT_CREATED,
+            actor_user_id=actor_id,
+            occurred_at=datetime(2026, 11, 20, 9, 0, tzinfo=UTC),
+            details={"owner_type": owner_type.value, "doc_type": doc_type.value, "title": title},
+        )
+    )
+
+
+def _ensure_cc08_documents_seed(db: Session, *, commit: bool = True) -> None:  # noqa: C901
+    """Idempotently seed CC-08 library, supplier compliance, and contract attachment documents."""
+    existing_count = db.scalar(select(func.count(ManagedDocument.id))) or 0
+    if existing_count > 0:
+        return
+
+    meera = db.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    admin = db.scalar(select(User).where(User.email == "admin@northstar.test"))
+    if meera is None or admin is None:
+        return
+
+    suppliers = {s.name: s for s in db.scalars(select(Supplier)).all()}
+    contracts = {c.contract_ref: c for c in db.scalars(select(Contract)).all()}
+    seed_today = date(2026, 11, 28)
+
+    def _add_doc(**kwargs) -> None:
+        kwargs.setdefault("actor_id", meera.id)
+        _seed_doc_row(db, **kwargs)
+
+    # Library documents
+    _add_doc(
+        owner_type=DocumentOwnerType.LIBRARY,
+        doc_type=DocumentType.POLICY,
+        title="Procurement SOP v2",
+        description="Northstar standard operating procedure for supplier contracting and renewals.",
+        versions_spec=[
+            (
+                "procurement_sop_v2.pdf",
+                PDF_MIME,
+                build_synthetic_pdf(
+                    "Procurement SOP v2",
+                    "Standard Operating Procedure",
+                    [
+                        "§Term: Standard agreements run 12 to 36 months with explicit renewal gates.",
+                        "§Notice: Suppliers must receive written notice at least 60 days before expiry.",
+                        "§Price & payment: Net 30 days from valid invoice; uplift capped at CPI.",
+                        "§Liability: Aggregate liability capped at 12 months of fees paid.",
+                        "§Data protection: GDPR DPA required before processing personal data.",
+                        "§Termination: Convenience termination requires 90 days written notice.",
+                    ],
+                ),
+                "Approved Q4 2026 policy",
+                None,
+            )
+        ],
+    )
+    _add_doc(
+        owner_type=DocumentOwnerType.LIBRARY,
+        doc_type=DocumentType.DELEGATION_MATRIX,
+        title="Delegation matrix 2026 (synthetic)",
+        description="Signing and approval thresholds across Procurement, Finance, Legal, and Security.",
+        versions_spec=[
+            (
+                "delegation_matrix_2026.pdf",
+                PDF_MIME,
+                build_synthetic_pdf(
+                    "Delegation Matrix 2026",
+                    "Authority Thresholds",
+                    [
+                        "Up to EUR 25,000: Procurement Manager + Business Owner.",
+                        "EUR 25,001 to EUR 100,000: Procurement + Finance + Legal.",
+                        "Above EUR 100,000 or IT Cloud: Procurement + Legal + Finance + Security.",
+                    ],
+                ),
+                "FY2026 matrix",
+                None,
+            )
+        ],
+    )
+    _add_doc(
+        owner_type=DocumentOwnerType.LIBRARY,
+        doc_type=DocumentType.CONTRACT_TEMPLATE,
+        title="Northstar Master Services Agreement template",
+        description="Controlled MSA template for new supplier engagements.",
+        versions_spec=[
+            (
+                "northstar_msa_template.docx",
+                DOCX_MIME,
+                _build_headed_docx(
+                    "Northstar Master Services Agreement Template",
+                    [
+                        ("§Term", "Initial term of twenty-four (24) months from the Effective Date."),
+                        ("§Notice", "Written notice must be delivered 60 days prior to renewal."),
+                        ("§Price & payment", "Invoices payable Net 30 in EUR; annual uplift <= 3%."),
+                        ("§Liability", "Total aggregate liability limited to 100% of annual fees."),
+                        ("§Data protection", "Supplier shall comply with GDPR and Northstar DPA."),
+                        ("§Termination", "Either party may terminate for material breach with 30 days cure."),
+                    ],
+                ),
+                "Controlled template v2026.1",
+                None,
+            )
+        ],
+    )
+    _add_doc(
+        owner_type=DocumentOwnerType.LIBRARY,
+        doc_type=DocumentType.CLAUSE_TEMPLATE,
+        title="Standard notice & renewal clauses",
+        description="Approved fallback clauses for notice periods and auto-renewal opt-outs.",
+        versions_spec=[
+            (
+                "standard_notice_renewal_clauses.docx",
+                DOCX_MIME,
+                _build_headed_docx(
+                    "Standard Notice & Renewal Clauses",
+                    [
+                        ("§Notice", "All notices under this Agreement shall be sent by email and registered letter."),
+                        ("§Renewal", "No automatic renewal shall take effect without written Procurement sign-off."),
+                    ],
+                ),
+                "Legal-approved clause bank",
+                None,
+            )
+        ],
+    )
+
+    # Supplier compliance & restricted documents
+    if "Northwind Cloud" in suppliers:
+        _add_doc(
+            owner_type=DocumentOwnerType.SUPPLIER,
+            supplier_id=suppliers["Northwind Cloud"].id,
+            doc_type=DocumentType.ISO_CERTIFICATE,
+            title="Northwind Cloud ISO 27001 Certificate",
+            description="Information security management system certification.",
+            expiry_date=seed_today + timedelta(days=20),
+            versions_spec=[
+                (
+                    "northwind_iso27001.pdf",
+                    PDF_MIME,
+                    build_synthetic_pdf(
+                        "ISO/IEC 27001:2022 Certificate",
+                        "Northwind Cloud",
+                        ["Scope: Cloud hosting and managed Kubernetes infrastructure."],
+                    ),
+                    "Annual recertification due in 20 days",
+                    None,
+                )
+            ],
+        )
+
+    if "Meridian Facilities" in suppliers:
+        _add_doc(
+            owner_type=DocumentOwnerType.SUPPLIER,
+            supplier_id=suppliers["Meridian Facilities"].id,
+            doc_type=DocumentType.INSURANCE_CERTIFICATE,
+            title="Meridian Facilities Public Liability Insurance",
+            description="Commercial general & public liability coverage.",
+            expiry_date=seed_today - timedelta(days=10),
+            versions_spec=[
+                (
+                    "meridian_insurance_2025.pdf",
+                    PDF_MIME,
+                    build_synthetic_pdf(
+                        "Certificate of Liability Insurance",
+                        "Meridian Facilities",
+                        ["Coverage limit EUR 5,000,000. Expired 2026-11-18."],
+                    ),
+                    "Awaiting updated certificate from broker",
+                    None,
+                )
+            ],
+        )
+
+    if "Apex IT Services" in suppliers:
+        _add_doc(
+            owner_type=DocumentOwnerType.SUPPLIER,
+            supplier_id=suppliers["Apex IT Services"].id,
+            doc_type=DocumentType.DATA_PROCESSING_AGREEMENT,
+            title="Apex IT Data Processing Agreement",
+            description="Signed GDPR Article 28 Data Processing Agreement.",
+            expiry_date=date(2027, 11, 28),
+            versions_spec=[
+                (
+                    "apex_dpa_signed.pdf",
+                    PDF_MIME,
+                    build_synthetic_pdf(
+                        "Data Processing Agreement",
+                        "Apex IT Services",
+                        ["§Data protection: Sub-processors listed in Annex II; EU residency only."],
+                    ),
+                    "Executed DPA",
+                    None,
+                )
+            ],
+        )
+
+    if "Vertex Software" in suppliers:
+        _add_doc(
+            owner_type=DocumentOwnerType.SUPPLIER,
+            supplier_id=suppliers["Vertex Software"].id,
+            doc_type=DocumentType.FINANCIAL_STATEMENT,
+            title="Vertex Software Audited Financials FY2025",
+            description="Restricted financial statements for Procurement and Finance review.",
+            versions_spec=[
+                (
+                    "vertex_fy2025_financials.pdf",
+                    PDF_MIME,
+                    build_synthetic_pdf(
+                        "Audited Financial Statement FY2025",
+                        "Vertex Software",
+                        ["Annual revenue EUR 42.5M; operating margin 14.2%; zero debt covenant breach."],
+                    ),
+                    "Confidential financial filing",
+                    None,
+                )
+            ],
+        )
+
+    # Contract attachments
+    if "NS-2026-0001" in contracts:
+        c1 = contracts["NS-2026-0001"]
+        _add_doc(
+            owner_type=DocumentOwnerType.CONTRACT,
+            contract_id=c1.id,
+            doc_type=DocumentType.SOW,
+            title="C1 Statement of Work – Managed Support",
+            description="Detailed service levels and deliverables for Apex IT.",
+            versions_spec=[
+                (
+                    "c1_sow_v1.pdf",
+                    PDF_MIME,
+                    build_synthetic_pdf(
+                        "Statement of Work v1",
+                        c1.contract_ref,
+                        ["§Term: Initial 12-month support scope."],
+                    ),
+                    "Initial draft SOW",
+                    datetime(2026, 11, 10, 12, 0, tzinfo=UTC),
+                ),
+                (
+                    "c1_sow_v2.pdf",
+                    PDF_MIME,
+                    build_synthetic_pdf(
+                        "Statement of Work v2",
+                        c1.contract_ref,
+                        [
+                            "§Term: 12-month managed support scope.",
+                            "§Price & payment: Fixed monthly retainer EUR 10,000.",
+                        ],
+                    ),
+                    "Updated SLA response targets",
+                    None,
+                ),
+            ],
+        )
+
+    if "NS-2026-0004" in contracts:
+        c4 = contracts["NS-2026-0004"]
+        _add_doc(
+            owner_type=DocumentOwnerType.CONTRACT,
+            contract_id=c4.id,
+            doc_type=DocumentType.NDA,
+            title="C4 Mutual Non-Disclosure Agreement",
+            description="Executed mutual confidentiality agreement.",
+            versions_spec=[
+                (
+                    "c4_mutual_nda.pdf",
+                    PDF_MIME,
+                    build_synthetic_pdf(
+                        "Mutual Non-Disclosure Agreement",
+                        c4.contract_ref,
+                        ["Confidential information protected for 5 years post-termination."],
+                    ),
+                    "Signed mutual NDA",
+                    None,
+                )
+            ],
+        )
+
+    if "NS-2026-0007" in contracts:
+        c7 = contracts["NS-2026-0007"]
+        _add_doc(
+            owner_type=DocumentOwnerType.CONTRACT,
+            contract_id=c7.id,
+            doc_type=DocumentType.CORRESPONDENCE,
+            title="C7 Confidential M&A Advisory Memo",
+            description="Restricted correspondence for confidential contract C7.",
+            actor_id=admin.id,
+            versions_spec=[
+                (
+                    "c7_confidential_memo.pdf",
+                    PDF_MIME,
+                    build_synthetic_pdf(
+                        "Confidential Advisory Correspondence",
+                        c7.contract_ref,
+                        ["Project Aurora confidential scope – restricted distribution only."],
+                    ),
+                    "Restricted attachment",
+                    None,
+                )
+            ],
+        )
+
+    if commit:
+        db.commit()
+        print("Ensured CC-08 document management seed data.")
+
+
+def _run_extract_all_backfill() -> None:
+    """Run text extraction backfill at the end of seed."""
+    from scripts.extract_all import extract_all
+
+    counts = asyncio.run(extract_all())
+    print("Seed text extraction complete:", {k.value: v for k, v in counts.items()})
+
+
 if __name__ == "__main__":
     seed_database()
+    _run_extract_all_backfill()
