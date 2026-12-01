@@ -37,6 +37,7 @@ from app.documents.schemas import (
     DocumentArchiveRequest,
     DocumentDetailOut,
     DocumentListItemOut,
+    DocumentSearchHitOut,
     DocumentUpdate,
     DocumentVersionOut,
 )
@@ -161,6 +162,17 @@ async def create_document(
             extractor=extractor,
         )
     return response
+
+
+@router.get("/search", response_model=list[DocumentSearchHitOut])
+async def search_documents(
+    q: str = Query(..., min_length=3, max_length=200),
+    limit: int = Query(default=25, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[DocumentSearchHitOut]:
+    """Keyword search inside extracted text of visible current documents and agreements."""
+    return await service.search_documents(db, user=current_user, query=q, limit=limit)
 
 
 @router.get("/{document_id}", response_model=DocumentDetailOut)

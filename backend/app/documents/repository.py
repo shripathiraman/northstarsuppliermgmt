@@ -5,21 +5,22 @@ from datetime import date, timedelta
 
 from sqlalchemy import and_, exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import aliased, joinedload, selectinload
 
-from app.contracts.models import Contract
+from app.contracts.models import Contract, ContractVersion
 from app.contracts.repository import visibility_predicate
 from app.core.audit import AuditEvent, record_permission_denied
 from app.core.database import escape_like
 from app.core.enums import (
     DocumentOwnerType,
+    DocumentSourceKind,
     DocumentStatus,
     DocumentType,
     UserRole,
 )
 from app.core.exceptions import AppError
 from app.core.storage import StorageFileNotFoundError
-from app.documents.models import Document, DocumentFile, DocumentVersion
+from app.documents.models import Document, DocumentFile, DocumentText, DocumentVersion
 from app.suppliers.models import Supplier
 from app.users.models import User
 
@@ -27,10 +28,12 @@ from app.users.models import User
 def document_visibility_predicate(user: User):
     """SQL visibility predicate for managed documents (M1, M3, M8)."""
     contract_visible = exists(
-        select(Contract.id).where(
+        select(Contract.id)
+        .where(
             Contract.id == Document.contract_id,
             visibility_predicate(user),
         )
+        .correlate(Document)
     )
     if user.role in {UserRole.PROCUREMENT, UserRole.FINANCE, UserRole.ADMIN}:
         supplier_visible = true()
@@ -236,3 +239,125 @@ async def load_document_file(db: AsyncSession, version_id: uuid.UUID) -> bytes:
 async def get_supplier_by_id(db: AsyncSession, supplier_id: uuid.UUID) -> Supplier | None:
     """Return Supplier by ID or None."""
     return await db.scalar(select(Supplier).where(Supplier.id == supplier_id))
+
+
+async def search_document_texts(
+    db: AsyncSession,
+    user: User,
+    *,
+    query: str,
+    limit: int = 25,
+) -> list[dict]:
+    """Search extracted text of visible current document and agreement versions."""
+    pattern = f"%{escape_like(query.strip())}%"
+
+    doc_stmt = (
+        select(
+            DocumentText.source_kind,
+            Document.id.label("document_id"),
+            Document.contract_id.label("contract_id"),
+            DocumentVersion.id.label("version_id"),
+            Document.title.label("title"),
+            Document.owner_type.label("owner_type"),
+            Contract.contract_ref.label("contract_ref"),
+            Contract.title.label("contract_title"),
+            Supplier.name.label("supplier_name"),
+            DocumentVersion.version_no.label("version_no"),
+            DocumentText.page_no.label("page_no"),
+            DocumentText.section.label("section"),
+            DocumentText.text.label("text"),
+        )
+        .join(DocumentVersion, DocumentText.document_version_id == DocumentVersion.id)
+        .join(Document, DocumentVersion.document_id == Document.id)
+        .outerjoin(Contract, Document.contract_id == Contract.id)
+        .outerjoin(Supplier, Document.supplier_id == Supplier.id)
+        .where(
+            DocumentText.source_kind == DocumentSourceKind.DOCUMENT_VERSION,
+            Document.status == DocumentStatus.ACTIVE,
+            DocumentVersion.version_no == Document.current_version_no,
+            document_visibility_predicate(user),
+            DocumentText.text.ilike(pattern, escape="\\"),
+        )
+        .order_by(Document.updated_at.desc(), DocumentText.page_no.asc().nulls_last())
+        .limit(limit)
+    )
+
+    latest_cv_alias = aliased(ContractVersion)
+    latest_cv_subq = (
+        select(latest_cv_alias.id)
+        .where(latest_cv_alias.contract_id == Contract.id)
+        .order_by(latest_cv_alias.version_no.desc())
+        .limit(1)
+        .correlate(Contract)
+        .scalar_subquery()
+    )
+
+    cv_stmt = (
+        select(
+            DocumentText.source_kind,
+            Contract.id.label("contract_id"),
+            ContractVersion.id.label("version_id"),
+            Contract.title.label("title"),
+            Contract.contract_ref.label("contract_ref"),
+            Supplier.name.label("supplier_name"),
+            ContractVersion.version_no.label("version_no"),
+            DocumentText.page_no.label("page_no"),
+            DocumentText.section.label("section"),
+            DocumentText.text.label("text"),
+        )
+        .join(ContractVersion, DocumentText.contract_version_id == ContractVersion.id)
+        .join(Contract, ContractVersion.contract_id == Contract.id)
+        .join(Supplier, Contract.supplier_id == Supplier.id)
+        .where(
+            DocumentText.source_kind == DocumentSourceKind.CONTRACT_VERSION,
+            ContractVersion.id == latest_cv_subq,
+            visibility_predicate(user),
+            DocumentText.text.ilike(pattern, escape="\\"),
+        )
+        .order_by(Contract.updated_at.desc(), DocumentText.page_no.asc().nulls_last())
+        .limit(limit)
+    )
+
+    doc_rows = (await db.execute(doc_stmt)).mappings().all()
+    cv_rows = (await db.execute(cv_stmt)).mappings().all()
+
+    results: list[dict] = []
+    for row in doc_rows:
+        if row["owner_type"] == DocumentOwnerType.CONTRACT and row["contract_ref"]:
+            owner_label = f"{row['contract_ref']} · {row['contract_title']}"
+        elif row["owner_type"] == DocumentOwnerType.SUPPLIER and row["supplier_name"]:
+            owner_label = row["supplier_name"]
+        else:
+            owner_label = "Library"
+        results.append(
+            {
+                "source_kind": row["source_kind"],
+                "document_id": row["document_id"],
+                "contract_id": row["contract_id"],
+                "version_id": row["version_id"],
+                "title": row["title"],
+                "owner_label": owner_label,
+                "version_no": row["version_no"],
+                "page_no": row["page_no"],
+                "section": row["section"],
+                "text": row["text"],
+            }
+        )
+
+    for row in cv_rows:
+        results.append(
+            {
+                "source_kind": row["source_kind"],
+                "document_id": None,
+                "contract_id": row["contract_id"],
+                "version_id": row["version_id"],
+                "title": f"{row['contract_ref']} · {row['title']} (Agreement)",
+                "owner_label": row["supplier_name"],
+                "version_no": row["version_no"],
+                "page_no": row["page_no"],
+                "section": row["section"],
+                "text": row["text"],
+            }
+        )
+
+    return results[:limit]

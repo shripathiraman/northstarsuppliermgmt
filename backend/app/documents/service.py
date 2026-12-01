@@ -30,6 +30,7 @@ from app.documents.schemas import (
     DocumentAuditEventOut,
     DocumentDetailOut,
     DocumentListItemOut,
+    DocumentSearchHitOut,
     DocumentUpdate,
     DocumentVersionOut,
 )
@@ -586,3 +587,73 @@ async def open_document_version_file(
     await db.commit()
     disposition = "inline" if version.mime_type == PDF_MIME else "attachment"
     return version, content, disposition
+
+
+def build_snippet(text: str, query: str, *, max_len: int = 240) -> str:
+    """Extract a snippet up to max_len chars centered around the first match of query."""
+    clean = " ".join(text.split())
+    if len(clean) <= max_len:
+        return clean
+
+    idx = clean.lower().find(query.strip().lower())
+    if idx < 0:
+        return clean[: max_len - 3].rstrip() + "..."
+
+    half = max_len // 2
+    start = max(0, idx - half)
+    end = start + max_len
+    if end > len(clean):
+        end = len(clean)
+        start = max(0, end - max_len)
+
+    prefix = "..." if start > 0 else ""
+    suffix = "..." if end < len(clean) else ""
+    budget = max_len - len(prefix) - len(suffix)
+    slice_end = min(len(clean), start + budget)
+    return f"{prefix}{clean[start:slice_end].strip()}{suffix}"
+
+
+async def search_documents(
+    db: AsyncSession,
+    *,
+    user: User,
+    query: str,
+    limit: int = 25,
+) -> list[DocumentSearchHitOut]:
+    """Keyword search across visible current documents and contract agreements."""
+    cleaned = query.strip()
+    if len(cleaned) < 3:
+        raise AppError(
+            422,
+            "SEARCH_QUERY_TOO_SHORT",
+            "Search query must be at least 3 characters.",
+            details=[{"field": "q", "issue": "minimum 3 characters"}],
+        )
+
+    rows = await repo.search_document_texts(db, user, query=cleaned, limit=limit)
+    hits = [
+        DocumentSearchHitOut(
+            source_kind=row["source_kind"],
+            document_id=row["document_id"],
+            contract_id=row["contract_id"],
+            version_id=row["version_id"],
+            title=row["title"],
+            owner_label=row["owner_label"],
+            version_no=row["version_no"],
+            page_no=row["page_no"],
+            section=row["section"],
+            snippet=build_snippet(row["text"], cleaned),
+        )
+        for row in rows
+    ]
+
+    record_audit_event(
+        db,
+        entity_type="DOCUMENT_SEARCH",
+        entity_id=user.id,
+        action=AuditAction.DOCUMENT_SEARCHED,
+        actor_user_id=user.id,
+        details={"query_length": len(cleaned), "result_count": len(hits)},
+    )
+    await db.commit()
+    return hits
