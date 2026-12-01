@@ -31,6 +31,7 @@ from app.core.enums import (
     ReviewCycleStatus,
     ReviewStepDecision,
     ReviewStepStatus,
+    SupplierStatus,
     UserRole,
     VersionStatus,
 )
@@ -61,6 +62,7 @@ from app.reviews.schemas import (
     ReviewStepOut,
     ReviewViewOut,
 )
+from app.suppliers.models import Supplier
 from app.users.models import User
 
 _TERMINAL_CYCLE_STATUSES = frozenset(
@@ -383,6 +385,13 @@ async def create_cycle(
                 422,
                 "CONTRACT_EXPIRED",
                 "Cannot open a RENEWAL review cycle for an expired contract.",
+            )
+        supplier = await db.get(Supplier, contract.supplier_id)
+        if supplier is not None and supplier.status == SupplierStatus.BLOCKED:
+            raise AppError(
+                422,
+                "SUPPLIER_BLOCKED",
+                f"Cannot open a {payload.purpose.value} review cycle for a blocked supplier.",
             )
 
     _validate_proposed_terms(
@@ -1830,6 +1839,14 @@ async def record_renewal_decision(
             "INVALID_STATUS",
             f"Renewal outcome requires an APPROVED review cycle (current: {locked_cycle.status.value}).",
         )
+    if payload.decision == RenewalDecision.RENEW:
+        supplier = await db.get(Supplier, contract.supplier_id)
+        if supplier is not None and supplier.status == SupplierStatus.BLOCKED:
+            raise AppError(
+                422,
+                "SUPPLIER_BLOCKED",
+                "Cannot renew a contract for a blocked supplier. Choose Renegotiate or Terminate.",
+            )
     if locked_cycle.renewal_decision is not None:
         raise AppError(
             409,

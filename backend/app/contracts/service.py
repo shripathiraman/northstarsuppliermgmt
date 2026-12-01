@@ -398,8 +398,8 @@ async def create_contract(
         raise AppError(
             422,
             "SUPPLIER_INACTIVE",
-            "Cannot create a contract for an inactive supplier.",
-            details=[{"field": "supplier_id", "issue": "supplier is INACTIVE"}],
+            f"Cannot create a contract for a supplier with status {supplier.status.value}.",
+            details=[{"field": "supplier_id", "issue": f"supplier is {supplier.status.value}"}],
         )
 
     await _require_user(db, payload.owner_user_id, "OWNER_NOT_FOUND", "owner_user_id")
