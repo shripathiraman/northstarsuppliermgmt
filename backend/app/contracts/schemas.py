@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from app.auth.schemas import UserSummary
 from app.core.currencies import validate_iso4217_currency
@@ -175,3 +175,27 @@ class ActivityEventOut(OrmSchema):
     label: str
     actor: UserSummary
     occurred_at: datetime
+
+
+class AmendmentFieldChangeOut(OrmSchema):
+    model_config = ConfigDict(from_attributes=True, extra="ignore", populate_by_name=True)
+
+    field: str
+    from_value: str | None = Field(default=None, alias="from", serialization_alias="from")
+    to_value: str | None = Field(default=None, alias="to", serialization_alias="to")
+
+
+class AmendmentApproverOut(OrmSchema):
+    user: UserSummary
+    role: str
+    decided_at: datetime | None = None
+
+
+class AmendmentRegisterItemOut(OrmSchema):
+    cycle_id: uuid.UUID
+    approved_at: datetime | None = None
+    version_no: int | None = None
+    change_summary: str | None = None
+    changed_fields: list[AmendmentFieldChangeOut]
+    requested_by: UserSummary
+    approvers: list[AmendmentApproverOut]
