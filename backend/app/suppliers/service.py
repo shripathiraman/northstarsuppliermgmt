@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import exists, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -16,18 +16,24 @@ from app.core.audit import AuditEvent, format_activity_label, record_audit_event
 from app.core.concurrency import check_expected_version
 from app.core.database import escape_like
 from app.core.enums import (
+    COMPLIANCE_DOC_TYPES,
     AuditAction,
     ContractStatus,
+    DocumentOwnerType,
+    DocumentStatus,
     ReviewCycleStatus,
     SupplierRisk,
     SupplierStatus,
 )
 from app.core.exceptions import AppError
+from app.documents.models import Document
 from app.reviews.models import ReviewCycle
 from app.suppliers.erp import get_erp_adapter, validate_against_erp
 from app.suppliers.models import Supplier
 from app.suppliers.schemas import (
+    ComplianceDocumentOut,
     CurrencyTotalOut,
+    SupplierComplianceOut,
     SupplierCreate,
     SupplierOut,
     SupplierOverviewOut,
@@ -201,6 +207,7 @@ async def list_suppliers(
     if risk is not None:
         filters.append(Supplier.risk_rating == risk)
 
+    today = business_today()
     total = await db.scalar(select(func.count(Supplier.id)).where(*filters)) or 0
     vis_count_subq = (
         select(func.count(Contract.id))
@@ -208,9 +215,25 @@ async def list_suppliers(
         .correlate(Supplier)
         .scalar_subquery()
     )
+    comp_expired_subq = exists(
+        select(Document.id)
+        .where(
+            Document.supplier_id == Supplier.id,
+            Document.owner_type == DocumentOwnerType.SUPPLIER,
+            Document.status == DocumentStatus.ACTIVE,
+            Document.doc_type.in_(COMPLIANCE_DOC_TYPES),
+            Document.expiry_date.is_not(None),
+            Document.expiry_date <= today,
+        )
+        .correlate(Supplier)
+    )
     rows = (
         await db.execute(
-            select(Supplier, vis_count_subq.label("visible_contract_count"))
+            select(
+                Supplier,
+                vis_count_subq.label("visible_contract_count"),
+                comp_expired_subq.label("compliance_expired"),
+            )
             .where(*filters)
             .order_by(Supplier.supplier_code.asc())
             .offset((page - 1) * size)
@@ -218,9 +241,10 @@ async def list_suppliers(
         )
     ).all()
     items = []
-    for sup, vis_count in rows:
+    for sup, vis_count, comp_expired in rows:
         out = SupplierOut.model_validate(sup)
         out.visible_contract_count = int(vis_count or 0)
+        out.compliance_expired = bool(comp_expired)
         items.append(out)
     return items, int(total)
 
@@ -305,8 +329,42 @@ async def get_supplier_overview(
         or 0
     )
 
+    comp_docs = (
+        await db.scalars(
+            select(Document)
+            .where(
+                Document.supplier_id == supplier.id,
+                Document.owner_type == DocumentOwnerType.SUPPLIER,
+                Document.status == DocumentStatus.ACTIVE,
+                Document.doc_type.in_(COMPLIANCE_DOC_TYPES),
+                Document.expiry_date.is_not(None),
+                Document.expiry_date <= today + timedelta(days=60),
+            )
+            .order_by(Document.expiry_date.asc())
+        )
+    ).all()
+    expired_docs: list[ComplianceDocumentOut] = []
+    expiring_60d_docs: list[ComplianceDocumentOut] = []
+    for doc in comp_docs:
+        if doc.expiry_date is None:
+            continue
+        days_rem = (doc.expiry_date - today).days
+        item = ComplianceDocumentOut(
+            id=doc.id,
+            title=doc.title,
+            doc_type=doc.doc_type,
+            expiry_date=doc.expiry_date,
+            days_remaining=days_rem,
+        )
+        if days_rem <= 0:
+            expired_docs.append(item)
+        else:
+            expiring_60d_docs.append(item)
+
+    has_expired_compliance = len(expired_docs) > 0
     sup_out = SupplierOut.model_validate(supplier)
     sup_out.visible_contract_count = int(total_contracts)
+    sup_out.compliance_expired = has_expired_compliance
 
     return SupplierOverviewOut(
         supplier=sup_out,
@@ -317,6 +375,11 @@ async def get_supplier_overview(
             next_notice_deadline=next_notice_deadline,
             renewals_due_90d=int(renewals_due_90d),
             open_review_cycles=int(open_review_cycles),
+        ),
+        compliance_expired=has_expired_compliance,
+        compliance=SupplierComplianceOut(
+            expired=expired_docs,
+            expiring_60d=expiring_60d_docs,
         ),
     )
 

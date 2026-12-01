@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import Field, computed_field, field_validator
 
-from app.core.enums import SupplierRisk, SupplierStatus
+from app.core.enums import DocumentType, SupplierRisk, SupplierStatus
 from app.core.schemas import OrmSchema, StrictSchema, ValidEmail
 from app.suppliers.countries import REQUIRED_COUNTRY_MESSAGE, ValidCountryCode
 
@@ -65,6 +65,7 @@ class SupplierOut(OrmSchema):
     status_reason: str | None = None
     status_changed_at: datetime | None = None
     visible_contract_count: int = 0
+    compliance_expired: bool = False
     version: int = 1
     created_at: datetime
     updated_at: datetime
@@ -102,7 +103,22 @@ class SupplierOverviewTotalsOut(OrmSchema):
     open_review_cycles: int
 
 
+class ComplianceDocumentOut(OrmSchema):
+    id: uuid.UUID
+    title: str
+    doc_type: DocumentType
+    expiry_date: date
+    days_remaining: int
+
+
+class SupplierComplianceOut(OrmSchema):
+    expired: list[ComplianceDocumentOut] = Field(default_factory=list)
+    expiring_60d: list[ComplianceDocumentOut] = Field(default_factory=list)
+
+
 class SupplierOverviewOut(OrmSchema):
     supplier: SupplierOut
     contracts: list[ContractListItemOut]
     totals: SupplierOverviewTotalsOut
+    compliance_expired: bool = False
+    compliance: SupplierComplianceOut = Field(default_factory=SupplierComplianceOut)

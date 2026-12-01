@@ -20,16 +20,21 @@ from app.contracts.repository import visibility_predicate
 from app.core.audit import record_audit_event, record_permission_denied
 from app.core.concurrency import check_expected_version
 from app.core.enums import (
+    COMPLIANCE_DOC_TYPES,
     AuditAction,
+    DocumentOwnerType,
+    DocumentStatus,
     ReviewCycleStatus,
     ReviewStepStatus,
     UserRole,
 )
 from app.core.exceptions import AppError
+from app.documents.models import Document
 from app.notifications import repository
 from app.notifications.models import Notification
 from app.reviews.config import get_review_settings
 from app.reviews.models import ReviewCycle, ReviewRoundEvent, ReviewStep
+from app.suppliers.models import Supplier
 from app.users.models import User
 
 MILESTONE_THRESHOLDS = (30, 60, 90)  # checked tightest first (D2, Option A)
@@ -441,10 +446,88 @@ async def _send_monday_escalations(db: AsyncSession, today: date, counters: _Run
             counters.add(result, escalation=True)
 
 
+async def _send_compliance_reminders(
+    db: AsyncSession, today: date, counters: _RunCounters
+) -> None:
+    """CC-08 M5: 60 / 30 / 0-day compliance expiry reminders to active Procurement users."""
+    cutoff = today + timedelta(days=60)
+    rows = (
+        await db.execute(
+            select(Document, Supplier.name)
+            .join(Supplier, Document.supplier_id == Supplier.id)
+            .where(
+                Document.owner_type == DocumentOwnerType.SUPPLIER,
+                Document.status == DocumentStatus.ACTIVE,
+                Document.doc_type.in_(COMPLIANCE_DOC_TYPES),
+                Document.expiry_date.is_not(None),
+                Document.expiry_date <= cutoff,
+            )
+            .order_by(Document.expiry_date.asc())
+        )
+    ).all()
+    if not rows:
+        return
+
+    procurement_users = (
+        await db.scalars(
+            select(User).where(User.role == UserRole.PROCUREMENT, User.active.is_(True))
+        )
+    ).all()
+    if not procurement_users:
+        return
+
+    for doc, supplier_name in rows:
+        if doc.expiry_date is None:
+            continue
+        days = (doc.expiry_date - today).days
+        if days <= 0:
+            event_type = "COMPLIANCE_EXPIRED"
+            milestone = "0"
+            title = f"Compliance expired: {supplier_name} – {doc.title}"
+            body = (
+                f"{supplier_name}'s {doc.doc_type.value} ({doc.title}) expired on "
+                f"{doc.expiry_date.isoformat()}."
+            )
+        elif days <= 30:
+            event_type = "COMPLIANCE_EXPIRING"
+            milestone = "30"
+            title = f"Compliance expires in {days} days: {supplier_name} – {doc.title}"
+            body = (
+                f"{supplier_name}'s {doc.doc_type.value} ({doc.title}) expires on "
+                f"{doc.expiry_date.isoformat()} ({days} days remaining)."
+            )
+        else:
+            event_type = "COMPLIANCE_EXPIRING"
+            milestone = "60"
+            title = f"Compliance expires in {days} days: {supplier_name} – {doc.title}"
+            body = (
+                f"{supplier_name}'s {doc.doc_type.value} ({doc.title}) expires on "
+                f"{doc.expiry_date.isoformat()} ({days} days remaining)."
+            )
+
+        dedupe_key = f"{event_type}:{milestone}:{doc.id}:{doc.expiry_date.isoformat()}"
+        for recipient in procurement_users:
+            result = await notify(
+                db,
+                recipient,
+                contract=None,
+                event_type=event_type,
+                title=title,
+                body=body,
+                dedupe_key=dedupe_key,
+            )
+            if result.notification_created:
+                counters.milestone += 1
+            else:
+                counters.duplicates += 1
+            if result.email_logged:
+                counters.emails += 1
+
+
 async def run_reminders(
     db: AsyncSession, actor: User, today: date | None = None
 ) -> dict[str, Any]:
-    """S3 + S4 + T6: milestone reminders, 2-day step due reminders, review escalations, Monday escalations."""
+    """S3 + S4 + T6 + CC-08: milestone, step due, compliance expiry, and escalation reminders."""
     run_date = today or business_today()
     is_monday = run_date.weekday() == 0
     counters = _RunCounters()
@@ -452,6 +535,7 @@ async def run_reminders(
     await _send_milestone_reminders(db, run_date, counters)
     await _send_step_due_reminders(db, run_date, counters)
     await _send_review_escalations(db, run_date, counters)
+    await _send_compliance_reminders(db, run_date, counters)
     if is_monday:
         await _send_monday_escalations(db, run_date, counters)
 
