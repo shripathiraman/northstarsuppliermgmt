@@ -12,6 +12,7 @@ import {
   updateSupplier,
   withRequestConcurrency,
   type Supplier,
+  type SupplierRisk,
   type SupplierStatus,
 } from "../../api";
 import { isStaleVersionError } from "../../utils/concurrency";
@@ -22,9 +23,13 @@ import { QuickSupplierModal } from "./QuickSupplierModal";
 
 interface SuppliersViewProps {
   canWrite: boolean;
+  onOpenSupplier?: (supplierId: string) => void;
 }
 
-export function SuppliersView({ canWrite }: SuppliersViewProps) {
+export function SuppliersView({
+  canWrite,
+  onOpenSupplier,
+}: SuppliersViewProps) {
   const queryClient = useQueryClient();
   const {
     search,
@@ -38,16 +43,25 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
   const [statusFilter, setStatusFilter] = useState<SupplierStatus | "ALL">(
     "ALL",
   );
+  const [riskFilter, setRiskFilter] = useState<SupplierRisk | "ALL">("ALL");
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const suppliersQuery = useQuery({
-    queryKey: ["suppliers", debouncedSearch, statusFilter, page, pageSize],
+    queryKey: [
+      "suppliers",
+      debouncedSearch,
+      statusFilter,
+      riskFilter,
+      page,
+      pageSize,
+    ],
     queryFn: () =>
       fetchSuppliers({
         q: debouncedSearch || undefined,
         status: statusFilter === "ALL" ? undefined : statusFilter,
+        risk: riskFilter === "ALL" ? undefined : riskFilter,
         page,
         size: pageSize,
       }),
@@ -143,8 +157,25 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
               className="h-8.5 cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-2.5 text-xs text-(--color-foreground)"
             >
               <option value="ALL">All statuses</option>
+              <option value="ONBOARDING">Onboarding</option>
               <option value="ACTIVE">Active</option>
+              <option value="BLOCKED">Blocked</option>
               <option value="INACTIVE">Inactive</option>
+            </select>
+
+            <select
+              aria-label="Filter supplier risk"
+              value={riskFilter}
+              onChange={(e) => {
+                setRiskFilter(e.target.value as SupplierRisk | "ALL");
+                setPage(1);
+              }}
+              className="h-8.5 cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-2.5 text-xs text-(--color-foreground)"
+            >
+              <option value="ALL">All risk</option>
+              <option value="LOW">Low risk</option>
+              <option value="MEDIUM">Medium risk</option>
+              <option value="HIGH">High risk</option>
             </select>
 
             {canWrite && (
@@ -190,14 +221,24 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
                   <th className="px-4 py-3">Name</th>
                   <th className="px-4 py-3">Country</th>
                   <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3">ERP Ref</th>
                   <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Risk</th>
+                  <th className="px-4 py-3 text-right">Contracts</th>
+                  <th className="px-4 py-3">ERP</th>
                   {canWrite && <th className="px-4 py-3 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-(--color-border)">
                 {items.map((sup) => (
-                  <tr key={sup.id} className="hover:bg-(--color-surface-subtle)">
+                  <tr
+                    key={sup.id}
+                    onClick={() => onOpenSupplier?.(sup.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") onOpenSupplier?.(sup.id);
+                    }}
+                    tabIndex={onOpenSupplier ? 0 : undefined}
+                    className={`hover:bg-(--color-surface-subtle) ${onOpenSupplier ? "cursor-pointer focus-visible:outline-2 focus-visible:outline-(--color-ring)" : ""}`}
+                  >
                     <td className="px-4 py-3 font-semibold text-(--color-foreground)">
                       {sup.supplier_code}
                     </td>
@@ -213,6 +254,41 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
                       {getCountryName(sup.country)}
                     </td>
                     <td className="px-4 py-3 text-(--color-muted-foreground)">{sup.category}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex rounded-sm border px-2 py-0.5 text-[11px] font-semibold ${
+                          sup.status === "ACTIVE"
+                            ? "border-(--color-success-border) bg-(--color-success-bg) text-(--color-success-fg)"
+                            : sup.status === "BLOCKED"
+                              ? "border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger-fg)"
+                              : sup.status === "ONBOARDING"
+                                ? "border-(--color-info-border) bg-(--color-info-bg) text-(--color-info-fg)"
+                                : "border-(--color-border) bg-(--color-muted) text-(--color-muted-foreground)"
+                        }`}
+                      >
+                        {sup.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {sup.risk_rating ? (
+                        <span
+                          className={`inline-flex rounded-sm border px-2 py-0.5 text-[11px] font-semibold ${
+                            sup.risk_rating === "HIGH"
+                              ? "border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger-fg)"
+                              : sup.risk_rating === "MEDIUM"
+                                ? "border-(--color-warning-border) bg-(--color-warning-bg) text-(--color-warning-fg)"
+                                : "border-(--color-success-border) bg-(--color-success-bg) text-(--color-success-fg)"
+                          }`}
+                        >
+                          {sup.risk_rating}
+                        </span>
+                      ) : (
+                        <span className="text-(--color-muted-foreground)">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold text-(--color-foreground)">
+                      {sup.visible_contract_count ?? 0}
+                    </td>
                     <td className="px-4 py-3 text-(--color-muted-foreground)">
                       {sup.erp_reference || (
                         <span
@@ -223,19 +299,11 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex rounded-sm border px-2 py-0.5 text-[11px] font-semibold ${
-                          sup.status === "ACTIVE"
-                            ? "border-(--color-success-border) bg-(--color-success-bg) text-(--color-success-fg)"
-                            : "border-(--color-border) bg-(--color-muted) text-(--color-muted-foreground)"
-                        }`}
-                      >
-                        {sup.status}
-                      </span>
-                    </td>
                     {canWrite && (
-                      <td className="px-4 py-3 text-right">
+                      <td
+                        className="px-4 py-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
@@ -245,14 +313,16 @@ export function SuppliersView({ canWrite }: SuppliersViewProps) {
                             <Pencil className="h-3 w-3" aria-hidden="true" />
                             Edit
                           </button>
-                          <button
-                            type="button"
-                            disabled={toggleStatusMutation.isPending}
-                            onClick={() => toggleStatusMutation.mutate(sup)}
-                            className="cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-2.5 py-1 text-[11px] font-semibold text-(--color-muted-foreground) hover:bg-(--color-surface-subtle) hover:text-(--color-foreground)"
-                          >
-                            {sup.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                          </button>
+                          {(sup.status === "ACTIVE" || sup.status === "INACTIVE") && (
+                            <button
+                              type="button"
+                              disabled={toggleStatusMutation.isPending}
+                              onClick={() => toggleStatusMutation.mutate(sup)}
+                              className="cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-2.5 py-1 text-[11px] font-semibold text-(--color-muted-foreground) hover:bg-(--color-surface-subtle) hover:text-(--color-foreground)"
+                            >
+                              {sup.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                            </button>
+                          )}
                         </div>
                       </td>
                     )}
