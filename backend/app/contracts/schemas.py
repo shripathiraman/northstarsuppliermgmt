@@ -12,6 +12,7 @@ from app.core.enums import (
     ContractCategory,
     ContractStatus,
     ContractType,
+    ExtractionStatus,
     VersionStatus,
 )
 from app.core.schemas import OrmSchema, StrictSchema
@@ -73,6 +74,8 @@ class ContractVersionOut(OrmSchema):
     note: str | None = None
     uploaded_by: UserSummary = Field(validation_alias="uploader")
     uploaded_at: datetime
+    extraction_status: ExtractionStatus = ExtractionStatus.PENDING
+    extraction_error: str | None = None
 
 
 class ContractDetailOut(ContractListItemOut):

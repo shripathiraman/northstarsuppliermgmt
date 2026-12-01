@@ -2,7 +2,17 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, Header, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    Header,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,8 +29,9 @@ from app.core.concurrency import (
     run_idempotent,
 )
 from app.core.database import get_db
-from app.core.enums import UserRole, VersionStatus
+from app.core.enums import DocumentSourceKind, UserRole, VersionStatus
 from app.core.storage import PostgresDocumentStorage
+from app.documents.extraction import Extractor, get_extractor, run_extraction_background
 from app.users.models import User
 
 router = APIRouter(prefix="/contracts/{contract_id}/versions", tags=["Versions", "Workspace"])
@@ -39,6 +50,7 @@ async def list_contract_versions(
 
 @router.post("", response_model=ContractVersionOut, status_code=status.HTTP_201_CREATED)
 async def upload_contract_version(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     version_status: VersionStatus = Form(default=VersionStatus.DRAFT),
     is_signed: bool = Form(default=False),
@@ -49,6 +61,7 @@ async def upload_contract_version(
     contract: Contract = Depends(valid_visible_contract),
     db: AsyncSession = Depends(get_db),
     storage: PostgresDocumentStorage = Depends(get_storage),
+    extractor: Extractor = Depends(get_extractor),
 ):
     """Upload a PDF/DOCX document version (PROCUREMENT, ADMIN)."""
     expected_version = parse_if_match(if_match)
@@ -68,6 +81,7 @@ async def upload_contract_version(
 
     pre_read = await version_service.validate_and_read_upload(file)
     safe_name, _, _, digest = pre_read
+    created_version_id: list[uuid.UUID] = []
 
     async def _exec():
         version = await version_service.upload_version(
@@ -82,11 +96,12 @@ async def upload_contract_version(
             commit=False,
             pre_read=pre_read,
         )
+        created_version_id.append(version.id)
         contract_ver = await db.scalar(select(Contract.version).where(Contract.id == contract.id))
         headers = {"ETag": format_etag(int(contract_ver))} if contract_ver is not None else None
         return ContractVersionOut.model_validate(version), headers
 
-    return await run_idempotent(
+    response = await run_idempotent(
         db,
         actor=current_user,
         method="POST",
@@ -105,6 +120,16 @@ async def upload_contract_version(
         status_code=status.HTTP_201_CREATED,
         execute=_exec,
     )
+    if created_version_id:
+        background_tasks.add_task(
+            run_extraction_background,
+            db,
+            source_kind=DocumentSourceKind.CONTRACT_VERSION,
+            version_id=created_version_id[0],
+            actor_user_id=current_user.id,
+            extractor=extractor,
+        )
+    return response
 
 
 @router.get("/{version_id}/file")

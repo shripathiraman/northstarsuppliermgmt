@@ -388,6 +388,15 @@ def upgrade() -> None:
 
     _update_notification_checks(_NEW_NOTIFICATION_EVENT_TYPES)
 
+    op.execute(
+        f"GRANT SELECT, INSERT, UPDATE ON {SCHEMA}.documents, {SCHEMA}.document_versions "
+        "TO northstar_app"
+    )
+    op.execute(f"GRANT SELECT, INSERT ON {SCHEMA}.document_files TO northstar_app")
+    op.execute(
+        f"GRANT SELECT, INSERT, UPDATE, DELETE ON {SCHEMA}.document_texts TO northstar_app"
+    )
+
 
 def downgrade() -> None:
     op.execute(
