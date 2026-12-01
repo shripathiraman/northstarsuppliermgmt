@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Building2, Pencil, Plus, Search } from "lucide-react";
+import { AlertTriangle, Building2, Pencil, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   ApiError,
@@ -243,7 +243,15 @@ export function SuppliersView({
                       {sup.supplier_code}
                     </td>
                     <td className="px-4 py-3 font-medium text-(--color-foreground)">
-                      <div>{sup.name}</div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{sup.name}</span>
+                        {sup.compliance_expired && (
+                          <span className="inline-flex items-center gap-1 rounded-sm border border-(--color-danger-border) bg-(--color-danger-bg) px-1.5 py-0.5 text-[11px] font-semibold text-(--color-danger-fg)">
+                            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                            Compliance expired
+                          </span>
+                        )}
+                      </div>
                       {sup.contact_email && (
                         <div className="text-[11px] text-(--color-muted-foreground)">
                           {sup.contact_email}

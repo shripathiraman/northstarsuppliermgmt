@@ -26,6 +26,8 @@ import {
   type ContractDetail as ContractDetailModel,
   type ContractStatus,
   type ContractVersion,
+  type DocumentListItem,
+  type PaginatedResponse,
   type ReadinessResponse,
   type ReviewCycle,
   type ReviewCyclePurpose,
@@ -35,9 +37,12 @@ import {
   fetchContractActivity,
   fetchContractAmendments,
   fetchContractVersions,
+  fetchDocuments,
 } from "../api";
 import { ActivityFeed } from "../components/contracts/ActivityFeed";
 import { ReviewCyclePanel } from "../components/contracts/ReviewCyclePanel";
+import { ExtractionStatusBadge } from "../components/documents/ExtractionStatusBadge";
+import { ManagedDocumentsTable } from "../components/documents/ManagedDocumentsTable";
 import { getCountryName } from "../utils/countries";
 import {
   formatContractCategory,
@@ -206,6 +211,13 @@ export function ContractPage({
   const versionsQuery = useQuery<ContractVersion[], ApiError>({
     queryKey: ["contractVersions", contractId],
     queryFn: () => fetchContractVersions(contractId),
+    enabled: Boolean(contract) && activeTab === "documents",
+  });
+
+  const attachmentsQuery = useQuery<PaginatedResponse<DocumentListItem>, ApiError>({
+    queryKey: ["contractAttachments", contractId],
+    queryFn: () =>
+      fetchDocuments({ owner_type: "CONTRACT", contract_id: contractId, size: 100 }),
     enabled: Boolean(contract) && activeTab === "documents",
   });
 
@@ -594,59 +606,93 @@ export function ContractPage({
           )}
 
           {activeTab === "documents" && (
-            <div>
-              {versionsQuery.isLoading ? (
-                <div className="space-y-2">
-                  <div className="h-12 animate-pulse rounded-sm bg-(--color-muted)" />
-                  <div className="h-12 animate-pulse rounded-sm bg-(--color-muted)" />
-                </div>
-              ) : !versionsQuery.data || versionsQuery.data.length === 0 ? (
-                <p className="text-sm text-(--color-muted-foreground)">
-                  No document versions uploaded yet.
-                </p>
-              ) : (
-                <ul className="divide-y divide-(--color-border) rounded-sm border border-(--color-border)">
-                  {versionsQuery.data.map((ver) => (
-                    <li
-                      key={ver.id}
-                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <FileText
-                            className="h-4 w-4 text-(--color-accent-text)"
-                            aria-hidden="true"
-                          />
-                          <span className="font-semibold text-(--color-foreground)">
-                            v{ver.version_no} · {ver.file_name}
-                          </span>
-                          <span className="rounded-sm border border-(--color-border) bg-(--color-surface-subtle) px-2 py-0.5 text-[11px] font-semibold">
-                            {ver.version_status}
-                          </span>
-                          {ver.is_signed && (
-                            <span className="rounded-sm border border-(--color-success-border) bg-(--color-success-bg) px-2 py-0.5 text-[11px] font-semibold text-(--color-success-fg)">
-                              Signed
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1 text-xs text-(--color-muted-foreground)">
-                          Uploaded by {ver.uploaded_by.full_name} on{" "}
-                          {formatDate(ver.uploaded_at)}
-                          {ver.note ? ` — ${ver.note}` : ""}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onViewSource(ver.id)}
-                        className={SECONDARY_BUTTON_CLASS}
+            <div className="space-y-6">
+              <section className="space-y-2">
+                <h3 className="text-sm font-semibold text-(--color-foreground)">
+                  Agreement
+                </h3>
+                {versionsQuery.isLoading ? (
+                  <div className="space-y-2">
+                    <div className="h-12 animate-pulse rounded-sm bg-(--color-muted)" />
+                    <div className="h-12 animate-pulse rounded-sm bg-(--color-muted)" />
+                  </div>
+                ) : !versionsQuery.data || versionsQuery.data.length === 0 ? (
+                  <p className="text-sm text-(--color-muted-foreground)">
+                    No document versions uploaded yet.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-(--color-border) rounded-sm border border-(--color-border)">
+                    {versionsQuery.data.map((ver) => (
+                      <li
+                        key={ver.id}
+                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                       >
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                        View document
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <FileText
+                              className="h-4 w-4 text-(--color-accent-text)"
+                              aria-hidden="true"
+                            />
+                            <span className="font-semibold text-(--color-foreground)">
+                              v{ver.version_no} · {ver.file_name}
+                            </span>
+                            <span className="rounded-sm border border-(--color-border) bg-(--color-surface-subtle) px-2 py-0.5 text-[11px] font-semibold">
+                              {ver.version_status}
+                            </span>
+                            {ver.is_signed && (
+                              <span className="rounded-sm border border-(--color-success-border) bg-(--color-success-bg) px-2 py-0.5 text-[11px] font-semibold text-(--color-success-fg)">
+                                Signed
+                              </span>
+                            )}
+                            {ver.extraction_status && (
+                              <ExtractionStatusBadge
+                                status={ver.extraction_status}
+                                error={ver.extraction_error}
+                                compact
+                              />
+                            )}
+                          </div>
+                          <p className="mt-1 text-xs text-(--color-muted-foreground)">
+                            Uploaded by {ver.uploaded_by.full_name} on{" "}
+                            {formatDate(ver.uploaded_at)}
+                            {ver.note ? ` — ${ver.note}` : ""}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onViewSource(ver.id)}
+                          className={SECONDARY_BUTTON_CLASS}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          View document
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <ManagedDocumentsTable
+                title="Attachments"
+                ownerType="CONTRACT"
+                contractId={contract.id}
+                documents={attachmentsQuery.data?.items ?? []}
+                isLoading={attachmentsQuery.isLoading}
+                canWrite={
+                  currentUser.role === "PROCUREMENT" ||
+                  currentUser.role === "ADMIN" ||
+                  contract.owner.id === currentUser.id
+                }
+                canArchive={
+                  currentUser.role === "PROCUREMENT" ||
+                  currentUser.role === "ADMIN"
+                }
+                addLabel="Add attachment"
+                emptyMessage="No contract attachments uploaded yet."
+                onRefresh={() => {
+                  void attachmentsQuery.refetch();
+                }}
+              />
             </div>
           )}
 

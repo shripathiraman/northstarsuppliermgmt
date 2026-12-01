@@ -46,6 +46,7 @@ export interface Supplier {
   status_reason?: string | null;
   status_changed_at?: string | null;
   visible_contract_count?: number;
+  compliance_expired?: boolean;
   /** False for suppliers entered manually without an ERP reference (shown as Unverified). */
   erp_verified?: boolean;
   version?: number;
@@ -99,6 +100,8 @@ export interface ContractVersion {
   note: string | null;
   uploaded_by: UserSummary;
   uploaded_at: string;
+  extraction_status?: "PENDING" | "EXTRACTED" | "NO_TEXT" | "FAILED";
+  extraction_error?: string | null;
 }
 
 export interface ContractDetail extends ContractListItem {

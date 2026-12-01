@@ -10,14 +10,18 @@ import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   fetchContractVersions,
+  fetchDocumentDetail,
+  fetchDocumentVersionFile,
   fetchVersionFile,
   type ContractVersion,
+  type DocumentVersion,
 } from "../../api";
 import { renderDocxToSanitizedHtml } from "../../utils/docxPreview";
 import { formatDateTime } from "../../utils/format";
 
 interface DocumentViewerProps {
-  contractId: string;
+  contractId?: string;
+  documentId?: string;
   contractTitle: string;
   contractRef: string;
   currentVersionId: string | null;
@@ -38,19 +42,34 @@ function triggerBrowserDownload(blob: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function versionBadge(ver: ContractVersion) {
-  if (ver.version_status === "APPROVED") {
+function versionBadge(ver: ContractVersion | DocumentVersion) {
+  if ("version_status" in ver) {
+    if (ver.version_status === "APPROVED") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-sm border border-(--color-success-border) bg-(--color-success-bg) px-2 py-0.5 text-[11px] font-semibold text-(--color-success-fg)">
+          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+          Approved
+        </span>
+      );
+    }
+    if (ver.version_status === "DRAFT") {
+      return (
+        <span className="inline-flex items-center rounded-sm border border-(--color-warning-border) bg-(--color-warning-bg) px-2 py-0.5 text-[11px] font-semibold text-(--color-warning-fg)">
+          Draft
+        </span>
+      );
+    }
     return (
-      <span className="inline-flex items-center gap-1 rounded-sm border border-(--color-success-border) bg-(--color-success-bg) px-2 py-0.5 text-[11px] font-semibold text-(--color-success-fg)">
-        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-        Approved
+      <span className="inline-flex items-center rounded-sm border border-(--color-border) bg-(--color-muted) px-2 py-0.5 text-[11px] font-semibold text-(--color-muted-foreground)">
+        Superseded
       </span>
     );
   }
-  if (ver.version_status === "DRAFT") {
+  if (!ver.superseded_at) {
     return (
-      <span className="inline-flex items-center rounded-sm border border-(--color-warning-border) bg-(--color-warning-bg) px-2 py-0.5 text-[11px] font-semibold text-(--color-warning-fg)">
-        Draft
+      <span className="inline-flex items-center gap-1 rounded-sm border border-(--color-success-border) bg-(--color-success-bg) px-2 py-0.5 text-[11px] font-semibold text-(--color-success-fg)">
+        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+        Current
       </span>
     );
   }
@@ -63,6 +82,7 @@ function versionBadge(ver: ContractVersion) {
 
 export function DocumentViewer({
   contractId,
+  documentId,
   contractTitle,
   contractRef,
   currentVersionId,
@@ -89,9 +109,20 @@ export function DocumentViewer({
     error: null,
   });
 
-  const versionsQuery = useQuery({
-    queryKey: ["contract-versions", contractId],
-    queryFn: () => fetchContractVersions(contractId),
+  const versionsQuery = useQuery<Array<ContractVersion | DocumentVersion>>({
+    queryKey: documentId
+      ? ["document-versions", documentId]
+      : ["contract-versions", contractId],
+    queryFn: async () => {
+      if (documentId) {
+        const detail = await fetchDocumentDetail(documentId);
+        return detail.versions;
+      }
+      if (contractId) {
+        return fetchContractVersions(contractId);
+      }
+      return [];
+    },
   });
 
   const selectedVersion = versionsQuery.data?.find(
@@ -122,15 +153,21 @@ export function DocumentViewer({
       error: null,
     });
 
-    fetchVersionFile(contractId, selectedVersionId)
+    const fetchPromise = documentId
+      ? fetchDocumentVersionFile(documentId, selectedVersionId)
+      : fetchVersionFile(contractId ?? "", selectedVersionId);
+
+    fetchPromise
       .then(async ({ blob, contentType, fileName }) => {
         if (!active) return;
         const resolvedName =
           fileName || selectedFileNameRef.current || "contract-document";
 
-        void queryClient.invalidateQueries({
-          queryKey: ["contract-activity", contractId],
-        });
+        if (contractId) {
+          void queryClient.invalidateQueries({
+            queryKey: ["contract-activity", contractId],
+          });
+        }
 
         if (contentType.includes(PDF_MIME)) {
           objectUrl = URL.createObjectURL(blob);
@@ -195,11 +232,12 @@ export function DocumentViewer({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [contractId, selectedVersionId, queryClient]);
+  }, [contractId, documentId, selectedVersionId, queryClient]);
 
   const isSupersededSelection =
     selectedVersion !== undefined &&
-    (selectedVersion.version_status === "SUPERSEDED" ||
+    (("version_status" in selectedVersion &&
+      selectedVersion.version_status === "SUPERSEDED") ||
       (currentVersionId !== null && selectedVersion.id !== currentVersionId));
 
   return (
@@ -260,7 +298,9 @@ export function DocumentViewer({
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Superseded – not the current version</span>
           </div>
-        ) : selectedVersion?.version_status === "DRAFT" ? (
+        ) : selectedVersion &&
+          "version_status" in selectedVersion &&
+          selectedVersion.version_status === "DRAFT" ? (
           <div
             role="status"
             className="flex items-center gap-2 border-b border-(--color-warning-border) bg-(--color-warning-bg) px-5 py-2.5 text-xs font-semibold text-(--color-warning-fg)"

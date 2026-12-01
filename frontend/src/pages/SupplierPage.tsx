@@ -15,12 +15,14 @@ import { useState } from "react";
 import {
   ApiError,
   type ActivityEvent,
+  type DocumentListItem,
   type PaginatedResponse,
   type SupplierOverview,
   type SupplierRisk,
   type SupplierStatus,
   changeSupplierStatus,
   createIdempotencyKey,
+  fetchDocuments,
   fetchSupplierActivity,
   fetchSupplierOverview,
   updateSupplier,
@@ -28,6 +30,7 @@ import {
 } from "../api";
 import { ModalShell } from "../components/common/ModalShell";
 import { ActivityFeed } from "../components/contracts/ActivityFeed";
+import { ManagedDocumentsTable } from "../components/documents/ManagedDocumentsTable";
 import { isStaleVersionError } from "../utils/concurrency";
 import { getCountryName } from "../utils/countries";
 import {
@@ -82,6 +85,16 @@ export function SupplierPage({
   const [idempotencyKey, setIdempotencyKey] = useState(() =>
     createIdempotencyKey(),
   );
+  const [activeTab, setActiveTab] = useState<"overview" | "documents">(() =>
+    window.location.hash === "#documents" ? "documents" : "overview",
+  );
+
+  const supplierDocsQuery = useQuery<PaginatedResponse<DocumentListItem>, ApiError>({
+    queryKey: ["supplierDocuments", supplierId],
+    queryFn: () =>
+      fetchDocuments({ owner_type: "SUPPLIER", supplier_id: supplierId, size: 100 }),
+    enabled: activeTab === "documents",
+  });
 
   const overviewQuery = useQuery<SupplierOverview, ApiError>({
     queryKey: ["supplierOverview", supplierId],
@@ -328,6 +341,12 @@ export function SupplierPage({
                   Risk: {supplier.risk_rating}
                 </span>
               )}
+              {overviewQuery.data?.compliance_expired && (
+                <span className="inline-flex items-center gap-1 rounded-sm border border-(--color-danger-border) bg-(--color-danger-bg) px-2 py-0.5 text-[11px] font-semibold text-(--color-danger-fg)">
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                  Compliance expired
+                </span>
+              )}
             </div>
             <h1 className="mt-1.5 flex items-center gap-2 text-xl font-bold text-(--color-foreground)">
               <Building2 className="h-5 w-5 text-(--color-primary)" aria-hidden="true" />
@@ -411,6 +430,67 @@ export function SupplierPage({
         </div>
       </section>
 
+      {/* Tabs */}
+      <div
+        role="tablist"
+        aria-label="Supplier sections"
+        className="flex gap-1 border-b border-(--color-border)"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "overview"}
+          onClick={() => {
+            setActiveTab("overview");
+            window.history.replaceState(null, "", window.location.pathname);
+          }}
+          className={`cursor-pointer border-b-2 px-4 py-2 text-sm font-semibold transition-colors ${
+            activeTab === "overview"
+              ? "border-(--color-accent) text-(--color-foreground)"
+              : "border-transparent text-(--color-muted-foreground) hover:text-(--color-foreground)"
+          }`}
+        >
+          Overview
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "documents"}
+          onClick={() => {
+            setActiveTab("documents");
+            window.history.replaceState(null, "", `${window.location.pathname}#documents`);
+          }}
+          className={`cursor-pointer border-b-2 px-4 py-2 text-sm font-semibold transition-colors ${
+            activeTab === "documents"
+              ? "border-(--color-accent) text-(--color-foreground)"
+              : "border-transparent text-(--color-muted-foreground) hover:text-(--color-foreground)"
+          }`}
+        >
+          Documents
+        </button>
+      </div>
+
+      {activeTab === "documents" ? (
+        <section className="rounded-md border border-(--color-border) bg-(--color-card) p-5">
+          <ManagedDocumentsTable
+            title="Supplier compliance & documents"
+            ownerType="SUPPLIER"
+            supplierId={supplierId}
+            documents={supplierDocsQuery.data?.items ?? []}
+            isLoading={supplierDocsQuery.isLoading}
+            canWrite={canWrite}
+            canArchive={canWrite}
+            showExpiry
+            addLabel="Add document"
+            emptyMessage="No supplier documents uploaded yet."
+            onRefresh={() => {
+              void supplierDocsQuery.refetch();
+              void queryClient.invalidateQueries({ queryKey: ["supplierOverview", supplierId] });
+            }}
+          />
+        </section>
+      ) : (
+      <>
       {/* KPI row */}
       <section
         aria-label="Supplier metrics"
@@ -565,6 +645,8 @@ export function SupplierPage({
           />
         </div>
       </div>
+      </>
+      )}
 
       {/* Lifecycle / Risk Modal */}
       {modalAction && (

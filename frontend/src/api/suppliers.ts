@@ -55,10 +55,25 @@ export interface SupplierOverviewTotals {
   open_review_cycles: number;
 }
 
+export interface ComplianceDocument {
+  id: string;
+  title: string;
+  doc_type: string;
+  expiry_date: string;
+  days_remaining: number;
+}
+
+export interface SupplierCompliance {
+  expired: ComplianceDocument[];
+  expiring_60d: ComplianceDocument[];
+}
+
 export interface SupplierOverview {
   supplier: Supplier;
   contracts: ContractListItem[];
   totals: SupplierOverviewTotals;
+  compliance_expired?: boolean;
+  compliance?: SupplierCompliance;
 }
 
 export function fetchSuppliers(
