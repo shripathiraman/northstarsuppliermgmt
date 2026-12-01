@@ -44,6 +44,8 @@ interface ContractDetailProps {
   onReview?: () => void;
   /** Reason shown when the Review button is disabled. */
   reviewDisabledReason?: string;
+  /** Opens the dedicated ContractPage (/contracts/:id). */
+  onOpenContractPage?: () => void;
 }
 
 const UPLOAD_BLOCKED_STATUSES = ["SIGNED", "ACTIVE", "TERMINATED"];
@@ -64,6 +66,7 @@ export function ContractDetail({
   showReviewButton = false,
   onReview,
   reviewDisabledReason,
+  onOpenContractPage,
 }: ContractDetailProps) {
   if (isLoading) {
     return (
@@ -335,6 +338,17 @@ export function ContractDetail({
           >
             <Pencil className="h-4 w-4" aria-hidden="true" />
             Review contract
+          </button>
+        )}
+
+        {onOpenContractPage && (
+          <button
+            type="button"
+            onClick={onOpenContractPage}
+            className={SECONDARY_BUTTON_CLASS}
+          >
+            <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            Open contract page
           </button>
         )}
       </div>

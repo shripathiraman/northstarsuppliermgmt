@@ -28,7 +28,8 @@ export type ContractCategory =
   | "OTHER";
 export type VersionStatus = "DRAFT" | "APPROVED" | "SUPERSEDED";
 export type ApproverRole = "PROCUREMENT" | "LEGAL" | "FINANCE" | "SECURITY";
-export type SupplierStatus = "ACTIVE" | "INACTIVE";
+export type SupplierStatus = "ONBOARDING" | "ACTIVE" | "BLOCKED" | "INACTIVE";
+export type SupplierRisk = "LOW" | "MEDIUM" | "HIGH";
 
 export interface Supplier {
   id: string;
@@ -40,6 +41,11 @@ export interface Supplier {
   contact_name: string | null;
   contact_email: string | null;
   status: SupplierStatus;
+  risk_rating?: SupplierRisk | null;
+  risk_note?: string | null;
+  status_reason?: string | null;
+  status_changed_at?: string | null;
+  visible_contract_count?: number;
   /** False for suppliers entered manually without an ERP reference (shown as Unverified). */
   erp_verified?: boolean;
   version?: number;
@@ -132,8 +138,51 @@ export interface ActivityEvent {
 export interface ContractsListParams {
   q?: string;
   bucket?: BucketFilter | null;
+  status?: ContractStatus[];
+  category?: ContractCategory[];
+  supplier_id?: string;
+  owner_id?: string;
+  mine?: boolean;
+  value_min?: string;
+  value_max?: string;
+  sort?: string;
+  order?: "asc" | "desc";
   page?: number;
   size?: number;
+}
+
+function buildContractsQueryString(params: ContractsListParams = {}): string {
+  const search = new URLSearchParams();
+  if (params.q && params.q.trim().length >= 2) {
+    search.set("q", params.q.trim());
+  }
+  if (params.bucket) {
+    search.set("bucket", params.bucket);
+  }
+  if (params.status) {
+    for (const st of params.status) search.append("status", st);
+  }
+  if (params.category) {
+    for (const cat of params.category) search.append("category", cat);
+  }
+  if (params.supplier_id) search.set("supplier_id", params.supplier_id);
+  if (params.owner_id) search.set("owner_id", params.owner_id);
+  if (params.mine) search.set("mine", "true");
+  if (params.value_min !== undefined && params.value_min !== "") {
+    search.set("value_min", params.value_min);
+  }
+  if (params.value_max !== undefined && params.value_max !== "") {
+    search.set("value_max", params.value_max);
+  }
+  if (params.sort) search.set("sort", params.sort);
+  if (params.order) search.set("order", params.order);
+  if (params.page !== undefined) {
+    search.set("page", String(params.page));
+  }
+  if (params.size !== undefined) {
+    search.set("size", String(params.size));
+  }
+  return search.toString();
 }
 
 export function fetchWorkspaceSummary(): Promise<WorkspaceSummary> {
@@ -143,23 +192,49 @@ export function fetchWorkspaceSummary(): Promise<WorkspaceSummary> {
 export function fetchContracts(
   params: ContractsListParams = {},
 ): Promise<PaginatedResponse<ContractListItem>> {
-  const search = new URLSearchParams();
-  if (params.q && params.q.trim().length >= 2) {
-    search.set("q", params.q.trim());
-  }
-  if (params.bucket) {
-    search.set("bucket", params.bucket);
-  }
-  if (params.page !== undefined) {
-    search.set("page", String(params.page));
-  }
-  if (params.size !== undefined) {
-    search.set("size", String(params.size));
-  }
-  const qs = search.toString();
+  const qs = buildContractsQueryString(params);
   return apiFetch<PaginatedResponse<ContractListItem>>(
     `/contracts${qs ? `?${qs}` : ""}`,
   );
+}
+
+export function exportContractsCsv(
+  params: ContractsListParams = {},
+): Promise<FileStreamResult> {
+  const qs = buildContractsQueryString({
+    ...params,
+    page: undefined,
+    size: undefined,
+  });
+  return apiFetchBlob(`/contracts/export.csv${qs ? `?${qs}` : ""}`);
+}
+
+export interface AmendmentFieldChange {
+  field: string;
+  from: string | null;
+  to: string | null;
+}
+
+export interface AmendmentApprover {
+  user: UserSummary;
+  role: string;
+  decided_at: string | null;
+}
+
+export interface AmendmentRegisterItem {
+  cycle_id: string;
+  approved_at: string | null;
+  version_no: number | null;
+  change_summary: string | null;
+  changed_fields: AmendmentFieldChange[];
+  requested_by: UserSummary;
+  approvers: AmendmentApprover[];
+}
+
+export function fetchContractAmendments(
+  contractId: string,
+): Promise<AmendmentRegisterItem[]> {
+  return apiFetch<AmendmentRegisterItem[]>(`/contracts/${contractId}/amendments`);
 }
 
 export function fetchContractDetail(contractId: string): Promise<ContractDetail> {

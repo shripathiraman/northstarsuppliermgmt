@@ -1,5 +1,12 @@
 import { apiFetch } from "./client";
-import type { PaginatedResponse, Supplier, SupplierStatus } from "./contracts";
+import type {
+  ActivityEvent,
+  ContractListItem,
+  PaginatedResponse,
+  Supplier,
+  SupplierRisk,
+  SupplierStatus,
+} from "./contracts";
 
 export interface SupplierCreateRequest {
   name: string;
@@ -18,13 +25,40 @@ export interface SupplierUpdateRequest {
   contact_name?: string | null;
   contact_email?: string | null;
   status?: SupplierStatus;
+  risk_rating?: SupplierRisk | null;
+  risk_note?: string | null;
+}
+
+export interface SupplierStatusChangeRequest {
+  status: SupplierStatus;
+  reason?: string | null;
 }
 
 export interface SuppliersListParams {
   q?: string;
   status?: SupplierStatus;
+  risk?: SupplierRisk;
   page?: number;
   size?: number;
+}
+
+export interface CurrencyTotal {
+  currency: string;
+  total: string | number;
+}
+
+export interface SupplierOverviewTotals {
+  visible_contract_count: number;
+  value_by_currency: CurrencyTotal[];
+  next_notice_deadline: string | null;
+  renewals_due_90d: number;
+  open_review_cycles: number;
+}
+
+export interface SupplierOverview {
+  supplier: Supplier;
+  contracts: ContractListItem[];
+  totals: SupplierOverviewTotals;
 }
 
 export function fetchSuppliers(
@@ -36,6 +70,9 @@ export function fetchSuppliers(
   }
   if (params.status) {
     search.set("status", params.status);
+  }
+  if (params.risk) {
+    search.set("risk", params.risk);
   }
   if (params.page !== undefined) {
     search.set("page", String(params.page));
@@ -66,6 +103,32 @@ export function updateSupplier(
     method: "PATCH",
     body: JSON.stringify(payload),
   });
+}
+
+export function changeSupplierStatus(
+  supplierId: string,
+  payload: SupplierStatusChangeRequest,
+): Promise<Supplier> {
+  return apiFetch<Supplier>(`/suppliers/${supplierId}/status`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchSupplierOverview(
+  supplierId: string,
+): Promise<SupplierOverview> {
+  return apiFetch<SupplierOverview>(`/suppliers/${supplierId}/overview`);
+}
+
+export function fetchSupplierActivity(
+  supplierId: string,
+  page = 1,
+  size = 25,
+): Promise<PaginatedResponse<ActivityEvent>> {
+  return apiFetch<PaginatedResponse<ActivityEvent>>(
+    `/suppliers/${supplierId}/activity?page=${page}&size=${size}`,
+  );
 }
 
 /** A supplier record from the simulated ERP supplier master. */

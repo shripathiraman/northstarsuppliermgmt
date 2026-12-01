@@ -238,12 +238,10 @@ describe("Notification bell (US-12)", () => {
     await user.click(screen.getByRole("button", { name: "Open NS-2026-0002" }));
 
     await waitFor(() =>
-      expect(contractsSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ q: "NS-2026-0002", bucket: null, page: 1 }),
-      ),
+      expect(window.location.pathname).toBe("/contracts/c2"),
     );
-    expect(screen.getByRole("searchbox")).toHaveValue("NS-2026-0002");
     expect(detailSpy).toHaveBeenCalledWith("c2");
+    expect(contractsSpy).toHaveBeenCalled();
   });
 
   it("AC-12.7 shows an empty state and links to the email log", async () => {

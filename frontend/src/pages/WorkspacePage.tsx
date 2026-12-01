@@ -2,11 +2,14 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useEffect, useMemo, useState } from "react";
 import {
   ApiError,
+  exportContractsCsv,
   fetchContractActivity,
   fetchContractDetail,
   fetchContractReviewReadiness,
   fetchContracts,
   fetchDueReviews,
+  fetchSuppliers,
+  fetchUsers,
   fetchWorkspaceSummary,
   submitReviewCycle,
   withRequestConcurrency,
@@ -40,11 +43,20 @@ import { Sidebar, type WorkspaceView } from "../components/layout/Sidebar";
 import { StatusTiles } from "../components/common/StatusTiles";
 import { SuppliersView } from "../components/suppliers/SuppliersView";
 import { UsersView } from "../components/users/UsersView";
+import {
+  ContractListFilters,
+  parseContractFiltersFromSearch,
+  serializeContractFiltersToSearch,
+  type ContractFilterState,
+} from "../components/contracts/ContractListFilters";
 import { EmailLogPage } from "./EmailLogPage";
+import { ContractPage } from "./ContractPage";
+import { SupplierPage } from "./SupplierPage";
 import { createIdempotencyKey } from "../api";
 import {
+  type AppRouteView,
   normalizePathname,
-  resolveViewFromPath,
+  resolveRouteFromPath,
   VIEW_PATHS,
 } from "../utils/navigation";
 
@@ -59,21 +71,40 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   const canWrite = user.role === "PROCUREMENT" || user.role === "ADMIN";
   const isAdmin = user.role === "ADMIN";
 
-  const [activeView, setActiveView] = useState<WorkspaceView>(
+  const [activeView, setActiveView] = useState<AppRouteView>(
     () =>
-      resolveViewFromPath(window.location.pathname, { canWrite, isAdmin }).view,
+      resolveRouteFromPath(window.location.pathname, { canWrite, isAdmin }).view,
+  );
+  const [routeContractId, setRouteContractId] = useState<string | null>(
+    () =>
+      resolveRouteFromPath(window.location.pathname, { canWrite, isAdmin })
+        .contractId ?? null,
+  );
+  const [routeSupplierId, setRouteSupplierId] = useState<string | null>(
+    () =>
+      resolveRouteFromPath(window.location.pathname, { canWrite, isAdmin })
+        .supplierId ?? null,
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
     const syncFromLocation = () => {
-      const { view, canonicalPath } = resolveViewFromPath(
+      const resolved = resolveRouteFromPath(
         window.location.pathname,
         { canWrite, isAdmin },
       );
-      setActiveView(view);
-      if (normalizePathname(window.location.pathname) !== canonicalPath) {
-        window.history.replaceState({ view }, "", canonicalPath);
+      setActiveView(resolved.view);
+      setRouteContractId(resolved.contractId ?? null);
+      setRouteSupplierId(resolved.supplierId ?? null);
+      if (resolved.view === "workspace") {
+        setFilters(parseContractFiltersFromSearch(window.location.search));
+      }
+      if (normalizePathname(window.location.pathname) !== resolved.canonicalPath) {
+        window.history.replaceState(
+          { view: resolved.view },
+          "",
+          `${resolved.canonicalPath}${resolved.view === "workspace" ? window.location.search : ""}`,
+        );
       }
     };
 
@@ -83,19 +114,45 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   }, [canWrite, isAdmin]);
 
   function handleSelectView(nextView: WorkspaceView) {
-    const { view, canonicalPath } = resolveViewFromPath(
+    const resolved = resolveRouteFromPath(
       VIEW_PATHS[nextView],
       { canWrite, isAdmin },
     );
-    setActiveView(view);
-    if (normalizePathname(window.location.pathname) !== canonicalPath) {
-      window.history.pushState({ view }, "", canonicalPath);
+    setActiveView(resolved.view);
+    setRouteContractId(null);
+    setRouteSupplierId(null);
+    if (normalizePathname(window.location.pathname) !== resolved.canonicalPath) {
+      window.history.pushState({ view: resolved.view }, "", resolved.canonicalPath);
+    }
+  }
+
+  function handleNavigateToContract(contractId: string) {
+    const nextPath = `/contracts/${encodeURIComponent(contractId)}`;
+    setActiveView("contract-detail");
+    setRouteContractId(contractId);
+    setRouteSupplierId(null);
+    if (normalizePathname(window.location.pathname) !== nextPath) {
+      window.history.pushState({ view: "contract-detail", contractId }, "", nextPath);
+    }
+  }
+
+  function handleNavigateToSupplier(supplierId: string) {
+    const nextPath = `/suppliers/${encodeURIComponent(supplierId)}`;
+    setActiveView("supplier-detail");
+    setRouteSupplierId(supplierId);
+    setRouteContractId(null);
+    if (normalizePathname(window.location.pathname) !== nextPath) {
+      window.history.pushState({ view: "supplier-detail", supplierId }, "", nextPath);
     }
   }
 
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [activeBucket, setActiveBucket] = useState<BucketFilter | null>(null);
+  const [filters, setFilters] = useState<ContractFilterState>(() =>
+    parseContractFiltersFromSearch(window.location.search),
+  );
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [page, setPage] = useState(1);
   const [extraPages, setExtraPages] = useState<ContractListItem[]>([]);
   const [selectedContractId, setSelectedContractId] = useState<string | null>(
@@ -189,16 +246,77 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   });
 
   const listQuery = useQuery({
-    queryKey: ["contracts", user.id, activeBucket, debouncedQuery, page],
+    queryKey: ["contracts", user.id, activeBucket, debouncedQuery, filters, page],
     queryFn: () =>
       fetchContracts({
         bucket: activeBucket,
         q: debouncedQuery || undefined,
+        status: filters.status.length ? filters.status : undefined,
+        category: filters.category.length ? filters.category : undefined,
+        supplier_id: filters.supplierId || undefined,
+        owner_id: filters.ownerId || undefined,
+        mine: filters.mine || undefined,
+        value_min: filters.valueMin || undefined,
+        value_max: filters.valueMax || undefined,
+        sort: filters.sort,
+        order: filters.order,
         page,
         size: PAGE_SIZE,
       }),
     placeholderData: keepPreviousData,
   });
+
+  const filterSuppliersQuery = useQuery({
+    queryKey: ["filter-suppliers"],
+    queryFn: () => fetchSuppliers({ size: 100 }),
+    enabled: activeView === "workspace",
+  });
+
+  const filterUsersQuery = useQuery({
+    queryKey: ["filter-owners"],
+    queryFn: () => fetchUsers(),
+    enabled: activeView === "workspace",
+  });
+
+  function handleFiltersChange(next: ContractFilterState) {
+    setFilters(next);
+    setPage(1);
+    setExtraPages([]);
+    if (activeView === "workspace") {
+      const qs = serializeContractFiltersToSearch(next);
+      const nextUrl = qs ? `${VIEW_PATHS.workspace}?${qs}` : VIEW_PATHS.workspace;
+      window.history.replaceState({ view: "workspace" }, "", nextUrl);
+    }
+  }
+
+  async function handleExportCsv() {
+    setExportingCsv(true);
+    try {
+      const result = await exportContractsCsv({
+        bucket: activeBucket,
+        q: debouncedQuery || undefined,
+        status: filters.status.length ? filters.status : undefined,
+        category: filters.category.length ? filters.category : undefined,
+        supplier_id: filters.supplierId || undefined,
+        owner_id: filters.ownerId || undefined,
+        mine: filters.mine || undefined,
+        value_min: filters.valueMin || undefined,
+        value_max: filters.valueMax || undefined,
+        sort: filters.sort,
+        order: filters.order,
+      });
+      const blobUrl = URL.createObjectURL(result.blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = result.fileName || "contracts-export.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
+    } finally {
+      setExportingCsv(false);
+    }
+  }
 
   useEffect(() => {
     if (page > 1 && listQuery.data && !listQuery.isPlaceholderData) {
@@ -234,24 +352,27 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     }
   }, [firstPageItems, selectedContractId, listQuery.isFetching]);
 
+  const activeContractId =
+    activeView === "contract-detail" ? routeContractId : selectedContractId;
+
   const detailQuery = useQuery({
-    queryKey: ["contract-detail", selectedContractId],
+    queryKey: ["contract-detail", activeContractId],
     queryFn: () => {
-      if (!selectedContractId) {
+      if (!activeContractId) {
         throw new Error("No contract selected");
       }
-      return fetchContractDetail(selectedContractId);
+      return fetchContractDetail(activeContractId);
     },
-    enabled: selectedContractId !== null,
+    enabled: activeContractId !== null,
   });
 
   const readinessQuery = useQuery({
-    queryKey: ["contract-readiness", selectedContractId],
+    queryKey: ["contract-readiness", activeContractId],
     queryFn: () => {
-      if (!selectedContractId) throw new Error("No contract selected");
-      return fetchContractReviewReadiness(selectedContractId);
+      if (!activeContractId) throw new Error("No contract selected");
+      return fetchContractReviewReadiness(activeContractId);
     },
-    enabled: selectedContractId !== null && detailQuery.isSuccess,
+    enabled: activeContractId !== null && detailQuery.isSuccess,
     retry: false,
   });
 
@@ -313,18 +434,9 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     handleSelectView("workspace");
   }
 
-  // AC-12.7: one-click link from a notification. Filtering the list to the contract
-  // reference keeps the selection stable even when the contract is not on page 1.
-  function handleOpenContractFromNotification(contractId: string, contractRef: string | null) {
-    setActiveBucket(null);
-    setPage(1);
-    setExtraPages([]);
-    if (contractRef) {
-      setSearchInput(contractRef);
-      setDebouncedQuery(contractRef);
-    }
-    setSelectedContractId(contractId);
-    handleSelectView("workspace");
+  // AC-12.7 / CC-07 S-C2: one-click link from a notification opens /contracts/:id.
+  function handleOpenContractFromNotification(contractId: string) {
+    handleNavigateToContract(contractId);
   }
 
   const isDetailNotFound =
@@ -366,7 +478,13 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
       {/* Body: Collapsible Left Sidebar + Active View */}
       <div className="flex min-h-0 flex-1">
         <Sidebar
-          activeView={activeView}
+          activeView={
+            activeView === "contract-detail"
+              ? "workspace"
+              : activeView === "supplier-detail"
+                ? "suppliers"
+                : activeView
+          }
           canWrite={canWrite}
           isAdmin={isAdmin}
           collapsed={sidebarCollapsed}
@@ -390,9 +508,106 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
             resumeContract={resumeContract}
           />
         ) : activeView === "suppliers" ? (
-          <SuppliersView canWrite={canWrite} />
+          <SuppliersView
+            canWrite={canWrite}
+            onOpenSupplier={handleNavigateToSupplier}
+          />
+        ) : activeView === "supplier-detail" && routeSupplierId ? (
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            <SupplierPage
+              supplierId={routeSupplierId}
+              canWrite={canWrite}
+              onBack={() => handleSelectView("suppliers")}
+              onOpenContract={handleNavigateToContract}
+            />
+          </div>
+        ) : activeView === "contract-detail" && routeContractId ? (
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            <ContractPage
+              contractId={routeContractId}
+              contract={detailQuery.data}
+              isLoading={detailQuery.isLoading}
+              isError={detailQuery.isError}
+              isNotFound={isDetailNotFound}
+              currentUser={user}
+              readiness={readinessQuery.data}
+              submittingCycle={submittingCycle}
+              onBack={() => handleSelectView("workspace")}
+              onOpenSupplier={handleNavigateToSupplier}
+              onViewSource={(versionId) => setViewerVersionId(versionId)}
+              onEdit={canWrite ? () => setMaintenanceDialog("edit") : undefined}
+              onUploadVersion={
+                canWrite ? () => setMaintenanceDialog("upload") : undefined
+              }
+              allowUploadDuringCycle={
+                currentCycle?.status === "OPEN" ||
+                currentCycle?.status === "IN_REVIEW" ||
+                currentCycle?.status === "RETURNED"
+              }
+              onContinueSetup={
+                canWrite && detailQuery.data
+                  ? () => {
+                      setResumeContract(detailQuery.data ?? null);
+                      handleSelectView("create-contract");
+                    }
+                  : undefined
+              }
+              showReviewButton={canReviewRole}
+              onReview={
+                hasPendingReview && currentCycle
+                  ? () => {
+                      setActiveModalCycle(currentCycle);
+                      setMaintenanceDialog("review");
+                    }
+                  : undefined
+              }
+              reviewDisabledReason="No active review step assigned to you"
+              onOpenCycle={(purpose) => {
+                setDefaultCyclePurpose(purpose);
+                setMaintenanceDialog("open-cycle");
+              }}
+              onManageSteps={(cycle) => {
+                setActiveModalCycle(cycle);
+                setMaintenanceDialog("assign-steps");
+              }}
+              onSubmitCycle={(cycle) => {
+                setSubmittingCycle(true);
+                void withRequestConcurrency(
+                  { idempotencyKey: createIdempotencyKey(), ifMatch: cycle.version },
+                  () => submitReviewCycle(cycle.id, cycle.version),
+                )
+                  .then(() => refreshAfterContractChange())
+                  .finally(() => setSubmittingCycle(false));
+              }}
+              onResubmitCycle={(cycle) => {
+                setActiveModalCycle(cycle);
+                setMaintenanceDialog("resubmit-cycle");
+              }}
+              onOpenReviewScreen={(cycle) => {
+                setActiveModalCycle(cycle);
+                setMaintenanceDialog("review");
+              }}
+              onDelegateStep={(cycle, step) => {
+                setActiveModalCycle(cycle);
+                setDelegateTargetStep(step);
+                setMaintenanceDialog("delegate-step");
+              }}
+              onRecordRenewalOutcome={(cycle) => {
+                setActiveModalCycle(cycle);
+                setMaintenanceDialog("renewal-outcome");
+              }}
+              onRecordNoticeProof={(cycle) => {
+                setActiveModalCycle(cycle);
+                setMaintenanceDialog("record-notice");
+              }}
+            />
+          </div>
         ) : activeView === "email-log" ? (
-          <EmailLogPage isAdmin={isAdmin} canRunReminders={canWrite} />
+          <EmailLogPage
+            isAdmin={isAdmin}
+            canRunReminders={canWrite}
+            onOpenContract={handleNavigateToContract}
+          />
         ) : activeView === "users" && isAdmin ? (
           <UsersView currentUserId={user.id} />
         ) : (
@@ -406,6 +621,21 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
               onRetry={() => void summaryQuery.refetch()}
             />
 
+            <div className="px-4 pt-3 sm:px-6">
+              <ContractListFilters
+                filters={filters}
+                suppliers={filterSuppliersQuery.data?.items ?? []}
+                owners={
+                  Array.isArray(filterUsersQuery.data)
+                    ? filterUsersQuery.data
+                    : []
+                }
+                exporting={exportingCsv}
+                onChange={handleFiltersChange}
+                onExportCsv={() => void handleExportCsv()}
+              />
+            </div>
+
             <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto px-4 py-4 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_320px] xl:overflow-hidden">
               <ContractList
                 items={firstPageItems}
@@ -417,6 +647,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 isError={listQuery.isError}
                 isLoadingMore={listQuery.isFetching && page > 1}
                 onSelect={setSelectedContractId}
+                onOpenContract={handleNavigateToContract}
                 onLoadMore={handleLoadMore}
                 onClearSearch={handleClearSearch}
                 onRetry={() => void listQuery.refetch()}
@@ -430,6 +661,15 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 isNotFound={isDetailNotFound}
                 hasAnyContracts={firstPageItems.length > 0}
                 onViewSource={(versionId) => setViewerVersionId(versionId)}
+                onOpenContractPage={
+                  detailQuery.data
+                    ? () => {
+                        if (detailQuery.data) {
+                          handleNavigateToContract(detailQuery.data.id);
+                        }
+                      }
+                    : undefined
+                }
                 onEdit={canWrite ? () => setMaintenanceDialog("edit") : undefined}
                 onUploadVersion={canWrite ? () => setMaintenanceDialog("upload") : undefined}
                 allowUploadDuringCycle={

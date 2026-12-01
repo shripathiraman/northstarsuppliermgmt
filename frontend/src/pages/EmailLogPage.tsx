@@ -15,6 +15,7 @@ interface EmailLogPageProps {
   isAdmin: boolean;
   /** PROCUREMENT and ADMIN may trigger the reminder runner (hidden for other roles). */
   canRunReminders: boolean;
+  onOpenContract?: (contractId: string) => void;
 }
 
 function plural(count: number, noun: string): string {
@@ -30,7 +31,11 @@ function describeRun(summary: ReminderRunSummary): string {
   );
 }
 
-export function EmailLogPage({ isAdmin, canRunReminders }: EmailLogPageProps) {
+export function EmailLogPage({
+  isAdmin,
+  canRunReminders,
+  onOpenContract,
+}: EmailLogPageProps) {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -156,7 +161,19 @@ export function EmailLogPage({ isAdmin, canRunReminders }: EmailLogPageProps) {
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-(--color-foreground)">
-                      {e.contract_ref ?? "–"}
+                      {e.contract_id && onOpenContract ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (e.contract_id) onOpenContract(e.contract_id);
+                          }}
+                          className="cursor-pointer font-mono font-semibold text-(--color-accent-text) hover:underline focus-visible:outline-2 focus-visible:outline-(--color-ring)"
+                        >
+                          {e.contract_ref ?? e.contract_id}
+                        </button>
+                      ) : (
+                        e.contract_ref ?? "–"
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
                       {(() => {

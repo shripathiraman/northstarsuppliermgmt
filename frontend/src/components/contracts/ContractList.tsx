@@ -12,6 +12,7 @@ interface ContractListProps {
   isError: boolean;
   isLoadingMore: boolean;
   onSelect: (id: string) => void;
+  onOpenContract?: (id: string) => void;
   onLoadMore: () => void;
   onClearSearch: () => void;
   onRetry: () => void;
@@ -55,6 +56,7 @@ export function ContractList({
   isError,
   isLoadingMore,
   onSelect,
+  onOpenContract,
   onLoadMore,
   onClearSearch,
   onRetry,
@@ -142,6 +144,13 @@ export function ContractList({
                   <button
                     type="button"
                     onClick={() => onSelect(item.id)}
+                    onDoubleClick={() => onOpenContract?.(item.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && onOpenContract) {
+                        e.preventDefault();
+                        onOpenContract(item.id);
+                      }
+                    }}
                     aria-current={isSelected ? "true" : undefined}
                     className={`flex w-full cursor-pointer items-start gap-2.5 px-4 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-(--color-ring) ${
                       isSelected
