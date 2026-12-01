@@ -18,7 +18,12 @@ from app.core.schemas import PaginatedResponse
 from app.suppliers import service as supplier_service
 from app.suppliers.dependencies import valid_supplier_id
 from app.suppliers.models import Supplier
-from app.suppliers.schemas import SupplierCreate, SupplierOut, SupplierUpdate
+from app.suppliers.schemas import (
+    SupplierCreate,
+    SupplierOut,
+    SupplierStatusChange,
+    SupplierUpdate,
+)
 from app.users.models import User
 
 router = APIRouter(prefix="/suppliers", tags=["Suppliers"])
@@ -117,6 +122,47 @@ async def update_supplier(
             {
                 "if_match": expected_version,
                 "body": payload.model_dump(mode="json", exclude_unset=True),
+            }
+        ),
+        status_code=status.HTTP_200_OK,
+        execute=_exec,
+    )
+
+
+@router.post("/{supplier_id}/status", response_model=SupplierOut)
+async def change_supplier_status(
+    supplier_id: uuid.UUID,
+    payload: SupplierStatusChange,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    current_user: User = Depends(WRITE_ROLES),
+    db: AsyncSession = Depends(get_db),
+):
+    """Transition a supplier's lifecycle status (PROCUREMENT, ADMIN)."""
+    expected_version = parse_if_match(if_match)
+
+    async def _exec():
+        supplier = await supplier_service.change_supplier_status(
+            db,
+            supplier_id,
+            payload,
+            current_user,
+            expected_version=expected_version,
+            commit=False,
+        )
+        out = SupplierOut.model_validate(supplier)
+        return out, {"ETag": format_etag(out.version)}
+
+    return await run_idempotent(
+        db,
+        actor=current_user,
+        method="POST",
+        path=f"/api/v1/suppliers/{supplier_id}/status",
+        idempotency_key=idempotency_key,
+        request_hash=compute_request_hash(
+            {
+                "if_match": expected_version,
+                "body": payload.model_dump(mode="json"),
             }
         ),
         status_code=status.HTTP_200_OK,

@@ -1,20 +1,37 @@
 """Supplier management business logic."""
 
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.models import Contract
+from app.contracts.repository import visibility_predicate
 from app.core.audit import record_audit_event
 from app.core.concurrency import check_expected_version
 from app.core.database import escape_like
-from app.core.enums import AuditAction, SupplierStatus
+from app.core.enums import AuditAction, ContractStatus, SupplierStatus
 from app.core.exceptions import AppError
 from app.suppliers.erp import get_erp_adapter, validate_against_erp
 from app.suppliers.models import Supplier
-from app.suppliers.schemas import SupplierCreate, SupplierUpdate
+from app.suppliers.schemas import SupplierCreate, SupplierStatusChange, SupplierUpdate
 from app.users.models import User
+
+_ALLOWED_TRANSITIONS: dict[SupplierStatus, set[SupplierStatus]] = {
+    SupplierStatus.ONBOARDING: {SupplierStatus.ACTIVE},
+    SupplierStatus.ACTIVE: {SupplierStatus.BLOCKED, SupplierStatus.INACTIVE},
+    SupplierStatus.BLOCKED: {SupplierStatus.ACTIVE},
+    SupplierStatus.INACTIVE: {SupplierStatus.ACTIVE},
+}
+
+_LIVE_CONTRACT_STATUSES = (
+    ContractStatus.IN_REVIEW,
+    ContractStatus.APPROVED,
+    ContractStatus.SIGNED,
+    ContractStatus.ACTIVE,
+)
 
 
 async def _next_supplier_code(db: AsyncSession) -> str:
@@ -99,6 +116,7 @@ async def create_supplier(
         validate_against_erp(
             get_erp_adapter(), erp_reference=clean_erp, name=clean_name, country=clean_country
         )
+    initial_status = SupplierStatus.ACTIVE if clean_erp else SupplierStatus.ONBOARDING
     supplier = Supplier(
         supplier_code=await _next_supplier_code(db),
         name=clean_name,
@@ -107,7 +125,7 @@ async def create_supplier(
         erp_reference=clean_erp,
         contact_name=_clean_optional(payload.contact_name),
         contact_email=str(payload.contact_email) if payload.contact_email else None,
-        status=SupplierStatus.ACTIVE,
+        status=initial_status,
     )
     db.add(supplier)
     try:
@@ -122,7 +140,11 @@ async def create_supplier(
         entity_id=supplier.id,
         action=AuditAction.SUPPLIER_CREATED,
         actor_user_id=actor.id,
-        details={"supplier_code": supplier.supplier_code, "name": supplier.name},
+        details={
+            "supplier_code": supplier.supplier_code,
+            "name": supplier.name,
+            "status": supplier.status.value,
+        },
     )
     await db.flush()
     if commit:
@@ -182,13 +204,120 @@ async def get_supplier(db: AsyncSession, supplier_id: uuid.UUID) -> Supplier:
 def _normalize_supplier_field(field: str, val: object) -> object:
     if field in {"name", "category"} and isinstance(val, str):
         return val.strip()
-    if field in {"erp_reference", "contact_name"}:
+    if field in {"erp_reference", "contact_name", "risk_note"}:
         return _clean_optional(val if isinstance(val, str) or val is None else str(val))
     if field == "country" and isinstance(val, str):
         return val.strip().upper()
     if field == "contact_email" and val is not None:
         return str(val)
     return val
+
+
+async def _ensure_no_live_contracts_for_deactivation(
+    db: AsyncSession, supplier_id: uuid.UUID, actor: User
+) -> None:
+    """S7: Refuse deactivation when supplier has live contracts; list only visible refs."""
+    has_live = await db.scalar(
+        select(Contract.id)
+        .where(
+            Contract.supplier_id == supplier_id,
+            Contract.status.in_(_LIVE_CONTRACT_STATUSES),
+        )
+        .limit(1)
+    )
+    if has_live is None:
+        return
+    visible_refs = list(
+        (
+            await db.scalars(
+                select(Contract.contract_ref)
+                .where(
+                    Contract.supplier_id == supplier_id,
+                    Contract.status.in_(_LIVE_CONTRACT_STATUSES),
+                    visibility_predicate(actor),
+                )
+                .order_by(Contract.contract_ref.asc())
+            )
+        ).all()
+    )
+    raise AppError(
+        409,
+        "SUPPLIER_HAS_LIVE_CONTRACTS",
+        "Cannot deactivate a supplier with live contracts. Block the supplier instead.",
+        details={"live_contract_refs": visible_refs},
+    )
+
+
+async def change_supplier_status(
+    db: AsyncSession,
+    supplier_id: uuid.UUID,
+    payload: SupplierStatusChange,
+    actor: User,
+    *,
+    expected_version: int | None = None,
+    commit: bool = True,
+) -> Supplier:
+    """Transition supplier lifecycle status with reason & live-contract guards."""
+    supplier = await db.scalar(
+        select(Supplier).where(Supplier.id == supplier_id).with_for_update()
+    )
+    if supplier is None:
+        raise AppError(404, "SUPPLIER_NOT_FOUND", "Supplier not found.")
+
+    check_expected_version(
+        supplier.version,
+        expected_version,
+        entity_label="Supplier",
+        error_code="STALE_SUPPLIER_VERSION",
+    )
+
+    from_status = supplier.status
+    to_status = payload.status
+    if to_status not in _ALLOWED_TRANSITIONS.get(from_status, set()):
+        raise AppError(
+            422,
+            "INVALID_SUPPLIER_TRANSITION",
+            f"Cannot transition supplier from {from_status.value} to {to_status.value}.",
+        )
+
+    clean_reason = _clean_optional(payload.reason)
+    reason_required = (
+        to_status in (SupplierStatus.BLOCKED, SupplierStatus.INACTIVE)
+        or from_status == SupplierStatus.BLOCKED
+    )
+    if reason_required and (clean_reason is None or len(clean_reason) < 10):
+        raise AppError(
+            422,
+            "SUPPLIER_REASON_REQUIRED",
+            "A reason of at least 10 characters is required for this status change.",
+        )
+
+    if to_status == SupplierStatus.INACTIVE:
+        await _ensure_no_live_contracts_for_deactivation(db, supplier.id, actor)
+
+    supplier.status = to_status
+    supplier.status_reason = clean_reason
+    supplier.status_changed_at = datetime.now(UTC)
+    supplier.status_changed_by = actor.id
+    supplier.version += 1
+
+    record_audit_event(
+        db,
+        entity_type="SUPPLIER",
+        entity_id=supplier.id,
+        action=AuditAction.SUPPLIER_STATUS_CHANGED,
+        actor_user_id=actor.id,
+        details={
+            "from_status": from_status.value,
+            "to_status": to_status.value,
+            "reason": clean_reason,
+        },
+    )
+    await db.flush()
+    if commit:
+        await db.commit()
+        await db.refresh(supplier)
+    return supplier
 
 
 def _apply_supplier_updates(supplier: Supplier, updates: dict[str, object]) -> list[str]:
@@ -199,6 +328,78 @@ def _apply_supplier_updates(supplier: Supplier, updates: dict[str, object]) -> l
             setattr(supplier, field, val)
             changed_fields.append(field)
     return changed_fields
+
+
+async def _apply_patch_status_transition(
+    db: AsyncSession,
+    supplier: Supplier,
+    patch_status: SupplierStatus | None,
+    actor: User,
+) -> bool:
+    """Handle back-compat ACTIVE <-> INACTIVE status transitions in PATCH /suppliers/{id}."""
+    if patch_status is None or patch_status == supplier.status:
+        return False
+    if {supplier.status, patch_status} != {SupplierStatus.ACTIVE, SupplierStatus.INACTIVE}:
+        raise AppError(
+            422,
+            "USE_STATUS_ENDPOINT",
+            "Use POST /suppliers/{id}/status for this status transition.",
+        )
+    if patch_status == SupplierStatus.INACTIVE:
+        await _ensure_no_live_contracts_for_deactivation(db, supplier.id, actor)
+    supplier.status = patch_status
+    supplier.status_changed_at = datetime.now(UTC)
+    supplier.status_changed_by = actor.id
+    return True
+
+
+def _record_supplier_patch_audits(
+    db: AsyncSession,
+    supplier: Supplier,
+    actor: User,
+    *,
+    prev_status: SupplierStatus,
+    status_changed: bool,
+    prev_risk: object,
+    changed_fields: list[str],
+) -> None:
+    if status_changed:
+        record_audit_event(
+            db,
+            entity_type="SUPPLIER",
+            entity_id=supplier.id,
+            action=AuditAction.SUPPLIER_STATUS_CHANGED,
+            actor_user_id=actor.id,
+            details={
+                "from_status": prev_status.value,
+                "to_status": supplier.status.value,
+                "reason": None,
+            },
+        )
+    risk_changed = any(f in changed_fields for f in ("risk_rating", "risk_note"))
+    if risk_changed:
+        record_audit_event(
+            db,
+            entity_type="SUPPLIER",
+            entity_id=supplier.id,
+            action=AuditAction.SUPPLIER_RISK_UPDATED,
+            actor_user_id=actor.id,
+            details={
+                "from_risk": prev_risk.value if prev_risk else None,
+                "to_risk": supplier.risk_rating.value if supplier.risk_rating else None,
+                "risk_note": supplier.risk_note,
+            },
+        )
+    non_risk_fields = [f for f in changed_fields if f not in ("risk_rating", "risk_note")]
+    if non_risk_fields:
+        record_audit_event(
+            db,
+            entity_type="SUPPLIER",
+            entity_id=supplier.id,
+            action=AuditAction.SUPPLIER_UPDATED,
+            actor_user_id=actor.id,
+            details={"changed_fields": non_risk_fields, "status": supplier.status.value},
+        )
 
 
 async def update_supplier(
@@ -228,6 +429,10 @@ async def update_supplier(
     if not updates:
         return supplier
 
+    patch_status = updates.pop("status", None)
+    prev_status = supplier.status
+    status_changed = await _apply_patch_status_transition(db, supplier, patch_status, actor)
+
     new_name = (updates.get("name") or supplier.name).strip()
     new_country = (updates.get("country") or supplier.country).strip().upper()
     new_erp = (
@@ -248,17 +453,19 @@ async def update_supplier(
             get_erp_adapter(), erp_reference=new_erp, name=new_name, country=new_country
         )
 
+    prev_risk = supplier.risk_rating
     changed_fields = _apply_supplier_updates(supplier, updates)
 
-    if changed_fields:
+    if status_changed or changed_fields:
         supplier.version += 1
-        record_audit_event(
+        _record_supplier_patch_audits(
             db,
-            entity_type="SUPPLIER",
-            entity_id=supplier.id,
-            action=AuditAction.SUPPLIER_UPDATED,
-            actor_user_id=actor.id,
-            details={"changed_fields": changed_fields, "status": supplier.status.value},
+            supplier,
+            actor,
+            prev_status=prev_status,
+            status_changed=status_changed,
+            prev_risk=prev_risk,
+            changed_fields=changed_fields,
         )
     try:
         await db.flush()

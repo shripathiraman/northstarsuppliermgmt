@@ -5,7 +5,7 @@ from datetime import datetime
 
 from pydantic import Field, computed_field, field_validator
 
-from app.core.enums import SupplierStatus
+from app.core.enums import SupplierRisk, SupplierStatus
 from app.core.schemas import OrmSchema, StrictSchema, ValidEmail
 from app.suppliers.countries import REQUIRED_COUNTRY_MESSAGE, ValidCountryCode
 
@@ -27,6 +27,8 @@ class SupplierUpdate(StrictSchema):
     contact_name: str | None = Field(default=None, max_length=120)
     contact_email: ValidEmail | None = None
     status: SupplierStatus | None = None
+    risk_rating: SupplierRisk | None = None
+    risk_note: str | None = Field(default=None, max_length=300)
 
     @field_validator("country", mode="before")
     @classmethod
@@ -34,6 +36,11 @@ class SupplierUpdate(StrictSchema):
         if value is None:
             raise ValueError(REQUIRED_COUNTRY_MESSAGE)
         return value
+
+
+class SupplierStatusChange(StrictSchema):
+    status: SupplierStatus
+    reason: str | None = Field(default=None, max_length=300)
 
 
 class SupplierOut(OrmSchema):
@@ -46,6 +53,11 @@ class SupplierOut(OrmSchema):
     contact_name: str | None = None
     contact_email: ValidEmail | None = None
     status: SupplierStatus
+    risk_rating: SupplierRisk | None = None
+    risk_note: str | None = None
+    status_reason: str | None = None
+    status_changed_at: datetime | None = None
+    visible_contract_count: int = 0
     version: int = 1
     created_at: datetime
     updated_at: datetime
