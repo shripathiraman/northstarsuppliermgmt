@@ -38,10 +38,10 @@ async def test_ac_18_1_starting_status_manual_vs_erp(client, auth_headers):
     r_erp = await client.post(
         "/api/v1/suppliers",
         json={
-            "name": "Nordic ERP Vendor",
-            "country": "DE",
-            "category": "Software",
-            "erp_reference": "ERP-VEND-10999",
+            "name": "Sentinel Security Services",
+            "country": "LU",
+            "category": "Facilities",
+            "erp_reference": "ERP-VEND-10502",
         },
         headers=meera_hdr,
     )
@@ -242,10 +242,10 @@ async def test_ac_18_4_blocked_supplier_guards(client, auth_headers, db_session)
     r_sup = await client.post(
         "/api/v1/suppliers",
         json={
-            "name": "Blockable Vendor",
+            "name": "Quantis Consulting",
             "country": "DE",
-            "category": "IT",
-            "erp_reference": "ERP-VEND-10998",
+            "category": "Consulting",
+            "erp_reference": "ERP-VEND-10503",
         },
         headers=meera_hdr,
     )
@@ -258,7 +258,7 @@ async def test_ac_18_4_blocked_supplier_guards(client, auth_headers, db_session)
         title="Block Guard Test Contract",
         supplier_id=sup_id,
         owner_user_id=owner.id,
-        created_by=meera.id,
+        created_by_user_id=meera.id,
         contract_type=ContractType.SERVICES,
         category=ContractCategory.IT_SERVICES,
         status=ContractStatus.ACTIVE,
@@ -301,8 +301,8 @@ async def test_ac_18_4_blocked_supplier_guards(client, auth_headers, db_session)
     # Open AMENDMENT or RENEWAL cycle on BLOCKED supplier -> 422 SUPPLIER_BLOCKED
     for purpose in ("AMENDMENT", "RENEWAL"):
         r_cyc = await client.post(
-            f"/api/v1/contracts/{c.id}/review-cycles",
-            json={"purpose": purpose},
+            "/api/v1/review-cycles",
+            json={"contract_id": str(c.id), "purpose": purpose},
             headers=meera_hdr,
         )
         assert r_cyc.status_code == 422
@@ -332,17 +332,22 @@ async def test_ac_18_4_blocked_supplier_guards(client, auth_headers, db_session)
 
     r_renew = await client.post(
         f"/api/v1/review-cycles/{approved_cycle.id}/renewal-decision",
-        json={"decision": "RENEW", "note": "Attempt renew on blocked"},
+        json={
+            "decision": "RENEW",
+            "reason": "Attempt renew on blocked supplier",
+            "new_expiry_date": "2028-06-01",
+        },
         headers={**meera_hdr, "If-Match": f'"{approved_cycle.version}"'},
     )
     assert r_renew.status_code == 422
     assert r_renew.json()["error"]["code"] == "SUPPLIER_BLOCKED"
 
-    # TERMINATE stays allowed
+    # TERMINATE stays allowed (recorded by contract owner Kavya)
+    kavya_hdr = auth_headers("kavya.rao@northstar.test")
     r_term = await client.post(
         f"/api/v1/review-cycles/{approved_cycle.id}/renewal-decision",
-        json={"decision": "TERMINATE", "note": "Exiting blocked supplier"},
-        headers={**meera_hdr, "If-Match": f'"{approved_cycle.version}"'},
+        json={"decision": "TERMINATE", "reason": "Exiting blocked supplier"},
+        headers={**kavya_hdr, "If-Match": f'"{approved_cycle.version}"'},
     )
     assert r_term.status_code == 200
     assert r_term.json()["renewal_decision"] == "TERMINATE"

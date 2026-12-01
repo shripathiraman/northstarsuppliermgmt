@@ -65,10 +65,10 @@ async def test_ac_18_6_value_grouped_per_currency_and_filters(
     r_sup = await client.post(
         "/api/v1/suppliers",
         json={
-            "name": "MultiCurrency Vendor",
+            "name": "Nordlicht Equipment",
             "country": "DE",
-            "category": "Software",
-            "erp_reference": "ERP-VEND-10997",
+            "category": "Equipment",
+            "erp_reference": "ERP-VEND-10504",
         },
         headers=meera_hdr,
     )
@@ -88,7 +88,7 @@ async def test_ac_18_6_value_grouped_per_currency_and_filters(
                 title="EUR Contract",
                 supplier_id=sup_id,
                 owner_user_id=owner.id,
-                created_by=meera.id,
+                created_by_user_id=meera.id,
                 contract_type=ContractType.LICENCE,
                 category=ContractCategory.SOFTWARE,
                 status=ContractStatus.ACTIVE,
@@ -103,7 +103,7 @@ async def test_ac_18_6_value_grouped_per_currency_and_filters(
                 title="USD Contract",
                 supplier_id=sup_id,
                 owner_user_id=owner.id,
-                created_by=meera.id,
+                created_by_user_id=meera.id,
                 contract_type=ContractType.SERVICES,
                 category=ContractCategory.SOFTWARE,
                 status=ContractStatus.ACTIVE,

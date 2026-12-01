@@ -288,13 +288,30 @@ async def test_contract_create_update_and_validations(client, db_session, auth_h
     assert r_ro.json()["error"]["code"] == "READ_ONLY_FIELD"
 
     # AC-8.5: Inactive supplier -> 422 SUPPLIER_INACTIVE
-    sup_ver = (await client.get(f"/api/v1/suppliers/{sup.id}", headers=meera_hdr)).json()["version"]
-    await client.patch(f"/api/v1/suppliers/{sup.id}", json={"status": "INACTIVE"}, headers={**meera_hdr, "If-Match": f'"{sup_ver}"'})
+    r_inact_sup = await client.post(
+        "/api/v1/suppliers",
+        json={
+            "name": "Cirrus Data Centre",
+            "country": "IE",
+            "category": "Cloud Hosting",
+            "erp_reference": "ERP-VEND-10505",
+        },
+        headers=meera_hdr,
+    )
+    assert r_inact_sup.status_code == 201
+    inact_sup_id = r_inact_sup.json()["id"]
+    inact_etag = r_inact_sup.headers["ETag"]
+    r_deact = await client.patch(
+        f"/api/v1/suppliers/{inact_sup_id}",
+        json={"status": "INACTIVE"},
+        headers={**meera_hdr, "If-Match": inact_etag},
+    )
+    assert r_deact.status_code == 200
     r_inactive = await client.post(
         "/api/v1/contracts",
         json={
             "title": "Inactive Supplier Contract",
-            "supplier_id": str(sup.id),
+            "supplier_id": inact_sup_id,
             "owner_user_id": str(owner.id),
             "contract_type": "SERVICES",
             "category": "IT_SERVICES",

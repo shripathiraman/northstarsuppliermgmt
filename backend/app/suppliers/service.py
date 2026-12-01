@@ -482,7 +482,7 @@ async def change_supplier_status(
     await db.flush()
     if commit:
         await db.commit()
-        await db.refresh(supplier)
+    await db.refresh(supplier)
     return supplier
 
 
