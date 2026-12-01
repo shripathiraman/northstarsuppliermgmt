@@ -219,6 +219,26 @@ def _format_renewal_recommended(details: dict[str, Any]) -> str:
     return f"Renewal recommendation submitted ({rec})" if rec else "Renewal recommendation submitted"
 
 
+def _format_supplier_status_changed(details: dict[str, Any]) -> str:
+    from_st = details.get("from_status")
+    to_st = details.get("to_status")
+    reason = details.get("reason")
+    base = f"Status {from_st} → {to_st}" if from_st and to_st else "Supplier status changed"
+    if isinstance(reason, str) and reason.strip():
+        return f"{base}: {_truncate(reason)}"
+    return base
+
+
+def _format_supplier_risk_updated(details: dict[str, Any]) -> str:
+    to_risk = details.get("to_risk")
+    from_risk = details.get("from_risk")
+    if from_risk and to_risk and from_risk != to_risk:
+        return f"Risk rating {from_risk} → {to_risk}"
+    if to_risk:
+        return f"Risk rating set to {to_risk}"
+    return "Supplier risk updated"
+
+
 _ACTIVITY_FORMATTERS: dict[AuditAction, Any] = {
     AuditAction.CONTRACT_CREATED: lambda d: _format_with_key(
         "Contract created ({val})", "contract_ref", "Contract created", d
@@ -282,6 +302,11 @@ _ACTIVITY_FORMATTERS: dict[AuditAction, Any] = {
     ),
     AuditAction.REVIEW_NOTICE_RECORDED: lambda d: _format_with_key(
         "Notice proof recorded ({val})", "method", "Notice proof recorded", d
+    ),
+    AuditAction.SUPPLIER_STATUS_CHANGED: _format_supplier_status_changed,
+    AuditAction.SUPPLIER_RISK_UPDATED: _format_supplier_risk_updated,
+    AuditAction.CONTRACTS_EXPORTED: lambda d: _format_with_key(
+        "Contracts exported ({val} rows)", "row_count", "Contracts exported", d
     ),
 }
 

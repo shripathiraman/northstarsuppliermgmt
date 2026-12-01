@@ -29,6 +29,7 @@ from app.models import (
     ReviewStepDecision,
     ReviewStepStatus,
     Supplier,
+    SupplierRisk,
     SupplierStatus,
     User,
     UserRole,
@@ -124,8 +125,8 @@ def _seed_existing_db(db: Session, existing_users: int) -> None:
     existing_cycles = db.scalar(select(func.count(ReviewCycle.id))) or 0
     if existing_cycles == 0:
         _ensure_seed_review_cycles(db)
-    else:
-        print(f"Seed skipped: {existing_users} user(s) already exist in northstar.users.")
+    _ensure_cc07_supplier_seed(db)
+    print(f"Seed check complete ({existing_users} user(s) in northstar.users).")
 
 
 def seed_database() -> None:
@@ -208,7 +209,7 @@ def seed_database() -> None:
         db.add_all(users_spec.values())
         db.flush()
 
-        # 2. Suppliers (SUP-0001..SUP-0006)
+        # 2. Suppliers (SUP-0001..SUP-0007, SUP-0009)
         suppliers_spec = {
             "S1": Supplier(
                 supplier_code="SUP-0001",
@@ -219,6 +220,8 @@ def seed_database() -> None:
                 contact_name="Marc Schmit",
                 contact_email="contracts@apex-it.test",
                 status=SupplierStatus.ACTIVE,
+                risk_rating=SupplierRisk.LOW,
+                risk_note="Tier-1 strategic IT vendor; clean audit history.",
             ),
             "S2": Supplier(
                 supplier_code="SUP-0002",
@@ -229,6 +232,8 @@ def seed_database() -> None:
                 contact_name="Claire Janssens",
                 contact_email="legal@orbit-logistics.test",
                 status=SupplierStatus.ACTIVE,
+                risk_rating=SupplierRisk.MEDIUM,
+                risk_note="Single-carrier dependency in Benelux.",
             ),
             "S3": Supplier(
                 supplier_code="SUP-0003",
@@ -239,6 +244,8 @@ def seed_database() -> None:
                 contact_name="Hannah Braun",
                 contact_email="licensing@vertex-soft.test",
                 status=SupplierStatus.ACTIVE,
+                risk_rating=SupplierRisk.LOW,
+                risk_note="ISO 27001 certified; annual SOC2 verified.",
             ),
             "S4": Supplier(
                 supplier_code="SUP-0004",
@@ -249,6 +256,8 @@ def seed_database() -> None:
                 contact_name="Julien Moreau",
                 contact_email="contracts@northwind-cloud.test",
                 status=SupplierStatus.ACTIVE,
+                risk_rating=SupplierRisk.MEDIUM,
+                risk_note="Data residency addendum under annual review.",
             ),
             "S5": Supplier(
                 supplier_code="SUP-0005",
@@ -258,7 +267,12 @@ def seed_database() -> None:
                 erp_reference="ERP-VEND-10425",
                 contact_name="Paul Kieffer",
                 contact_email="billing@meridian-fac.test",
-                status=SupplierStatus.ACTIVE,
+                status=SupplierStatus.BLOCKED,
+                status_reason="Repeated SLA breaches – under review",
+                status_changed_at=datetime(2026, 11, 20, 14, 0, tzinfo=UTC),
+                status_changed_by=users_spec["U1"].id,
+                risk_rating=SupplierRisk.HIGH,
+                risk_note="Three missed response SLAs in Q4 2026.",
             ),
             "S6": Supplier(
                 supplier_code="SUP-0006",
@@ -269,6 +283,8 @@ def seed_database() -> None:
                 contact_name="Anne Faber",
                 contact_email="support@helix-print.test",
                 status=SupplierStatus.ACTIVE,
+                risk_rating=SupplierRisk.LOW,
+                risk_note="Standard print supplier; low operational exposure.",
             ),
             "S7": Supplier(
                 supplier_code="SUP-0007",
@@ -279,6 +295,16 @@ def seed_database() -> None:
                 contact_name="Claire Laurent",
                 contact_email="retainer@lexis-partners.test",
                 status=SupplierStatus.ACTIVE,
+            ),
+            "S9": Supplier(
+                supplier_code="SUP-0009",
+                name="Vanguard Consulting",
+                country="LU",
+                category="Consulting",
+                erp_reference=None,
+                contact_name="Elena Rostova",
+                contact_email="elena@vanguard-consult.test",
+                status=SupplierStatus.ONBOARDING,
             ),
         }
         db.add_all(suppliers_spec.values())
@@ -622,8 +648,8 @@ def seed_database() -> None:
         db.flush()
         _ensure_seed_review_cycles(db, commit=False)
 
-        # Advance sequences & contract_ref_counters so next generated refs start after C7
-        db.execute(text("SELECT setval('northstar.supplier_code_seq', 7, true)"))
+        # Advance sequences & contract_ref_counters so next generated refs start after C7 / SUP-0009
+        db.execute(text("SELECT setval('northstar.supplier_code_seq', 9, true)"))
         db.execute(text("SELECT setval('northstar.contract_ref_seq', 7, true)"))
         db.execute(
             text(
@@ -1036,6 +1062,60 @@ def _ensure_seed_review_cycles(db: Session, *, commit: bool = True) -> None:
     if commit:
         db.commit()
         print("Ensured CC-06 seed ReviewCycles for existing C1..C8 contracts.")
+
+
+def _ensure_cc07_supplier_seed(db: Session) -> None:
+    """Idempotently apply CC-07 supplier lifecycle/risk seed to an already-seeded DB."""
+    meera = db.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    risk_map = {
+        "SUP-0001": (SupplierRisk.LOW, "Tier-1 strategic IT vendor; clean audit history."),
+        "SUP-0002": (SupplierRisk.MEDIUM, "Single-carrier dependency in Benelux."),
+        "SUP-0003": (SupplierRisk.LOW, "ISO 27001 certified; annual SOC2 verified."),
+        "SUP-0004": (SupplierRisk.MEDIUM, "Data residency addendum under annual review."),
+        "SUP-0005": (SupplierRisk.HIGH, "Three missed response SLAs in Q4 2026."),
+        "SUP-0006": (SupplierRisk.LOW, "Standard print supplier; low operational exposure."),
+    }
+    changed = False
+    for code, (rating, note) in risk_map.items():
+        sup = db.scalar(select(Supplier).where(Supplier.supplier_code == code))
+        if sup is None:
+            continue
+        if sup.risk_rating is None:
+            sup.risk_rating = rating
+            sup.risk_note = note
+            changed = True
+        if code == "SUP-0005" and sup.status == SupplierStatus.ACTIVE and sup.status_reason is None:
+            sup.status = SupplierStatus.BLOCKED
+            sup.status_reason = "Repeated SLA breaches – under review"
+            sup.status_changed_at = datetime(2026, 11, 20, 14, 0, tzinfo=UTC)
+            sup.status_changed_by = meera.id if meera else None
+            changed = True
+
+    sup9 = db.scalar(select(Supplier).where(Supplier.supplier_code == "SUP-0009"))
+    if sup9 is None:
+        db.add(
+            Supplier(
+                supplier_code="SUP-0009",
+                name="Vanguard Consulting",
+                country="LU",
+                category="Consulting",
+                erp_reference=None,
+                contact_name="Elena Rostova",
+                contact_email="elena@vanguard-consult.test",
+                status=SupplierStatus.ONBOARDING,
+            )
+        )
+        db.execute(
+            text(
+                "SELECT setval('northstar.supplier_code_seq', "
+                "GREATEST(9, (SELECT last_value FROM northstar.supplier_code_seq)), true)"
+            )
+        )
+        changed = True
+
+    if changed:
+        db.commit()
+        print("Ensured CC-07 supplier lifecycle and risk seed data.")
 
 
 if __name__ == "__main__":

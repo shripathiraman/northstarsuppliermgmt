@@ -3,12 +3,23 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CHAR, CheckConstraint, DateTime, Enum, Index, Integer, String, func, text
+from sqlalchemy import (
+    CHAR,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-from app.core.enums import SupplierStatus
+from app.core.enums import SupplierRisk, SupplierStatus
 
 
 class Supplier(Base):
@@ -45,6 +56,20 @@ class Supplier(Base):
         nullable=False,
         default=SupplierStatus.ACTIVE,
         server_default=text("'ACTIVE'"),
+    )
+    risk_rating: Mapped[SupplierRisk | None] = mapped_column(
+        Enum(SupplierRisk, name="supplier_risk", schema="northstar", create_type=False),
+        nullable=True,
+    )
+    risk_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    status_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    status_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    status_changed_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("northstar.users.id", ondelete="SET NULL"),
+        nullable=True,
     )
     version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")

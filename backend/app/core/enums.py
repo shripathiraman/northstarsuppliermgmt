@@ -20,8 +20,16 @@ class ApproverRole(StrEnum):
 
 
 class SupplierStatus(StrEnum):
+    ONBOARDING = "ONBOARDING"
     ACTIVE = "ACTIVE"
+    BLOCKED = "BLOCKED"
     INACTIVE = "INACTIVE"
+
+
+class SupplierRisk(StrEnum):
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
 
 
 class ContractType(StrEnum):
@@ -109,6 +117,10 @@ class AuditAction(StrEnum):
     REVIEW_CYCLE_RESUBMITTED = "REVIEW_CYCLE_RESUBMITTED"
     REVIEW_RENEWAL_DECIDED = "REVIEW_RENEWAL_DECIDED"
     REVIEW_NOTICE_RECORDED = "REVIEW_NOTICE_RECORDED"
+    # CC-07 supplier lifecycle, risk, and CSV export
+    SUPPLIER_STATUS_CHANGED = "SUPPLIER_STATUS_CHANGED"
+    SUPPLIER_RISK_UPDATED = "SUPPLIER_RISK_UPDATED"
+    CONTRACTS_EXPORTED = "CONTRACTS_EXPORTED"
 
 
 class RenewalCaseStatus(StrEnum):
