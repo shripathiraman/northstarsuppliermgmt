@@ -11,6 +11,7 @@ from app.contracts.router import router as contracts_router
 from app.contracts.versions_router import router as versions_router
 from app.core.config import get_core_settings
 from app.core.exceptions import register_exception_handlers
+from app.documents.router import router as documents_router
 from app.notifications.router import email_log_router
 from app.notifications.router import router as notifications_router
 from app.reviews.router import router as reviews_router
@@ -59,6 +60,7 @@ def create_app() -> FastAPI:
     app.include_router(reviews_router, prefix=prefix)
     app.include_router(notifications_router, prefix=prefix)
     app.include_router(email_log_router, prefix=prefix)
+    app.include_router(documents_router, prefix=prefix)
 
     return app
 
