@@ -13,6 +13,11 @@ from app.core.enums import (
     ContractCategory,
     ContractStatus,
     ContractType,
+    DocumentOwnerType,
+    DocumentSourceKind,
+    DocumentStatus,
+    DocumentType,
+    ExtractionStatus,
     NoticeMethod,
     RenewalDecision,
     ReviewCyclePurpose,
@@ -25,6 +30,7 @@ from app.core.enums import (
     UserRole,
     VersionStatus,
 )
+from app.documents.models import Document, DocumentFile, DocumentText, DocumentVersion
 from app.notifications.models import EmailLog, Notification
 from app.reviews.models import ReviewCycle, ReviewRoundEvent, ReviewStep
 from app.suppliers.models import Supplier
@@ -40,7 +46,16 @@ __all__ = [
     "ContractType",
     "ContractVersion",
     "ContractVersionFile",
+    "Document",
+    "DocumentFile",
+    "DocumentOwnerType",
+    "DocumentSourceKind",
+    "DocumentStatus",
+    "DocumentText",
+    "DocumentType",
+    "DocumentVersion",
     "EmailLog",
+    "ExtractionStatus",
     "IdempotencyKey",
     "NoticeMethod",
     "Notification",

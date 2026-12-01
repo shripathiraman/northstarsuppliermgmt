@@ -121,6 +121,13 @@ class AuditAction(StrEnum):
     SUPPLIER_STATUS_CHANGED = "SUPPLIER_STATUS_CHANGED"
     SUPPLIER_RISK_UPDATED = "SUPPLIER_RISK_UPDATED"
     CONTRACTS_EXPORTED = "CONTRACTS_EXPORTED"
+    # CC-08 document management and text extraction
+    DOCUMENT_CREATED = "DOCUMENT_CREATED"
+    DOCUMENT_VERSION_UPLOADED = "DOCUMENT_VERSION_UPLOADED"
+    DOCUMENT_UPDATED = "DOCUMENT_UPDATED"
+    DOCUMENT_ARCHIVED = "DOCUMENT_ARCHIVED"
+    DOCUMENT_SEARCHED = "DOCUMENT_SEARCHED"
+    TEXT_EXTRACTED = "TEXT_EXTRACTED"
 
 
 class RenewalCaseStatus(StrEnum):
@@ -192,3 +199,116 @@ class ReviewDecisionCategory(StrEnum):
     SECURITY_COMPLIANCE = "SECURITY_COMPLIANCE"
     MISSING_INFORMATION = "MISSING_INFORMATION"
     OTHER = "OTHER"
+
+
+# ---------------------------------------------------------------------------
+# CC-08 - Document management & text extraction enumerations
+# ---------------------------------------------------------------------------
+
+
+class DocumentOwnerType(StrEnum):
+    """Owner scope of a managed document."""
+
+    CONTRACT = "CONTRACT"
+    SUPPLIER = "SUPPLIER"
+    LIBRARY = "LIBRARY"
+
+
+class DocumentType(StrEnum):
+    """Typed document classification grouped by owner scope."""
+
+    # Contract attachments
+    SOW = "SOW"
+    NDA = "NDA"
+    ANNEX = "ANNEX"
+    AMENDMENT_LETTER = "AMENDMENT_LETTER"
+    CORRESPONDENCE = "CORRESPONDENCE"
+    OTHER_CONTRACT = "OTHER_CONTRACT"
+    # Supplier documents
+    ISO_CERTIFICATE = "ISO_CERTIFICATE"
+    INSURANCE_CERTIFICATE = "INSURANCE_CERTIFICATE"
+    DATA_PROCESSING_AGREEMENT = "DATA_PROCESSING_AGREEMENT"
+    FINANCIAL_STATEMENT = "FINANCIAL_STATEMENT"
+    COMPANY_REGISTRATION = "COMPANY_REGISTRATION"
+    OTHER_SUPPLIER = "OTHER_SUPPLIER"
+    # Library documents
+    POLICY = "POLICY"
+    CLAUSE_TEMPLATE = "CLAUSE_TEMPLATE"
+    CONTRACT_TEMPLATE = "CONTRACT_TEMPLATE"
+    DELEGATION_MATRIX = "DELEGATION_MATRIX"
+
+
+CONTRACT_DOC_TYPES: frozenset[DocumentType] = frozenset(
+    {
+        DocumentType.SOW,
+        DocumentType.NDA,
+        DocumentType.ANNEX,
+        DocumentType.AMENDMENT_LETTER,
+        DocumentType.CORRESPONDENCE,
+        DocumentType.OTHER_CONTRACT,
+    }
+)
+
+SUPPLIER_DOC_TYPES: frozenset[DocumentType] = frozenset(
+    {
+        DocumentType.ISO_CERTIFICATE,
+        DocumentType.INSURANCE_CERTIFICATE,
+        DocumentType.DATA_PROCESSING_AGREEMENT,
+        DocumentType.FINANCIAL_STATEMENT,
+        DocumentType.COMPANY_REGISTRATION,
+        DocumentType.OTHER_SUPPLIER,
+    }
+)
+
+LIBRARY_DOC_TYPES: frozenset[DocumentType] = frozenset(
+    {
+        DocumentType.POLICY,
+        DocumentType.CLAUSE_TEMPLATE,
+        DocumentType.CONTRACT_TEMPLATE,
+        DocumentType.DELEGATION_MATRIX,
+    }
+)
+
+DOC_TYPES_BY_OWNER: dict[DocumentOwnerType, frozenset[DocumentType]] = {
+    DocumentOwnerType.CONTRACT: CONTRACT_DOC_TYPES,
+    DocumentOwnerType.SUPPLIER: SUPPLIER_DOC_TYPES,
+    DocumentOwnerType.LIBRARY: LIBRARY_DOC_TYPES,
+}
+
+EXPIRY_REQUIRED_DOC_TYPES: frozenset[DocumentType] = frozenset(
+    {
+        DocumentType.ISO_CERTIFICATE,
+        DocumentType.INSURANCE_CERTIFICATE,
+    }
+)
+
+COMPLIANCE_DOC_TYPES: frozenset[DocumentType] = frozenset(
+    {
+        DocumentType.ISO_CERTIFICATE,
+        DocumentType.INSURANCE_CERTIFICATE,
+        DocumentType.DATA_PROCESSING_AGREEMENT,
+    }
+)
+
+
+class DocumentStatus(StrEnum):
+    """Lifecycle status of a managed document."""
+
+    ACTIVE = "ACTIVE"
+    ARCHIVED = "ARCHIVED"
+
+
+class ExtractionStatus(StrEnum):
+    """Text extraction state for a document or contract version."""
+
+    PENDING = "PENDING"
+    EXTRACTED = "EXTRACTED"
+    NO_TEXT = "NO_TEXT"
+    FAILED = "FAILED"
+
+
+class DocumentSourceKind(StrEnum):
+    """Source table discriminator for extracted text segments."""
+
+    CONTRACT_VERSION = "CONTRACT_VERSION"
+    DOCUMENT_VERSION = "DOCUMENT_VERSION"
