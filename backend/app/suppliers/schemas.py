@@ -1,10 +1,12 @@
 """Supplier request and response schemas."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 
 from pydantic import Field, computed_field, field_validator
 
+from app.contracts.schemas import ContractListItemOut
 from app.core.enums import SupplierRisk, SupplierStatus
 from app.core.schemas import OrmSchema, StrictSchema, ValidEmail
 from app.suppliers.countries import REQUIRED_COUNTRY_MESSAGE, ValidCountryCode
@@ -80,3 +82,22 @@ class ErpSupplierOut(OrmSchema):
     contact_email: str | None = None
     already_registered: bool = False
     supplier_code: str | None = None
+
+
+class CurrencyTotalOut(OrmSchema):
+    currency: str
+    total: Decimal
+
+
+class SupplierOverviewTotalsOut(OrmSchema):
+    visible_contract_count: int
+    value_by_currency: list[CurrencyTotalOut]
+    next_notice_deadline: date | None = None
+    renewals_due_90d: int
+    open_review_cycles: int
+
+
+class SupplierOverviewOut(OrmSchema):
+    supplier: SupplierOut
+    contracts: list[ContractListItemOut]
+    totals: SupplierOverviewTotalsOut

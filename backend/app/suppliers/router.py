@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user, require_role
+from app.contracts.schemas import ActivityEventOut
 from app.core.concurrency import (
     compute_request_hash,
     format_etag,
@@ -13,7 +14,7 @@ from app.core.concurrency import (
     run_idempotent,
 )
 from app.core.database import get_db
-from app.core.enums import SupplierStatus, UserRole
+from app.core.enums import SupplierRisk, SupplierStatus, UserRole
 from app.core.schemas import PaginatedResponse
 from app.suppliers import service as supplier_service
 from app.suppliers.dependencies import valid_supplier_id
@@ -21,6 +22,7 @@ from app.suppliers.models import Supplier
 from app.suppliers.schemas import (
     SupplierCreate,
     SupplierOut,
+    SupplierOverviewOut,
     SupplierStatusChange,
     SupplierUpdate,
 )
@@ -34,17 +36,18 @@ WRITE_ROLES = require_role(UserRole.PROCUREMENT, UserRole.ADMIN)
 async def list_suppliers(
     q: str | None = Query(default=None),
     status_filter: SupplierStatus | None = Query(default=None, alias="status"),
+    risk: SupplierRisk | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     size: int = Query(default=25, ge=1, le=100),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedResponse[SupplierOut]:
-    """List or search suppliers."""
+    """List or search suppliers with visibility-safe contract counts."""
     items, total = await supplier_service.list_suppliers(
-        db, q=q, status=status_filter, page=page, size=size
+        db, current_user, q=q, status=status_filter, risk=risk, page=page, size=size
     )
     return PaginatedResponse[SupplierOut](
-        items=[SupplierOut.model_validate(s) for s in items],
+        items=items,
         page=page,
         size=size,
         total=total,
@@ -86,6 +89,38 @@ async def get_supplier(
     out = SupplierOut.model_validate(supplier)
     response.headers["ETag"] = format_etag(out.version)
     return out
+
+
+@router.get("/{supplier_id}/overview", response_model=SupplierOverviewOut)
+async def get_supplier_overview(
+    response: Response,
+    supplier: Supplier = Depends(valid_supplier_id),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> SupplierOverviewOut:
+    """Fetch Supplier 360 overview with visibility-safe contracts and KPI totals."""
+    overview = await supplier_service.get_supplier_overview(db, supplier, current_user)
+    response.headers["ETag"] = format_etag(overview.supplier.version)
+    return overview
+
+
+@router.get("/{supplier_id}/activity", response_model=PaginatedResponse[ActivityEventOut])
+async def get_supplier_activity(
+    supplier: Supplier = Depends(valid_supplier_id),
+    page: int = Query(default=1, ge=1),
+    size: int = Query(default=25, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+) -> PaginatedResponse[ActivityEventOut]:
+    """Fetch newest-first audit activity events for a supplier."""
+    items, total = await supplier_service.list_supplier_activity(
+        db, supplier.id, page=page, size=size
+    )
+    return PaginatedResponse[ActivityEventOut](
+        items=items,
+        page=page,
+        size=size,
+        total=total,
+    )
 
 
 @router.patch("/{supplier_id}", response_model=SupplierOut)

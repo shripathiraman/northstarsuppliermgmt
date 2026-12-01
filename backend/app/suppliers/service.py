@@ -1,22 +1,40 @@
 """Supplier management business logic."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
+from app.contracts.buckets import business_today
 from app.contracts.models import Contract
-from app.contracts.repository import visibility_predicate
-from app.core.audit import record_audit_event
+from app.contracts.repository import list_visible_contracts, visibility_predicate
+from app.contracts.schemas import ActivityEventOut, ContractListItemOut, UserSummary
+from app.core.audit import AuditEvent, format_activity_label, record_audit_event
 from app.core.concurrency import check_expected_version
 from app.core.database import escape_like
-from app.core.enums import AuditAction, ContractStatus, SupplierStatus
+from app.core.enums import (
+    AuditAction,
+    ContractStatus,
+    ReviewCycleStatus,
+    SupplierRisk,
+    SupplierStatus,
+)
 from app.core.exceptions import AppError
+from app.reviews.models import ReviewCycle
 from app.suppliers.erp import get_erp_adapter, validate_against_erp
 from app.suppliers.models import Supplier
-from app.suppliers.schemas import SupplierCreate, SupplierStatusChange, SupplierUpdate
+from app.suppliers.schemas import (
+    CurrencyTotalOut,
+    SupplierCreate,
+    SupplierOut,
+    SupplierOverviewOut,
+    SupplierOverviewTotalsOut,
+    SupplierStatusChange,
+    SupplierUpdate,
+)
 from app.users.models import User
 
 _ALLOWED_TRANSITIONS: dict[SupplierStatus, set[SupplierStatus]] = {
@@ -159,13 +177,15 @@ async def create_supplier(
 
 async def list_suppliers(
     db: AsyncSession,
+    actor: User,
     *,
     q: str | None = None,
     status: SupplierStatus | None = None,
+    risk: SupplierRisk | None = None,
     page: int = 1,
     size: int = 25,
-) -> tuple[list[Supplier], int]:
-    """List suppliers with optional search and status filter."""
+) -> tuple[list[SupplierOut], int]:
+    """List suppliers with optional search, status, risk filter, and visibility-safe contract counts."""
     filters = []
     if q and q.strip():
         pattern = f"%{escape_like(q.strip())}%"
@@ -173,23 +193,169 @@ async def list_suppliers(
             or_(
                 Supplier.name.ilike(pattern, escape="\\"),
                 Supplier.supplier_code.ilike(pattern, escape="\\"),
+                Supplier.erp_reference.ilike(pattern, escape="\\"),
             )
         )
     if status is not None:
         filters.append(Supplier.status == status)
+    if risk is not None:
+        filters.append(Supplier.risk_rating == risk)
 
     total = await db.scalar(select(func.count(Supplier.id)).where(*filters)) or 0
-    items = list(
+    vis_count_subq = (
+        select(func.count(Contract.id))
+        .where(Contract.supplier_id == Supplier.id, visibility_predicate(actor))
+        .correlate(Supplier)
+        .scalar_subquery()
+    )
+    rows = (
+        await db.execute(
+            select(Supplier, vis_count_subq.label("visible_contract_count"))
+            .where(*filters)
+            .order_by(Supplier.supplier_code.asc())
+            .offset((page - 1) * size)
+            .limit(size)
+        )
+    ).all()
+    items = []
+    for sup, vis_count in rows:
+        out = SupplierOut.model_validate(sup)
+        out.visible_contract_count = int(vis_count or 0)
+        items.append(out)
+    return items, int(total)
+
+
+async def get_supplier_overview(
+    db: AsyncSession,
+    supplier: Supplier,
+    actor: User,
+) -> SupplierOverviewOut:
+    """Return Supplier 360 overview with visibility-safe contract list and aggregates."""
+    today = business_today()
+    vis = visibility_predicate(actor)
+
+    contract_rows, total_contracts = await list_visible_contracts(
+        db,
+        actor,
+        today,
+        supplier_id=supplier.id,
+        page=1,
+        size=200,
+    )
+    contracts = [ContractListItemOut.model_validate(r) for r in contract_rows]
+
+    currency_rows = (
+        await db.execute(
+            select(
+                Contract.currency,
+                func.coalesce(func.sum(Contract.value), 0).label("total"),
+            )
+            .where(
+                Contract.supplier_id == supplier.id,
+                vis,
+                Contract.value.is_not(None),
+            )
+            .group_by(Contract.currency)
+            .order_by(Contract.currency.asc())
+        )
+    ).all()
+    value_by_currency = [
+        CurrencyTotalOut(currency=row.currency, total=row.total) for row in currency_rows
+    ]
+
+    next_notice_deadline = await db.scalar(
+        select(func.min(Contract.notice_deadline)).where(
+            Contract.supplier_id == supplier.id,
+            vis,
+            Contract.status != ContractStatus.TERMINATED,
+            Contract.notice_deadline >= today,
+        )
+    )
+
+    renewals_due_90d = (
+        await db.scalar(
+            select(func.count(Contract.id)).where(
+                Contract.supplier_id == supplier.id,
+                vis,
+                Contract.status != ContractStatus.TERMINATED,
+                Contract.notice_deadline >= today,
+                Contract.notice_deadline <= today + timedelta(days=90),
+            )
+        )
+        or 0
+    )
+
+    open_review_cycles = (
+        await db.scalar(
+            select(func.count(ReviewCycle.id))
+            .select_from(ReviewCycle)
+            .join(Contract, Contract.id == ReviewCycle.contract_id)
+            .where(
+                Contract.supplier_id == supplier.id,
+                vis,
+                ReviewCycle.status.in_(
+                    (
+                        ReviewCycleStatus.OPEN,
+                        ReviewCycleStatus.IN_REVIEW,
+                        ReviewCycleStatus.RETURNED,
+                    )
+                ),
+            )
+        )
+        or 0
+    )
+
+    sup_out = SupplierOut.model_validate(supplier)
+    sup_out.visible_contract_count = int(total_contracts)
+
+    return SupplierOverviewOut(
+        supplier=sup_out,
+        contracts=contracts,
+        totals=SupplierOverviewTotalsOut(
+            visible_contract_count=int(total_contracts),
+            value_by_currency=value_by_currency,
+            next_notice_deadline=next_notice_deadline,
+            renewals_due_90d=int(renewals_due_90d),
+            open_review_cycles=int(open_review_cycles),
+        ),
+    )
+
+
+async def list_supplier_activity(
+    db: AsyncSession,
+    supplier_id: uuid.UUID,
+    *,
+    page: int = 1,
+    size: int = 25,
+) -> tuple[list[ActivityEventOut], int]:
+    """Return newest-first audit events for a supplier."""
+    filters = [
+        AuditEvent.entity_type == "SUPPLIER",
+        AuditEvent.entity_id == supplier_id,
+    ]
+    total = await db.scalar(select(func.count(AuditEvent.id)).where(*filters)) or 0
+    events = list(
         (
             await db.scalars(
-                select(Supplier)
+                select(AuditEvent)
+                .options(selectinload(AuditEvent.actor))
                 .where(*filters)
-                .order_by(Supplier.supplier_code.asc())
+                .order_by(AuditEvent.occurred_at.desc())
                 .offset((page - 1) * size)
                 .limit(size)
             )
         ).all()
     )
+    items = [
+        ActivityEventOut(
+            id=ev.id,
+            action=ev.action.value,
+            label=format_activity_label(ev),
+            actor=UserSummary.model_validate(ev.actor),
+            occurred_at=ev.occurred_at,
+        )
+        for ev in events
+    ]
     return items, int(total)
 
 
