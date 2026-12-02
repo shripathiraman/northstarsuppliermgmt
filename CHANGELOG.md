@@ -199,3 +199,9 @@ Commits `c9ce178`…`f2300ca` and the user-management commits `b4f6765`…`03de2
 - 3-step Contract Creation wizard (details, document, approvers).
 - Admin user management (UI + API).
 - Vitest UI suite, pytest suite, Postman collection and README demo walkthrough.
+
+## [CC-08] - 2026-12-01
+- Added generic document management (`documents`, `document_versions`, `document_files`, `document_texts`) for contract attachments, supplier compliance documents, and the controlled Library (`0015_documents_and_text_extraction.py`, ADR-0014).
+- Added PDF (`pypdf`) and DOCX (`python-docx`) text extraction on upload and `scripts/extract_all.py` backfill.
+- Added `/api/v1/documents` CRUD, versioning (`If-Match` / `Idempotency-Key`), duplicate SHA-256 warning, archive with reason, visibility-safe `/api/v1/documents/search`, and 60/30/0-day compliance expiry reminders + `compliance_expired` flag.
+- Added `/documents` page (All documents + Library + Inside documents search), Contract page Documents tab (Agreement + Attachments), Supplier 360 Documents tab, and `DocumentDetailDrawer` / `UploadDocumentModal` / `ArchiveDocumentModal`.

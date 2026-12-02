@@ -1993,6 +1993,391 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/documents:
+    get:
+      tags:
+      - Documents
+      summary: List Documents
+      description: List visible documents with owner, type, expiry, archive, and text filters.
+      operationId: list_documents_api_v1_documents_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: owner_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/DocumentOwnerType'
+          - type: 'null'
+          title: Owner Type
+      - name: doc_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              $ref: '#/components/schemas/DocumentType'
+          - type: 'null'
+          title: Doc Type
+      - name: contract_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Id
+      - name: supplier_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supplier Id
+      - name: expiring_within_days
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 3650
+            minimum: 0
+          - type: 'null'
+          title: Expiring Within Days
+      - name: include_archived
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Archived
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 25
+          title: Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResponse_DocumentListItemOut_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Documents
+      summary: Create Document
+      description: Upload a new managed document (v1) and trigger background text extraction.
+      operationId: create_document_api_v1_documents_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_create_document_api_v1_documents_post'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentDetailOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/documents/search:
+    get:
+      tags:
+      - Documents
+      summary: Search Documents
+      description: Keyword search inside extracted text of visible current documents and agreements.
+      operationId: search_documents_api_v1_documents_search_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 3
+          maxLength: 200
+          title: Q
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 25
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DocumentSearchHitOut'
+                title: Response Search Documents Api V1 Documents Search Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/documents/{document_id}:
+    get:
+      tags:
+      - Documents
+      summary: Get Document
+      description: Return document metadata, version history, and audit trail.
+      operationId: get_document_api_v1_documents__document_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Document Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentDetailOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - Documents
+      summary: Update Document
+      description: Update document title, description, or expiry date (If-Match required).
+      operationId: update_document_api_v1_documents__document_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Document Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentDetailOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/documents/{document_id}/versions:
+    post:
+      tags:
+      - Documents
+      summary: Upload Document Version
+      description: Upload a new version of an existing document and supersede the previous version.
+      operationId: upload_document_version_api_v1_documents__document_id__versions_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Document Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_document_version_api_v1_documents__document_id__versions_post'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentVersionOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/documents/{document_id}/archive:
+    post:
+      tags:
+      - Documents
+      summary: Archive Document
+      description: Archive a document (PROCUREMENT/ADMIN only, reason and If-Match required).
+      operationId: archive_document_api_v1_documents__document_id__archive_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Document Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: If-Match
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentArchiveRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentDetailOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/documents/{document_id}/versions/{version_id}/file:
+    get:
+      tags:
+      - Documents
+      summary: Download Document Version File
+      description: Stream file bytes for a document version and record DOCUMENT_VIEWED audit.
+      operationId: download_document_version_file_api_v1_documents__document_id__versions__version_id__file_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: version_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Version Id
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Document Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
     ActivityEventOut:
@@ -2107,6 +2492,107 @@ components:
       - FINANCE
       - SECURITY
       title: ApproverRole
+    AuditAction:
+      type: string
+      enum:
+      - SUPPLIER_CREATED
+      - SUPPLIER_UPDATED
+      - CONTRACT_CREATED
+      - CONTRACT_UPDATED
+      - VERSION_UPLOADED
+      - APPROVERS_ASSIGNED
+      - DOCUMENT_VIEWED
+      - LOGIN
+      - USER_CREATED
+      - USER_UPDATED
+      - PERMISSION_DENIED
+      - APPROVAL_DECIDED
+      - VERSION_APPROVED
+      - SIGNED_COPY_UPLOADED
+      - REMINDERS_RUN
+      - NOTIFICATION_READ
+      - RENEWAL_STARTED
+      - RENEWAL_REVIEWERS_ASSIGNED
+      - RENEWAL_REVIEW_DECIDED
+      - RENEWAL_RESUBMITTED
+      - RENEWAL_RECOMMENDED
+      - RENEWAL_DECIDED
+      - RENEWAL_NOTICE_RECORDED
+      - RENEWAL_ESCALATED
+      - RENEWAL_CANCELLED
+      - REVIEW_CYCLE_CREATED
+      - REVIEW_CYCLE_SUBMITTED
+      - REVIEW_STEP_DECIDED
+      - REVIEW_STEP_DELEGATED
+      - REVIEW_CYCLE_RESUBMITTED
+      - REVIEW_RENEWAL_DECIDED
+      - REVIEW_NOTICE_RECORDED
+      - SUPPLIER_STATUS_CHANGED
+      - SUPPLIER_RISK_UPDATED
+      - CONTRACTS_EXPORTED
+      - DOCUMENT_CREATED
+      - DOCUMENT_VERSION_UPLOADED
+      - DOCUMENT_UPDATED
+      - DOCUMENT_ARCHIVED
+      - DOCUMENT_SEARCHED
+      - TEXT_EXTRACTED
+      title: AuditAction
+    Body_create_document_api_v1_documents_post:
+      properties:
+        file:
+          type: string
+          contentMediaType: application/octet-stream
+          title: File
+        owner_type:
+          $ref: '#/components/schemas/DocumentOwnerType'
+        doc_type:
+          $ref: '#/components/schemas/DocumentType'
+        title:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Title
+        contract_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Id
+        supplier_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supplier Id
+        description:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Description
+        expiry_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Expiry Date
+        note:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Note
+        acknowledge_duplicate:
+          type: boolean
+          title: Acknowledge Duplicate
+          default: false
+      type: object
+      required:
+      - file
+      - owner_type
+      - doc_type
+      - title
+      title: Body_create_document_api_v1_documents_post
     Body_upload_contract_version_api_v1_contracts__contract_id__versions_post:
       properties:
         file:
@@ -2130,6 +2616,26 @@ components:
       required:
       - file
       title: Body_upload_contract_version_api_v1_contracts__contract_id__versions_post
+    Body_upload_document_version_api_v1_documents__document_id__versions_post:
+      properties:
+        file:
+          type: string
+          contentMediaType: application/octet-stream
+          title: File
+        note:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Note
+        acknowledge_duplicate:
+          type: boolean
+          title: Acknowledge Duplicate
+          default: false
+      type: object
+      required:
+      - file
+      title: Body_upload_document_version_api_v1_documents__document_id__versions_post
     ChecklistItemOut:
       properties:
         key:
@@ -2147,6 +2653,32 @@ components:
       - key
       - label
       title: ChecklistItemOut
+    ComplianceDocumentOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        title:
+          type: string
+          title: Title
+        doc_type:
+          $ref: '#/components/schemas/DocumentType'
+        expiry_date:
+          type: string
+          format: date
+          title: Expiry Date
+        days_remaining:
+          type: integer
+          title: Days Remaining
+      type: object
+      required:
+      - id
+      - title
+      - doc_type
+      - expiry_date
+      - days_remaining
+      title: ComplianceDocumentOut
     ContractCategory:
       type: string
       enum:
@@ -2642,6 +3174,14 @@ components:
           type: string
           format: date-time
           title: Uploaded At
+        extraction_status:
+          $ref: '#/components/schemas/ExtractionStatus'
+          default: PENDING
+        extraction_error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Extraction Error
       type: object
       required:
       - id
@@ -2690,6 +3230,390 @@ components:
       - field
       - label
       title: DiffLineOut
+    DocumentArchiveRequest:
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+          minLength: 3
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - reason
+      title: DocumentArchiveRequest
+      description: Archive payload for POST /documents/{id}/archive.
+    DocumentAuditEventOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        action:
+          $ref: '#/components/schemas/AuditAction'
+        actor_name:
+          type: string
+          title: Actor Name
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+        details:
+          additionalProperties: true
+          type: object
+          title: Details
+      type: object
+      required:
+      - id
+      - action
+      - actor_name
+      - occurred_at
+      title: DocumentAuditEventOut
+      description: Audit trail entry for a managed document.
+    DocumentDetailOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        owner_type:
+          $ref: '#/components/schemas/DocumentOwnerType'
+        contract_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Id
+        supplier_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supplier Id
+        owner_label:
+          type: string
+          title: Owner Label
+        doc_type:
+          $ref: '#/components/schemas/DocumentType'
+        title:
+          type: string
+          title: Title
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+        expiry_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Expiry Date
+        status:
+          $ref: '#/components/schemas/DocumentStatus'
+        archived_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Archived Reason
+        current_version_no:
+          type: integer
+          title: Current Version No
+        current_version:
+          anyOf:
+          - $ref: '#/components/schemas/DocumentVersionOut'
+          - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        version:
+          type: integer
+          title: Version
+          default: 1
+        versions:
+          items:
+            $ref: '#/components/schemas/DocumentVersionOut'
+          type: array
+          title: Versions
+        audit_events:
+          items:
+            $ref: '#/components/schemas/DocumentAuditEventOut'
+          type: array
+          title: Audit Events
+      type: object
+      required:
+      - id
+      - owner_type
+      - owner_label
+      - doc_type
+      - title
+      - status
+      - current_version_no
+      - created_at
+      - updated_at
+      title: DocumentDetailOut
+      description: Full document metadata, version history, and audit trail.
+    DocumentListItemOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        owner_type:
+          $ref: '#/components/schemas/DocumentOwnerType'
+        contract_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Id
+        supplier_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supplier Id
+        owner_label:
+          type: string
+          title: Owner Label
+        doc_type:
+          $ref: '#/components/schemas/DocumentType'
+        title:
+          type: string
+          title: Title
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+        expiry_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Expiry Date
+        status:
+          $ref: '#/components/schemas/DocumentStatus'
+        archived_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Archived Reason
+        current_version_no:
+          type: integer
+          title: Current Version No
+        current_version:
+          anyOf:
+          - $ref: '#/components/schemas/DocumentVersionOut'
+          - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        version:
+          type: integer
+          title: Version
+          default: 1
+      type: object
+      required:
+      - id
+      - owner_type
+      - owner_label
+      - doc_type
+      - title
+      - status
+      - current_version_no
+      - created_at
+      - updated_at
+      title: DocumentListItemOut
+      description: Summary representation of a managed document with its current version.
+    DocumentOwnerType:
+      type: string
+      enum:
+      - CONTRACT
+      - SUPPLIER
+      - LIBRARY
+      title: DocumentOwnerType
+      description: Owner scope of a managed document.
+    DocumentSearchHitOut:
+      properties:
+        source_kind:
+          $ref: '#/components/schemas/DocumentSourceKind'
+        document_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Document Id
+        contract_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Id
+        version_id:
+          type: string
+          format: uuid
+          title: Version Id
+        title:
+          type: string
+          title: Title
+        owner_label:
+          type: string
+          title: Owner Label
+        version_no:
+          type: integer
+          title: Version No
+        page_no:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Page No
+        section:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Section
+        snippet:
+          type: string
+          title: Snippet
+      type: object
+      required:
+      - source_kind
+      - version_id
+      - title
+      - owner_label
+      - version_no
+      - snippet
+      title: DocumentSearchHitOut
+      description: Keyword search match across extracted text segments.
+    DocumentSourceKind:
+      type: string
+      enum:
+      - CONTRACT_VERSION
+      - DOCUMENT_VERSION
+      title: DocumentSourceKind
+      description: Source table discriminator for extracted text segments.
+    DocumentStatus:
+      type: string
+      enum:
+      - ACTIVE
+      - ARCHIVED
+      title: DocumentStatus
+      description: Lifecycle status of a managed document.
+    DocumentType:
+      type: string
+      enum:
+      - SOW
+      - NDA
+      - ANNEX
+      - AMENDMENT_LETTER
+      - CORRESPONDENCE
+      - OTHER_CONTRACT
+      - ISO_CERTIFICATE
+      - INSURANCE_CERTIFICATE
+      - DATA_PROCESSING_AGREEMENT
+      - FINANCIAL_STATEMENT
+      - COMPANY_REGISTRATION
+      - OTHER_SUPPLIER
+      - POLICY
+      - CLAUSE_TEMPLATE
+      - CONTRACT_TEMPLATE
+      - DELEGATION_MATRIX
+      title: DocumentType
+      description: Typed document classification grouped by owner scope.
+    DocumentUpdate:
+      properties:
+        title:
+          anyOf:
+          - type: string
+            maxLength: 200
+            minLength: 1
+          - type: 'null'
+          title: Title
+        description:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Description
+        expiry_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Expiry Date
+      additionalProperties: false
+      type: object
+      title: DocumentUpdate
+      description: Metadata update payload for PATCH /documents/{id}.
+    DocumentVersionOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        version_no:
+          type: integer
+          title: Version No
+        file_name:
+          type: string
+          title: File Name
+        mime_type:
+          type: string
+          title: Mime Type
+        size_bytes:
+          type: integer
+          title: Size Bytes
+        sha256:
+          type: string
+          title: Sha256
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Note
+        uploaded_by:
+          $ref: '#/components/schemas/UserSummary'
+        uploaded_at:
+          type: string
+          format: date-time
+          title: Uploaded At
+        superseded_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Superseded At
+        extraction_status:
+          $ref: '#/components/schemas/ExtractionStatus'
+          default: PENDING
+        extraction_error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Extraction Error
+      type: object
+      required:
+      - id
+      - version_no
+      - file_name
+      - mime_type
+      - size_bytes
+      - sha256
+      - uploaded_by
+      - uploaded_at
+      title: DocumentVersionOut
+      description: Single immutable version of a managed document.
     DueReviewItemOut:
       properties:
         contract_id:
@@ -2901,6 +3825,15 @@ components:
       - category
       title: ErpSupplierOut
       description: A supplier record from the (simulated) ERP master.
+    ExtractionStatus:
+      type: string
+      enum:
+      - PENDING
+      - EXTRACTED
+      - NO_TEXT
+      - FAILED
+      title: ExtractionStatus
+      description: Text extraction state for a document or contract version.
     HTTPValidationError:
       properties:
         detail:
@@ -3156,6 +4089,29 @@ components:
       - size
       - total
       title: PaginatedResponse[ContractListItemOut]
+    PaginatedResponse_DocumentListItemOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/DocumentListItemOut'
+          type: array
+          title: Items
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - items
+      - page
+      - size
+      - total
+      title: PaginatedResponse[DocumentListItemOut]
     PaginatedResponse_EmailLogOut_:
       properties:
         items:
@@ -4120,6 +5076,20 @@ components:
       - step_id
       - owner_response
       title: StepOwnerResponseIn
+    SupplierComplianceOut:
+      properties:
+        expired:
+          items:
+            $ref: '#/components/schemas/ComplianceDocumentOut'
+          type: array
+          title: Expired
+        expiring_60d:
+          items:
+            $ref: '#/components/schemas/ComplianceDocumentOut'
+          type: array
+          title: Expiring 60D
+      type: object
+      title: SupplierComplianceOut
     SupplierCreate:
       properties:
         name:
@@ -4218,6 +5188,10 @@ components:
           type: integer
           title: Visible Contract Count
           default: 0
+        compliance_expired:
+          type: boolean
+          title: Compliance Expired
+          default: false
         version:
           type: integer
           title: Version
@@ -4258,6 +5232,12 @@ components:
           title: Contracts
         totals:
           $ref: '#/components/schemas/SupplierOverviewTotalsOut'
+        compliance_expired:
+          type: boolean
+          title: Compliance Expired
+          default: false
+        compliance:
+          $ref: '#/components/schemas/SupplierComplianceOut'
       type: object
       required:
       - supplier

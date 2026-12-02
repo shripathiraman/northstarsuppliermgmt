@@ -10,3 +10,8 @@ Overrides `design-system/northstar/MASTER.md` where specified.
   - Left 2 columns: Visible contracts table (row click / Enter opens `/contracts/:id`).
   - Right column: Profile & Contact card + `ActivityFeed`.
 - **Modals:** All lifecycle & risk actions use `ModalShell` with focus trap, Escape close, and `If-Match` / `Idempotency-Key` concurrency.
+
+
+## CC-08 Documents Tab & Compliance Update
+- Header displays `"Compliance expired"` badge (`AlertTriangle` + text) when `overview.compliance_expired` is true.
+- Adds **Documents** tab (`#documents`) rendering `ManagedDocumentsTable` (`SUPPLIER` owner) with expiry column, `ComplianceStatusChip`, and `Add document` for Procurement/Admin.

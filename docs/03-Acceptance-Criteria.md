@@ -2555,3 +2555,21 @@ Every notification below is written twice in one transaction: an in-app row in `
 - **AC-18.5 [API/UI] (S)** Non-write roles see no lifecycle or risk controls on Supplier 360; API calls return `403 FORBIDDEN` + `PERMISSION_DENIED` audit.
 - **AC-18.6 [API/UI] (S)** `GET /suppliers/{id}/overview` and `GET /suppliers` `visible_contract_count` exclude invisible confidential contracts from counts, contract lists, and per-currency totals.
 - **AC-18.7 [API/UI] (P)** `GET /suppliers/{id}/activity` returns newest-first `SUPPLIER` audit events including `SUPPLIER_STATUS_CHANGED` and `SUPPLIER_RISK_UPDATED`.
+
+
+---
+
+## US-19 Document management and text extraction (CC-08, ADR-0014)
+
+- **AC-19.1 [API] (P/N)** `ISO_CERTIFICATE` and `INSURANCE_CERTIFICATE` require `expiry_date` (`422 EXPIRY_DATE_REQUIRED` when missing); with `expiry_date`, created as v1 current.
+- **AC-19.2 [API] (P)** Uploading a new version (`POST /documents/{id}/versions`, `If-Match`, `Idempotency-Key`) marks the previous version `superseded_at`, increments `current_version_no`, and only the current version is searchable.
+- **AC-19.3 [API] (P/S)** Contract owner can upload attachments to their own contract; a Business Owner who does not own the contract receives `403 FORBIDDEN` + `PERMISSION_DENIED` audit (M4).
+- **AC-19.4 [API/UI] (P/S)** Non-Procurement/Admin users cannot upload or archive Library documents (`403` / controls hidden), and can list and view them in Library (M1).
+- **AC-19.5 [API] (S)** `FINANCIAL_STATEMENT` supplier documents are visible only to `PROCUREMENT`, `FINANCE`, and `ADMIN`; other roles receive `404 DOCUMENT_NOT_FOUND` with the same body as an unknown ID (M3).
+- **AC-19.6 [API] (S)** Confidential contract attachments inherit `visibility_predicate` in SQL and never appear in `/documents`, `/documents/search`, or error details for unassigned users (M8).
+- **AC-19.7 [API/UI] (P/N)** Uploading a file with the same SHA-256 to the same active owner returns `409 DUPLICATE_FILE` with the existing document ID (if visible); resending with `acknowledge_duplicate=true` succeeds and is audited.
+- **AC-19.8 [API] (P/N)** `POST /documents/{id}/archive` requires a 3–300 char reason (`PROCUREMENT`/`ADMIN`, `If-Match`); archived documents are hidden from default lists and `/documents/search`, visible with `include_archived=true` to Procurement/Admin, while versions and audit remain.
+- **AC-19.9 [API] (P)** Background text extraction parses PDFs per page (`pypdf`) and DOCX per heading section (`python-docx`); image-only PDFs become `NO_TEXT`; extractor failures do not block upload (`201`, status `FAILED`, audited `TEXT_EXTRACTED`).
+- **AC-19.10 [API/UI] (P/S)** `GET /documents/search?q=...` (≥3 chars) searches visible active current documents and current contract agreements, returning snippets ≤240 chars with page/section and version, and audits `DOCUMENT_SEARCHED` with `query_length` and `result_count` only.
+- **AC-19.11 [API/UI] (P)** `run-reminders` sends `COMPLIANCE_EXPIRING` (60/30 days) and `COMPLIANCE_EXPIRED` (≤0 days) once per document + milestone to active Procurement users (in-app + simulated email); expired compliance sets `compliance_expired=true` on supplier list and Supplier 360 without changing supplier status or risk rating (M5).
+- **AC-19.12 [UI] (P)** Document dialogs trap focus and close on `Escape`; compliance status chips use text + icon; drag-and-drop upload includes a keyboard-accessible file button.

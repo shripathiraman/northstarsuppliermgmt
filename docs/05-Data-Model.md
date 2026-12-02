@@ -374,3 +374,15 @@ The next generated reference is `NS-2026-0008`.
 The expected tile counts per user under `SCOPED` (default) and `ALL` are in
 [03-Acceptance-Criteria.md §Test baseline](03-Acceptance-Criteria.md#test-baseline) and are asserted by
 `backend/tests/test_auth_and_visibility.py` and `backend/tests/test_workspace_and_search.py`.
+
+
+---
+
+## CC-08 Document management and text extraction (`0015_documents_and_text_extraction.py`)
+
+- `northstar.documents`: generic document metadata (`owner_type` `CONTRACT`|`SUPPLIER`|`LIBRARY`, `contract_id` NULL FK, `supplier_id` NULL FK, `doc_type`, `title`, `description`, `expiry_date`, `status` `ACTIVE`|`ARCHIVED`, `archived_reason`, `current_version_no`, `version`).
+- `northstar.document_versions`: immutable version metadata (`document_id` FK, `version_no`, `file_name`, `mime_type`, `size_bytes`, `sha256`, `note`, `uploaded_by`, `uploaded_at`, `superseded_at`, `extraction_status`, `extraction_error`).
+- `northstar.document_files`: immutable BYTEA content (`version_id` PK/FK, `content`).
+- `northstar.document_texts`: extracted text segments (`source_kind` `CONTRACT_VERSION`|`DOCUMENT_VERSION`, `contract_version_id` NULL FK, `document_version_id` NULL FK, `page_no`, `section`, `text`, `extracted_at`) with `pg_trgm` GIN index `ix_document_texts_text_trgm`.
+- `northstar.contract_versions`: added `extraction_status` and `extraction_error`.
+- Seed (`seed.py`): 4 Library documents, 4 Supplier documents (Northwind Cloud ISO expiring in 20d, Meridian Facilities insurance expired 10d, Apex IT DPA, Vertex Software restricted financials), and 3 Contract attachments (C1 SOW 2 versions, C4 NDA, C7 confidential memo); `extract_all.py` extracts all 22 seeded versions (`EXTRACTED`).

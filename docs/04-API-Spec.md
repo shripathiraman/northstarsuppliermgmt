@@ -339,3 +339,19 @@ pre-request script and sends `If-Match`. Run with Newman as described in [09-Tes
 - Pydantic `StrictSchema` (`extra="forbid"`) rejects read-only and unknown fields. Email fields validate syntax
   (allowing `.test`), trim and cap at 254 characters. Supplier `country` is uppercased and validated against the 249
   ISO 3166-1 alpha-2 codes.
+
+
+## 7. CC-08 Documents & Text Extraction endpoints
+
+| Method | Path | Role / Visibility | Notes |
+|---|---|---|---|
+| `GET` | `/api/v1/documents` | Signed-in (SQL visibility) | Filters: `owner_type`, `doc_type`, `contract_id`, `supplier_id`, `expiring_within_days`, `include_archived` (Procurement/Admin), `q`, paginated |
+| `POST` | `/api/v1/documents` | M1/M4 (`Idempotency-Key`) | Multipart upload + metadata; triggers background extraction |
+| `GET` | `/api/v1/documents/search` | Signed-in (SQL visibility) | `q` (≥3 chars) over `document_texts` of visible active current versions + agreements; audits `DOCUMENT_SEARCHED` |
+| `GET` | `/api/v1/documents/{id}` | SQL visibility | Metadata, version history, audit trail; 404 if not visible |
+| `PATCH` | `/api/v1/documents/{id}` | M1/M4 (`If-Match`) | Update `title`, `description`, `expiry_date` |
+| `POST` | `/api/v1/documents/{id}/versions` | M1/M4 (`If-Match`, `Idempotency-Key`) | Upload new version; supersedes previous; triggers extraction |
+| `POST` | `/api/v1/documents/{id}/archive` | `PROCUREMENT`, `ADMIN` (`If-Match`) | Archive with required `reason` |
+| `GET` | `/api/v1/documents/{id}/versions/{version_id}/file` | SQL visibility | Streams PDF inline / DOCX attachment; audits `DOCUMENT_VIEWED` |
+
+New error codes: `INVALID_DOCUMENT_TYPE` (422), `EXPIRY_DATE_REQUIRED` (422), `INVALID_OWNER` (422), `DUPLICATE_FILE` (409), `DOCUMENT_NOT_FOUND` (404), `DOCUMENT_ARCHIVED` (409), `DOCUMENT_ALREADY_ARCHIVED` (409), `DOCUMENT_VERSION_CONFLICT` (409), `SEARCH_QUERY_TOO_SHORT` (422).

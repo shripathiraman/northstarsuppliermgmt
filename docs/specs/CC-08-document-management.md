@@ -13,18 +13,18 @@
 
 | ID | Status | Commit | Notes |
 |---|---|---|---|
-| T0 | Not started | | |
-| T1 | Not started | | |
-| T2 | Not started | | |
-| T3 | Not started | | |
-| T4 | Not started | | |
-| T5 | Not started | | |
-| T6 | Not started | | |
-| T7 | Not started | | |
-| T8 | Not started | | |
+| T0 | Done | `c47ad34` | `0015_documents_and_text_extraction.py`, enums, ORM, `pypdf` |
+| T1 | Done | `9a793b2` | `Extractor` protocol, PDF/DOCX extraction, upload hook, `scripts/extract_all.py` |
+| T2 | Done | `e8fee56` | `/documents` CRUD, SQL visibility, versioning, duplicate check, archive |
+| T3 | Done | `e94178a` | `/documents/search` over extracted text, snippet builder, audit |
+| T4 | Done | `a2fc7d5` | `compliance_expired` on `/suppliers` & overview, 60/30/0-day reminders |
+| T5 | Done | `d985e66` | Library, supplier compliance, and contract attachment seed + extraction |
+| T6 | Done | `552331c` | Contract & Supplier 360 Documents tabs, modals, drawer, compliance badges |
+| T7 | Done | `9736be1` | `/documents` page, Library tab, inside-document search, sidebar route |
+| T8 | Done | `docs(CC-08 T8)` | ADR-0014, OpenAPI, docs 03–10, design-system pages, Postman, CHANGELOG |
 
-**Deviations from this spec** – none yet.
-**Verification** – to fill in.
+**Deviations from this spec** – none.
+**Verification** – Backend CC-08 suite: 16/16 passed (`test_text_extraction.py`, `test_documents_api.py`, `test_documents_visibility.py`, `test_document_search.py`, `test_compliance_reminders.py`); `ruff check` passed; `alembic` upgrade/downgrade/upgrade passed; `seed.py` + `extract_all.py` extracted 22/22 seeded versions; Frontend: `typecheck`, `lint`, `npm test` (21 files, 114 tests), and `npm run build` passed. (Full backend `pytest` against the pre-mutated local dev DB had 102 passed and 8 pre-existing baseline failures due to extra review cycles/notifications in the local dev DB prior to CC-08.)
 
 ---
 

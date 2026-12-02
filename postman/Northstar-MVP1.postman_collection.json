@@ -1668,6 +1668,75 @@
           }
         }
       ]
+    },
+    {
+      "name": "Documents (CC-08)",
+      "item": [
+        {
+          "name": "List documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/documents"
+          }
+        },
+        {
+          "name": "Search inside documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/documents/search?q=Notice"
+          }
+        },
+        {
+          "name": "Get document detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/documents/{{document_id}}"
+          }
+        },
+        {
+          "name": "Archive document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{document_etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Superseded by updated policy\"\n}"
+            },
+            "url": "{{baseUrl}}/documents/{{document_id}}/archive"
+          }
+        }
+      ]
     }
   ]
 }

@@ -105,3 +105,12 @@ Retry and manual entry stays possible; manual suppliers show **Unverified**. Flo
 6. Role-gated controls are hidden for roles that can never use them; state-based limits are disabled with a reason.
 7. Every mandatory field shows an inline error on blur and submit (`validateRequiredField`, `getFieldInputClass`,
    `FieldError`, `aria-invalid`, `role="alert"`); new mandatory fields follow the same pattern.
+
+
+---
+
+## CC-08 Documents UI (`/documents`, Contract Documents tab, Supplier 360 Documents tab)
+
+- **Documents page (`/documents`)**: Sidebar item for all roles; tabs **All documents** (owner/type/expiry/archived filters + paginated table) and **Library** (grouped by type; Procurement/Admin write actions). Search box toggles between **Titles** and **Inside documents** (D-9 snippets with page/section and viewer link).
+- **Contract page → Documents tab**: Split into **Agreement** (existing versions + extraction status badge) and **Attachments** (`ManagedDocumentsTable` with Add attachment, New version, Archive, Details drawer, and `DocumentViewer`).
+- **Supplier 360 → Documents tab**: Compliance table with expiry column, `ComplianceStatusChip` (`Valid`, `Expires in n days`, `Expired`), header `"Compliance expired"` badge, and `"Add document"` for Procurement/Admin.

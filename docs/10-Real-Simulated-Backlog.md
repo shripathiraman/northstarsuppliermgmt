@@ -63,3 +63,7 @@ State as of 29 Nov 2026 (CC-06). Update this page whenever something moves betwe
 | Contract page (`/contracts/:id`), filters, sort, CSV export, and amendment register | **Real (CC-07)** | Q74, Q75, Q80 |
 | Supplier self-service portal | Out of scope for v1 | Q79 |
 | Dashboards and cycle-time reporting | Baselines are estimates today | Q33, Q74, Q43 |
+
+| Document management (contract attachments, supplier compliance, library), versioning, archive, and PDF/DOCX text extraction | **Real (CC-08, ADR-0014)** | Q13, Q22, Q23, Q34, Q51, Q61, Q67 |
+| OCR for scanned image-only PDFs | Backlog (`NO_TEXT` status surfaced) | CC-08 |
+| Document redline / version compare | Backlog | CC-08 |

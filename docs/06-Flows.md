@@ -364,3 +364,29 @@ flowchart TD
     L --> D
     D -->|REJECT + category + reason| M["REJECTED (cycle closed; Initial -> DRAFT)"]
 ```
+
+
+---
+
+## CC-08 Document upload → extraction & compliance reminder flows
+
+```mermaid
+flowchart LR
+    U[User uploads PDF/DOCX] --> V[Validate magic bytes, size, SHA-256 & duplicate]
+    V --> DB[(Commit Document + Version + File)]
+    DB --> BG[Background task: extract_and_store_version]
+    BG -->|Text found| EX[Store segments in document_texts -> EXTRACTED]
+    BG -->|Empty PDF| NT[Set NO_TEXT]
+    BG -->|Error| FL[Set FAILED + error, audit TEXT_EXTRACTED]
+```
+
+```mermaid
+flowchart LR
+    JOB[POST /notifications/run-reminders] --> Q[Query ACTIVE supplier compliance docs <= today + 60d]
+    Q -->|days <= 0| E0[COMPLIANCE_EXPIRED to active Procurement]
+    Q -->|1..30d| E30[COMPLIANCE_EXPIRING 30d to active Procurement]
+    Q -->|31..60d| E60[COMPLIANCE_EXPIRING 60d to active Procurement]
+    E0 --> D[Dedupe per user + doc + milestone + expiry_date]
+    E30 --> D
+    E60 --> D
+```

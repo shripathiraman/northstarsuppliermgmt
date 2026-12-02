@@ -254,3 +254,13 @@ lists `{items, page, size, total}`, one error envelope, `ETag` on every entity r
 *(CC-06 / ADR-0012 replaced CC-04 `backend/app/renewals/` and legacy `contract_approvals` with the unified `backend/app/reviews/` domain, `ReviewCyclePanel`, `ReviewPanelModal`, and supporting cycle modals.)*
 
 See [10-Real-Simulated-Backlog.md](10-Real-Simulated-Backlog.md) for the full list.
+
+
+---
+
+## CC-08 Documents & Extraction Package (`backend/app/documents/`)
+
+- `models.py`: `Document`, `DocumentVersion`, `DocumentFile`, `DocumentText`.
+- `repository.py`: SQL visibility (`document_visibility_predicate` reusing `visibility_predicate` for contracts, M3 for `FINANCIAL_STATEMENT`, M1 for library), duplicate SHA-256 lookup, keyword search over `document_texts`.
+- `service.py` / `router.py`: CRUD, versioning with `If-Match` / `Idempotency-Key`, archive with reason, file streaming (`DOCUMENT_VIEWED` audit), and `/documents/search` (`DOCUMENT_SEARCHED` audit without raw query text).
+- `extraction.py` + `scripts/extract_all.py`: `Extractor` protocol (`DefaultExtractor` via `pypdf` and `python-docx`), background extraction hook on both contract and document uploads, idempotent backfill script.

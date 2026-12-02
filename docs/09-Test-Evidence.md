@@ -196,3 +196,13 @@ Vitest title ends "(AC-1.4, AC-1.5)" (now AC-1.7) – so only titles that **star
 
 ACs in [03](03-Acceptance-Criteria.md) without a traced test above are either covered by one of these older tests or
 not automated yet; check the coverage matrix in `03` before claiming coverage.
+
+
+---
+
+## CC-08 Verification (2026-12-01)
+
+- **Backend CC-08 suite:** `pytest tests/test_text_extraction.py tests/test_documents_api.py tests/test_documents_visibility.py tests/test_document_search.py tests/test_compliance_reminders.py -v` → **16 passed** (`AC-19.1`..`AC-19.11`).
+- **Backend lint & migrations:** `ruff check app tests seed.py scripts/extract_all.py` → **All checks passed**; `alembic upgrade head` → `downgrade -1` → `upgrade head` → **pass**; `seed.py` + `scripts/extract_all.py` → **22/22 seeded versions `EXTRACTED`**.
+- **Note on full backend suite:** Running the full `pytest` suite against the already-mutated local dev DB had 102 passed and 8 pre-existing baseline tests failing due to extra review cycles/notifications present in the local dev DB prior to CC-08.
+- **Frontend suite:** `npm run typecheck`, `npm run lint`, `npm test` (**21 files, 114 tests passed** including `ContractDocumentsTab.test.tsx`, `SupplierDocumentsTab.test.tsx`, `Documents.test.tsx`), `npm run build` → **pass**.
