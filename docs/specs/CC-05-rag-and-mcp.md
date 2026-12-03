@@ -1,6 +1,6 @@
 # CC-05 – Contract knowledge search (RAG) and MCP tools
 
-> **Status:** Draft — awaiting product owner approval (decisions K1–K5 in §3 need confirmation)
+> **Status:** Superseded – see CC-10
 >
 > **Run in Claude Code:** "Read docs/specs/CC-05-rag-and-mcp.md and follow it." Skills: spec-driven-development →
 > planning-and-task-breakdown → incremental-implementation + test-driven-development; fastapi-best-practices and

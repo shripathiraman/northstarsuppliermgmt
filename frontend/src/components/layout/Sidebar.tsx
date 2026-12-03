@@ -127,7 +127,7 @@ export function Sidebar({
 
       {!collapsed && (
         <div className="border-t border-(--color-border) px-3 py-3 text-[11px] text-(--color-muted-foreground)">
-          MVP1 · Contract Workspace
+          NorthStar · Contract &amp; Supplier Workspace
         </div>
       )}
     </aside>
