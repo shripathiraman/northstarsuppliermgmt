@@ -436,7 +436,7 @@ describe("WorkspacePage (S2–S5)", () => {
     expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 
-  it("renders centered search and separates Review cycle and Recent Activity cards", async () => {
+  it("renders centered search, Review cycle in the center pane, and Recent Activity in the right rail", async () => {
     renderWorkspace(MEERA);
 
     const searchInput = await screen.findByLabelText(
@@ -445,11 +445,13 @@ describe("WorkspacePage (S2–S5)", () => {
     const header = searchInput.closest("header");
     expect(header).toHaveClass("grid");
 
-    const aside = screen.getByLabelText("Review cycle and activity");
-    expect(aside).toHaveClass("grid", "gap-4");
-
-    const reviewCycleCard = within(aside).getByRole("region", { name: "Review cycle" });
+    const aside = screen.getByRole("complementary", { name: "Recent activity" });
     const activityCard = within(aside).getByRole("region", { name: "Recent activity" });
+    expect(within(aside).queryByRole("region", { name: "Review cycle" })).toBeNull();
+
+    const detailCard = screen.getByRole("region", { name: "Contract detail" });
+    const reviewCycleCard = screen.getByRole("region", { name: "Review cycle" });
+    expect(detailCard.parentElement).toContainElement(reviewCycleCard);
     expect(reviewCycleCard).toHaveClass(
       "rounded-md",
       "border",

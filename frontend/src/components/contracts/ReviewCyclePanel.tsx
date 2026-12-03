@@ -49,6 +49,7 @@ interface ReviewCyclePanelProps {
   onDelegateStep: (cycle: ReviewCycle, step: ReviewStep) => void;
   onRecordRenewalOutcome: (cycle: ReviewCycle) => void;
   onRecordNoticeProof: (cycle: ReviewCycle) => void;
+  layout?: "compact" | "wide";
 }
 
 const STEP_BADGE_MAP: Record<string, string> = {
@@ -73,6 +74,7 @@ export function ReviewCyclePanel({
   onDelegateStep,
   onRecordRenewalOutcome,
   onRecordNoticeProof,
+  layout = "compact",
 }: ReviewCyclePanelProps) {
   const [showHistory, setShowHistory] = useState(false);
 
@@ -133,7 +135,9 @@ export function ReviewCyclePanel({
   return (
     <section
       aria-label="Review cycle"
-      className="rounded-md border border-(--color-border) bg-(--color-card) p-4 shadow-xs"
+      className={`rounded-md border border-(--color-border) bg-(--color-card) shadow-xs ${
+        layout === "wide" ? "p-6" : "p-4"
+      }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--color-border) pb-3">
         <div>
@@ -368,7 +372,14 @@ export function ReviewCyclePanel({
               No reviewer steps assigned yet.
             </p>
           ) : (
-            <ol className="space-y-2" aria-label="Sequential review steps">
+            <ol
+              className={
+                layout === "wide"
+                  ? "grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3"
+                  : "space-y-2"
+              }
+              aria-label="Sequential review steps"
+            >
               {[...cycle.steps]
                 .sort((a, b) => a.sequence - b.sequence)
                 .map((step) => {

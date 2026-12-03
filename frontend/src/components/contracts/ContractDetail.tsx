@@ -138,7 +138,7 @@ export function ContractDetail({
   return (
     <section
       aria-label="Contract detail"
-      className="flex min-h-0 flex-col overflow-y-auto rounded-md border border-(--color-border) bg-(--color-card) p-6"
+      className="flex flex-col rounded-md border border-(--color-border) bg-(--color-card) p-6"
     >
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -182,7 +182,91 @@ export function ContractDetail({
         </div>
       </div>
 
-      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2.5 border-b border-(--color-border) pb-4">
+        <button
+          type="button"
+          disabled={!currentVersion}
+          title={currentVersion ? "Open source document" : "No document uploaded"}
+          onClick={() => {
+            if (currentVersion) onViewSource(currentVersion.id);
+          }}
+          className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-sm bg-(--color-primary) px-4 text-sm font-semibold text-(--color-on-primary) transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-(--color-muted) disabled:text-(--color-muted-foreground) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
+        >
+          <FileText className="h-4 w-4" aria-hidden="true" />
+          View source
+        </button>
+
+        {onContinueSetup && contract.setup_incomplete && (
+          <button
+            type="button"
+            onClick={onContinueSetup}
+            className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-sm border border-(--color-info-border) bg-(--color-info-bg) px-4 text-sm font-semibold text-(--color-info-fg) hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
+          >
+            <ListChecks className="h-4 w-4" aria-hidden="true" />
+            Continue setup
+          </button>
+        )}
+
+        {onUploadVersion &&
+          (!UPLOAD_BLOCKED_STATUSES.includes(contract.status) ||
+            (allowUploadDuringCycle && contract.status !== "TERMINATED")) && (
+            <button type="button" onClick={onUploadVersion} className={SECONDARY_BUTTON_CLASS}>
+              <Upload className="h-4 w-4" aria-hidden="true" />
+              Upload new version
+            </button>
+          )}
+
+        {onEdit && (
+          <button type="button" onClick={onEdit} className={SECONDARY_BUTTON_CLASS}>
+            <SquarePen className="h-4 w-4" aria-hidden="true" />
+            Edit
+          </button>
+        )}
+
+        {showReviewButton && (
+          <button
+            type="button"
+            disabled={!onReview}
+            aria-disabled={!onReview}
+            title={!onReview ? reviewDisabledReason ?? "No pending review assigned to you" : undefined}
+            onClick={onReview}
+            className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-sm font-semibold text-(--color-foreground) hover:bg-(--color-surface-subtle) disabled:cursor-not-allowed disabled:bg-(--color-muted) disabled:text-(--color-muted-foreground) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            Review contract
+          </button>
+        )}
+
+        {onOpenContractPage && (
+          <button
+            type="button"
+            onClick={onOpenContractPage}
+            className={SECONDARY_BUTTON_CLASS}
+          >
+            <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            Open contract page
+          </button>
+        )}
+      </div>
+
+      {contract.source_reference && contract.source_reference.startsWith("https://") && (
+        <p className="mt-3 text-[11px] text-(--color-muted-foreground)">
+          <a
+            href={contract.source_reference}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 underline hover:text-(--color-foreground)"
+            title={contract.source_reference}
+          >
+            Legacy SharePoint folder
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>{" "}
+          – reference only. The controlled copy is the document under View source.
+        </p>
+      )}
+
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-sm border border-(--color-border) px-3.5 py-3">
           <div className="text-[11px] font-medium uppercase tracking-wider text-(--color-muted-foreground)">
             Owner
@@ -284,90 +368,6 @@ export function ContractDetail({
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Next action: not set</span>
         </div>
-      )}
-
-      <div className="mt-auto flex flex-wrap items-center gap-3 pt-6">
-        <button
-          type="button"
-          disabled={!currentVersion}
-          title={currentVersion ? "Open source document" : "No document uploaded"}
-          onClick={() => {
-            if (currentVersion) onViewSource(currentVersion.id);
-          }}
-          className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-sm bg-(--color-primary) px-4 text-sm font-semibold text-(--color-on-primary) transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-(--color-muted) disabled:text-(--color-muted-foreground) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
-        >
-          <FileText className="h-4 w-4" aria-hidden="true" />
-          View source
-        </button>
-
-        {onContinueSetup && contract.setup_incomplete && (
-          <button
-            type="button"
-            onClick={onContinueSetup}
-            className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-sm border border-(--color-info-border) bg-(--color-info-bg) px-4 text-sm font-semibold text-(--color-info-fg) hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
-          >
-            <ListChecks className="h-4 w-4" aria-hidden="true" />
-            Continue setup
-          </button>
-        )}
-
-        {onUploadVersion &&
-          (!UPLOAD_BLOCKED_STATUSES.includes(contract.status) ||
-            (allowUploadDuringCycle && contract.status !== "TERMINATED")) && (
-            <button type="button" onClick={onUploadVersion} className={SECONDARY_BUTTON_CLASS}>
-              <Upload className="h-4 w-4" aria-hidden="true" />
-              Upload new version
-            </button>
-          )}
-
-        {onEdit && (
-          <button type="button" onClick={onEdit} className={SECONDARY_BUTTON_CLASS}>
-            <SquarePen className="h-4 w-4" aria-hidden="true" />
-            Edit
-          </button>
-        )}
-
-        {showReviewButton && (
-          <button
-            type="button"
-            disabled={!onReview}
-            aria-disabled={!onReview}
-            title={!onReview ? reviewDisabledReason ?? "No pending review assigned to you" : undefined}
-            onClick={onReview}
-            className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-sm border border-(--color-border) bg-(--color-card) px-4 text-sm font-semibold text-(--color-foreground) hover:bg-(--color-surface-subtle) disabled:cursor-not-allowed disabled:bg-(--color-muted) disabled:text-(--color-muted-foreground) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
-          >
-            <Pencil className="h-4 w-4" aria-hidden="true" />
-            Review contract
-          </button>
-        )}
-
-        {onOpenContractPage && (
-          <button
-            type="button"
-            onClick={onOpenContractPage}
-            className={SECONDARY_BUTTON_CLASS}
-          >
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            Open contract page
-          </button>
-        )}
-      </div>
-
-      {contract.source_reference && contract.source_reference.startsWith("https://") && (
-        <p className="mt-3 text-[11px] text-(--color-muted-foreground)">
-          <a
-            href={contract.source_reference}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 underline hover:text-(--color-foreground)"
-            title={contract.source_reference}
-          >
-            Legacy SharePoint folder
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
-            <span className="sr-only">(opens in a new tab)</span>
-          </a>{" "}
-          – reference only. The controlled copy is the document under View source.
-        </p>
       )}
     </section>
   );
