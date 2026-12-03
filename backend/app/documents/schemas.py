@@ -97,6 +97,7 @@ class DocumentSearchHitOut(OrmSchema):
     title: str
     owner_label: str
     version_no: int
+    version_status: str | None = None
     page_no: int | None = None
     section: str | None = None
     snippet: str

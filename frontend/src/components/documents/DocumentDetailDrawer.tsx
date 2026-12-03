@@ -1,9 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
-import { Eye, FileText, History, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Eye, FileText, History, Pencil, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import {
   DOCUMENT_TYPE_LABELS,
+  EXPIRY_REQUIRED_DOC_TYPES,
   fetchDocumentDetail,
+  updateDocument,
   type DocumentDetail,
   type ApiError,
 } from "../../api";
@@ -13,16 +15,24 @@ import { ExtractionStatusBadge } from "./ExtractionStatusBadge";
 
 interface DocumentDetailDrawerProps {
   documentId: string;
+  canWrite?: boolean;
+  onUpdated?: () => void;
   onClose: () => void;
   onViewVersion: (documentId: string, versionId: string, title: string) => void;
 }
 
 export function DocumentDetailDrawer({
   documentId,
+  canWrite = false,
+  onUpdated,
   onClose,
   onViewVersion,
 }: DocumentDetailDrawerProps) {
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const queryClient = useQueryClient();
+  const [editingExpiry, setEditingExpiry] = useState(false);
+  const [draftExpiry, setDraftExpiry] = useState("");
+  const [expiryError, setExpiryError] = useState<string | null>(null);
 
   useEffect(() => {
     closeBtnRef.current?.focus();
@@ -38,6 +48,24 @@ export function DocumentDetailDrawer({
   const { data: doc, isLoading, error } = useQuery<DocumentDetail, ApiError>({
     queryKey: ["documentDetail", documentId],
     queryFn: () => fetchDocumentDetail(documentId),
+  });
+
+  const expiryMutation = useMutation({
+    mutationFn: (nextExpiry: string | null) => {
+      if (!doc) throw new Error("Document not loaded");
+      return updateDocument(doc.id, doc.version, { expiry_date: nextExpiry });
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["documentDetail", documentId], updated);
+      setEditingExpiry(false);
+      setExpiryError(null);
+      onUpdated?.();
+    },
+    onError: (err: unknown) => {
+      setExpiryError(
+        err instanceof Error ? err.message : "Failed to update expiry date.",
+      );
+    },
   });
 
   return (
@@ -95,13 +123,76 @@ export function DocumentDetailDrawer({
                   </div>
                   <div>
                     <span className="text-(--color-muted-foreground)">Expiry: </span>
-                    {doc.expiry_date ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <span>{formatDate(doc.expiry_date)}</span>
-                        <ComplianceStatusChip expiryDate={doc.expiry_date} />
+                    {editingExpiry ? (
+                      <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <input
+                          type="date"
+                          aria-label="Edit expiry date"
+                          value={draftExpiry}
+                          onChange={(e) => setDraftExpiry(e.target.value)}
+                          className="rounded-sm border border-(--color-input) bg-(--color-card) px-2 py-1 text-xs text-(--color-foreground)"
+                        />
+                        <button
+                          type="button"
+                          disabled={expiryMutation.isPending}
+                          onClick={() => {
+                            if (
+                              EXPIRY_REQUIRED_DOC_TYPES.has(doc.doc_type) &&
+                              !draftExpiry
+                            ) {
+                              setExpiryError(
+                                "Expiry date is required for this certificate type.",
+                              );
+                              return;
+                            }
+                            expiryMutation.mutate(draftExpiry || null);
+                          }}
+                          className="cursor-pointer rounded-sm bg-(--color-accent) px-2 py-1 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                        >
+                          {expiryMutation.isPending ? "Saving…" : "Save"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingExpiry(false);
+                            setExpiryError(null);
+                          }}
+                          className="cursor-pointer rounded-sm border border-(--color-border) bg-(--color-card) px-2 py-1 text-[11px] font-medium text-(--color-foreground) hover:bg-(--color-muted)"
+                        >
+                          Cancel
+                        </button>
+                        {expiryError && (
+                          <span className="w-full text-[11px] text-(--color-danger-fg)">
+                            {expiryError}
+                          </span>
+                        )}
                       </span>
                     ) : (
-                      <span>—</span>
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        {doc.expiry_date ? (
+                          <>
+                            <span>{formatDate(doc.expiry_date)}</span>
+                            <ComplianceStatusChip expiryDate={doc.expiry_date} />
+                          </>
+                        ) : (
+                          <span>—</span>
+                        )}
+                        {canWrite && doc.status === "ACTIVE" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDraftExpiry(doc.expiry_date ?? "");
+                              setExpiryError(null);
+                              setEditingExpiry(true);
+                            }}
+                            aria-label="Edit expiry date"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-sm border border-(--color-border) bg-(--color-card) px-1.5 py-0.5 text-[11px] font-medium text-(--color-foreground) hover:bg-(--color-muted)"
+                          >
+                            <Pencil className="h-3 w-3" aria-hidden="true" />
+                            Edit
+                          </button>
+                        )}
+                      </span>
                     )}
                   </div>
                 </div>

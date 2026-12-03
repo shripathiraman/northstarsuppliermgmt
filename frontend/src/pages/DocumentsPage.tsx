@@ -53,6 +53,25 @@ function parseInitialParams() {
   };
 }
 
+const VERSION_STATUS_CHIP: Record<string, { label: string; cls: string }> = {
+  SIGNED: {
+    label: "Signed",
+    cls: "border-(--color-success-border) bg-(--color-success-bg) text-(--color-success-fg)",
+  },
+  APPROVED: {
+    label: "Approved",
+    cls: "border-(--color-info-border) bg-(--color-info-bg) text-(--color-info-fg)",
+  },
+  DRAFT: {
+    label: "Draft",
+    cls: "border-(--color-warning-border) bg-(--color-warning-bg) text-(--color-warning-fg)",
+  },
+  SUPERSEDED: {
+    label: "Superseded",
+    cls: "border-(--color-border) bg-(--color-muted) text-(--color-muted-foreground)",
+  },
+};
+
 export function DocumentsPage({ currentUser }: DocumentsPageProps) {
   const initial = parseInitialParams();
   const [activeTab, setActiveTab] = useState<DocumentsTab>(initial.tab);
@@ -355,6 +374,13 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
                       <span className="font-semibold text-(--color-foreground)">
                         {hit.title}
                       </span>
+                      {hit.version_status && VERSION_STATUS_CHIP[hit.version_status] && (
+                        <span
+                          className={`rounded-sm border px-1.5 py-0.5 text-[11px] font-semibold ${VERSION_STATUS_CHIP[hit.version_status].cls}`}
+                        >
+                          {VERSION_STATUS_CHIP[hit.version_status].label}
+                        </span>
+                      )}
                       <span className="text-xs text-(--color-muted-foreground)">
                         {hit.owner_label} · v{hit.version_no}
                         {hit.page_no !== null ? ` · Page ${hit.page_no}` : ""}

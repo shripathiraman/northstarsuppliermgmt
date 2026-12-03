@@ -138,6 +138,7 @@ export interface DocumentSearchHit {
   title: string;
   owner_label: string;
   version_no: number;
+  version_status: string | null;
   page_no: number | null;
   section: string | null;
   snippet: string;

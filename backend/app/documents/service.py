@@ -640,6 +640,7 @@ async def search_documents(
             title=row["title"],
             owner_label=row["owner_label"],
             version_no=row["version_no"],
+            version_status=row.get("version_status"),
             page_no=row["page_no"],
             section=row["section"],
             snippet=build_snippet(row["text"], cleaned),

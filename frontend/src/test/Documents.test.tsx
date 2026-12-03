@@ -113,6 +113,7 @@ describe("DocumentsPage", () => {
         title: "Procurement SOP v2",
         owner_label: "Library",
         version_no: 1,
+        version_status: null,
         page_no: 2,
         section: null,
         snippet: "…written notice at least 60 days before expiry…",

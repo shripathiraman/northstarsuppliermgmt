@@ -301,6 +301,8 @@ async def search_document_texts(
             Contract.contract_ref.label("contract_ref"),
             Supplier.name.label("supplier_name"),
             ContractVersion.version_no.label("version_no"),
+            ContractVersion.version_status.label("version_status"),
+            ContractVersion.is_signed.label("is_signed"),
             DocumentText.page_no.label("page_no"),
             DocumentText.section.label("section"),
             DocumentText.text.label("text"),
@@ -338,6 +340,7 @@ async def search_document_texts(
                 "title": row["title"],
                 "owner_label": owner_label,
                 "version_no": row["version_no"],
+                "version_status": None,
                 "page_no": row["page_no"],
                 "section": row["section"],
                 "text": row["text"],
@@ -345,6 +348,9 @@ async def search_document_texts(
         )
 
     for row in cv_rows:
+        raw_status = row["version_status"]
+        status_str = raw_status.value if hasattr(raw_status, "value") else str(raw_status)
+        version_status = "SIGNED" if row["is_signed"] else status_str
         results.append(
             {
                 "source_kind": row["source_kind"],
@@ -354,6 +360,7 @@ async def search_document_texts(
                 "title": f"{row['contract_ref']} · {row['title']} (Agreement)",
                 "owner_label": row["supplier_name"],
                 "version_no": row["version_no"],
+                "version_status": version_status,
                 "page_no": row["page_no"],
                 "section": row["section"],
                 "text": row["text"],

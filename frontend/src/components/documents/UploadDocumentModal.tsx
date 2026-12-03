@@ -9,6 +9,7 @@ import {
   LIBRARY_DOC_TYPES,
   SUPPLIER_DOC_TYPES,
   createDocument,
+  updateDocument,
   uploadDocumentVersion,
   type DocumentListItem,
   type DocumentOwnerType,
@@ -46,7 +47,7 @@ export function UploadDocumentModal({
   const [docType, setDocType] = useState<DocumentType>(allowedTypes[0]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [expiryDate, setExpiryDate] = useState("");
+  const [expiryDate, setExpiryDate] = useState(existingDocument?.expiry_date ?? "");
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -54,8 +55,19 @@ export function UploadDocumentModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const showNewVersionExpiry =
+    mode === "new-version" &&
+    Boolean(existingDocument) &&
+    (EXPIRY_REQUIRED_DOC_TYPES.has(existingDocument!.doc_type) ||
+      Boolean(existingDocument!.expiry_date));
+
   const requiresExpiry =
-    mode === "create" && EXPIRY_REQUIRED_DOC_TYPES.has(docType);
+    mode === "create"
+      ? EXPIRY_REQUIRED_DOC_TYPES.has(docType)
+      : Boolean(
+          existingDocument &&
+            EXPIRY_REQUIRED_DOC_TYPES.has(existingDocument.doc_type),
+        );
 
   const mutation = useMutation({
     mutationFn: async (ackDuplicate: boolean) => {
@@ -63,11 +75,24 @@ export function UploadDocumentModal({
         throw new Error("Please choose a PDF or DOCX file.");
       }
       if (mode === "new-version" && existingDocument) {
-        return uploadDocumentVersion(existingDocument.id, existingDocument.version, {
-          file,
-          note: note.trim() || undefined,
-          acknowledge_duplicate: ackDuplicate,
-        });
+        const uploaded = await uploadDocumentVersion(
+          existingDocument.id,
+          existingDocument.version,
+          {
+            file,
+            note: note.trim() || undefined,
+            acknowledge_duplicate: ackDuplicate,
+          },
+        );
+        const prevExpiry = existingDocument.expiry_date ?? "";
+        if (showNewVersionExpiry && expiryDate !== prevExpiry) {
+          await updateDocument(
+            existingDocument.id,
+            existingDocument.version + 1,
+            { expiry_date: expiryDate || null },
+          );
+        }
+        return uploaded;
       }
       return createDocument({
         owner_type: ownerType,
@@ -220,6 +245,26 @@ export function UploadDocumentModal({
               />
             </div>
           </>
+        )}
+
+        {showNewVersionExpiry && (
+          <div>
+            <label
+              htmlFor="doc-new-version-expiry-input"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-(--color-muted-foreground)"
+            >
+              New expiry date{" "}
+              {requiresExpiry && <span className="text-(--color-danger-fg)">*</span>}
+            </label>
+            <input
+              id="doc-new-version-expiry-input"
+              type="date"
+              value={expiryDate}
+              onChange={(e) => setExpiryDate(e.target.value)}
+              required={requiresExpiry}
+              className="w-full rounded-sm border border-(--color-input) bg-(--color-background) px-3 py-2 text-sm text-(--color-foreground) focus:border-(--color-accent) focus:outline-none"
+            />
+          </div>
         )}
 
         <div>

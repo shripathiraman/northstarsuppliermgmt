@@ -501,7 +501,7 @@ export function SupplierPage({
           value={String(totals.visible_contract_count)}
         />
         <KpiCard
-          label="Total value"
+          label="Active value"
           value={
             totals.value_by_currency.length === 0
               ? "—"

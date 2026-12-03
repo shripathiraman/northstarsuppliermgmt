@@ -272,6 +272,8 @@ export function ManagedDocumentsTable({
       {drawerDocId && (
         <DocumentDetailDrawer
           documentId={drawerDocId}
+          canWrite={canWrite}
+          onUpdated={onRefresh}
           onClose={() => setDrawerDocId(null)}
           onViewVersion={(docId, verId, docTitle) => {
             setDrawerDocId(null);
