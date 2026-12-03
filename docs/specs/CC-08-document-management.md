@@ -1,6 +1,6 @@
 # CC-08 – Document management (contract attachments, supplier compliance, library) and text extraction
 
-> **Status:** Draft – awaiting product owner approval (M1 confirmed 1 Dec 2026; M2–M8 proposed in §3; M7 adds a dependency)
+> **Status:** Approved by product owner on 3 Dec 2026 – M1 confirmed 1 Dec; M2–M8 (incl. M7 pypdf) confirmed 3 Dec, after the build of 1–2 Dec. Built as specified.
 >
 > **Follows:** `CLAUDE.md` workflow (`spec-driven-development` → `planning-and-task-breakdown` → `incremental-implementation` + `test-driven-development`; `api-and-interface-design`, `fastapi-best-practices`; `security-and-hardening` for upload validation, visibility and audit; `frontend-ui-engineering`, `ui-ux-pro-max`, `accessibility-engineering` for UI).
 > **Depends on:** CC-07 (contract page Documents tab, Supplier 360 page, supplier risk fields).
