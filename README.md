@@ -36,7 +36,8 @@ nothstarsuppliermgmt/
 │   ├── tests/              # Pytest suite (186 tests)
 │   ├── .env.example        # Environment variable template
 │   ├── pyproject.toml      # Ruff & Pytest configuration
-│   ├── requirements.txt
+│   ├── requirements.txt      # runtime packages
+│   ├── requirements-dev.txt  # + pytest, ruff, freezegun
 │   └── seed.py             # Idempotent seed script (8 users, 7 suppliers, 8 contracts, synthetic docs)
 ├── frontend/               # React + TypeScript + Vite + Tailwind CSS + TanStack Query
 │   └── src/
@@ -93,8 +94,10 @@ From the repository root (`d:\nothstarsuppliermgmt`):
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\pip.exe install -r backend\requirements.txt
+.\.venv\Scripts\pip.exe install -r backend\requirements-dev.txt
 ```
+
+`requirements.txt` holds runtime packages only; `requirements-dev.txt` adds the test and lint tools. On macOS/Linux use `.venv/bin/` instead of `.\.venv\Scripts\` – `npm start` picks the right one.
 
 ### 2. Environment Configuration
 

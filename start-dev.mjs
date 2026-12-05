@@ -13,6 +13,25 @@ const colors = {
   reset: "\x1b[0m",
 };
 
+// "{venv}uvicorn" -> ..\.venv\Scripts\uvicorn.exe on Windows, ../.venv/bin/uvicorn elsewhere.
+function resolveCommand(command) {
+  if (!command.startsWith("{venv}")) return command;
+  const tool = command.slice("{venv}".length);
+  return process.platform === "win32"
+    ? path.join("..", ".venv", "Scripts", `${tool}.exe`)
+    : path.join("..", ".venv", "bin", tool);
+}
+
+// Optional filter: `node start-dev.mjs backend` starts only the backend.
+const only = process.argv.slice(2);
+const services = Object.values(config.services).filter(
+  (svc) => only.length === 0 || only.includes(svc.name),
+);
+if (services.length === 0) {
+  console.error(`Unknown service: ${only.join(", ")}`);
+  process.exit(1);
+}
+
 const children = [];
 let shuttingDown = false;
 
@@ -50,12 +69,12 @@ function shutdown(exitCode = 0) {
 process.on("SIGINT", () => shutdown(0));
 process.on("SIGTERM", () => shutdown(0));
 
-for (const svc of Object.values(config.services)) {
+for (const svc of services) {
   const cwd = path.resolve(rootDir, svc.cwd);
   const color = colors[svc.name] || "";
   console.log(`${color}[${svc.name}]${colors.reset} Starting (${svc.url})...`);
 
-  const child = spawn(svc.command, svc.args, {
+  const child = spawn(resolveCommand(svc.command), svc.args, {
     cwd,
     env: process.env,
     stdio: ["ignore", "pipe", "pipe"],
