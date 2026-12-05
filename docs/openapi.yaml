@@ -10,6 +10,7 @@ paths:
       tags:
       - Health
       summary: Health
+      description: 'Liveness: the process is up. Does not touch the database.'
       operationId: health_health_get
       responses:
         '200':
@@ -21,12 +22,27 @@ paths:
                   type: string
                 type: object
                 title: Response Health Health Get
+  /health/ready:
+    get:
+      tags:
+      - Health
+      summary: Health Ready
+      description: 'Readiness: the database answers `SELECT 1` within 2 seconds.'
+      operationId: health_ready_health_ready_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '503':
+          description: Database unavailable
   /api/v1/auth/login:
     post:
       tags:
       - Auth
       summary: Login
-      description: Authenticate an internal user and issue an HS256 JWT.
+      description: Authenticate an internal user and issue an HS256 JWT (rate limited per email and per IP).
       operationId: login_api_v1_auth_login_post
       requestBody:
         content:
@@ -41,6 +57,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LoginResponse'
+        '429':
+          description: 'RATE_LIMITED: too many attempts for this email or client'
         '422':
           description: Validation Error
           content:
@@ -2414,6 +2432,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RagQueryResponse'
+        '429':
+          description: 'RATE_LIMITED: per-user question limit reached'
         '422':
           description: Validation Error
           content:
@@ -2442,6 +2462,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssistantTurnResponse'
+        '429':
+          description: 'RATE_LIMITED: per-user question limit reached'
         '422':
           description: Validation Error
           content:

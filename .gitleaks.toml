@@ -1,0 +1,13 @@
+# Gitleaks configuration (CC-14 D13). Used by the pre-commit hook and the CI job.
+# Default rules plus the providers this project uses that the defaults do not cover.
+
+title = "Northstar gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "groq-api-key"
+description = "Groq API key"
+regex = '''\bgsk_[A-Za-z0-9]{40,}\b'''
+keywords = ["gsk_"]
