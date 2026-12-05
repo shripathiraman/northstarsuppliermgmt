@@ -1,6 +1,6 @@
 # CC-11 – Northstar Assistant (chatbot): chat panel, follow-up questions, and live data answers
 
-> **Status:** Draft (5 Dec 2026) – decisions C1–C7 confirmed by product owner 5 Dec (§3); product owner to set Approved before T0. Scope chosen by product owner 5 Dec: **A + B + C** (chat UI, follow-ups, data answers via read-only tools).
+> **Status:** Approved (5 Dec 2026) – decisions C1–C7 confirmed by product owner 5 Dec (§3). Scope chosen by product owner 5 Dec: **A + B + C** (chat UI, follow-ups, data answers via read-only tools).
 >
 > **Follows:** `CLAUDE.md` workflow (`spec-driven-development` → `planning-and-task-breakdown` → `incremental-implementation` + `test-driven-development`; `api-and-interface-design`, `fastapi-best-practices`; **`security-and-hardening` for every task** – a new natural-language entry point to contract data; `frontend-ui-engineering`, `ui-ux-pro-max`, `accessibility-engineering` for UI).
 > **Depends on:** CC-10 (`POST /api/v1/rag/query`, `app/knowledge/`, citation component, Groq settings in `KnowledgeSettings`); CC-07 (contract and supplier pages, deep links); CC-08 (documents, compliance expiry); CC-06 (`list_due_reviews`, Awaiting me).
