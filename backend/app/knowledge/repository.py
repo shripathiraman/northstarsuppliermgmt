@@ -13,6 +13,7 @@ from app.auth.config import get_auth_settings
 from app.contracts.models import Contract, ContractVersion
 from app.contracts.repository import visibility_predicate
 from app.core.audit import record_permission_denied
+from app.core.database import escape_like
 from app.core.enums import (
     DocumentOwnerType,
     DocumentSourceKind,
@@ -342,7 +343,9 @@ async def search_keyword_top_k(
     tokens = _extract_query_tokens(question)
     if tokens:
         token_hits = sum(
-            case((DocumentChunk.text.ilike(f"%{tok}%"), 1), else_=0) for tok in tokens
+            # Tokens are [a-z0-9] only; escaping is defence in depth (CC-14 D10).
+            case((DocumentChunk.text.ilike(f"%{escape_like(tok)}%", escape="\\"), 1), else_=0)
+            for tok in tokens
         )
         token_ratio = token_hits / literal(float(len(tokens)))
         score_expr = (trgm_expr * literal(0.6) + token_ratio * literal(0.4)).label("kw_score")

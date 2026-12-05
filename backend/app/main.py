@@ -20,6 +20,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.exceptions import register_exception_handlers
 from app.core.health import router as health_router
 from app.core.observability import RequestIdMiddleware, configure_logging
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.startup import ConfigError, validate_runtime_settings
 from app.dashboard.router import router as dashboard_router
 from app.documents.router import router as documents_router
@@ -86,6 +87,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
         expose_headers=["ETag", "Idempotency-Replayed", "X-Request-ID", "Retry-After"],
     )
+    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.app_env == "production")
     # Added last = outermost of our middleware, so every response (incl. CORS preflight) gets an id.
     app.add_middleware(RequestIdMiddleware)
 
