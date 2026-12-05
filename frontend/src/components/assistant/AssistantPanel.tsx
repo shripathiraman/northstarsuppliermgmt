@@ -133,6 +133,9 @@ export function AssistantPanel({
         onNavigateSupplier={onNavigateSupplier}
         onNavigatePath={onNavigatePath}
         inputRef={inputRef}
+        scopeContractRef={
+          activeScope?.scope.type === "contract" ? activeScope.label : undefined
+        }
       />
 
       <footer className="flex items-center gap-1.5 border-t border-(--color-border) bg-(--color-surface-subtle) px-4 py-2 text-[11px] text-(--color-muted-foreground)">

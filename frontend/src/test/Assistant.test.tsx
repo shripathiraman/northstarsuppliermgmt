@@ -1,6 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { AssistantConversation, type AssistantMessage } from "../components/assistant/AssistantConversation";
+import {
+  ASSISTANT_SUGGESTED_PROMPTS,
+  AssistantConversation,
+  type AssistantMessage,
+} from "../components/assistant/AssistantConversation";
 import { AssistantLauncher } from "../components/assistant/AssistantLauncher";
 import { AssistantPanel } from "../components/assistant/AssistantPanel";
 
@@ -245,5 +249,62 @@ describe("Northstar Assistant (CC-11 T4/T5)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Open contract/i }));
     expect(onNavigateContract).toHaveBeenCalledWith("c1-id");
+  });
+
+  it("AC-22.18 contract-scoped panel suggests prompts for that contract only", () => {
+    const onSend = vi.fn();
+    render(
+      <AssistantPanel
+        open={true}
+        messages={[]}
+        loading={false}
+        error={null}
+        lastRouter={null}
+        activeScope={{
+          scope: { type: "contract", id: "c8-id" },
+          label: "NS-2026-0008",
+        }}
+        onClearScope={vi.fn()}
+        onClose={vi.fn()}
+        onNewChat={vi.fn()}
+        onSend={onSend}
+        onRetry={vi.fn()}
+        onOpenCitation={vi.fn()}
+        onNavigateContract={vi.fn()}
+        onNavigateSupplier={vi.fn()}
+        onNavigatePath={vi.fn()}
+      />,
+    );
+
+    const suggestion = screen.getByRole("button", {
+      name: "What is the notice period for NS-2026-0008?",
+    });
+    expect(
+      screen.getByRole("button", { name: "What does NS-2026-0008 say about termination?" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/NS-2026-0001/)).not.toBeInTheDocument();
+
+    fireEvent.click(suggestion);
+    expect(onSend).toHaveBeenCalledWith("What is the notice period for NS-2026-0008?");
+  });
+
+  it("AC-22.19 without a scope the default suggestions are shown", () => {
+    render(
+      <AssistantConversation
+        messages={[]}
+        loading={false}
+        error={null}
+        onSend={vi.fn()}
+        onRetry={vi.fn()}
+        onOpenCitation={vi.fn()}
+        onNavigateContract={vi.fn()}
+        onNavigateSupplier={vi.fn()}
+        onNavigatePath={vi.fn()}
+      />,
+    );
+
+    for (const prompt of ASSISTANT_SUGGESTED_PROMPTS) {
+      expect(screen.getByRole("button", { name: prompt })).toBeInTheDocument();
+    }
   });
 });

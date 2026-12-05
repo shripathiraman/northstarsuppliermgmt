@@ -39,6 +39,15 @@ export const ASSISTANT_SUGGESTED_PROMPTS = [
   "Which supplier certificates expire soon?",
 ];
 
+/** AC-22.18: suggestions for a contract-scoped panel name only that contract. */
+export function contractScopedPrompts(contractRef: string): string[] {
+  return [
+    `What is the notice period for ${contractRef}?`,
+    `What does ${contractRef} say about termination?`,
+    "What is awaiting my review?",
+  ];
+}
+
 interface AssistantConversationProps {
   messages: AssistantMessage[];
   loading: boolean;
@@ -50,6 +59,8 @@ interface AssistantConversationProps {
   onNavigateSupplier: (supplierId: string) => void;
   onNavigatePath: (path: string) => void;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
+  /** Contract ref of the active contract scope; switches the suggested prompts. */
+  scopeContractRef?: string;
 }
 
 function formatCitationLabel(cit: RagCitation): string {
@@ -311,7 +322,11 @@ export function AssistantConversation({
   onNavigateSupplier,
   onNavigatePath,
   inputRef,
+  scopeContractRef,
 }: AssistantConversationProps) {
+  const suggestedPrompts = scopeContractRef
+    ? contractScopedPrompts(scopeContractRef)
+    : ASSISTANT_SUGGESTED_PROMPTS;
   const [draft, setDraft] = useState("");
   const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -344,7 +359,7 @@ export function AssistantConversation({
               Ask about renewal deadlines, pending reviews, supplier risk, or clauses in your documents:
             </p>
             <div className="flex flex-col gap-1.5">
-              {ASSISTANT_SUGGESTED_PROMPTS.map((prompt) => (
+              {suggestedPrompts.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
