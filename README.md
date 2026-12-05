@@ -50,7 +50,7 @@ nothstarsuppliermgmt/
 │       │   ├── suppliers/  # ErpLookupPanel, QuickSupplierModal, SuppliersView
 │       │   └── users/      # UserModal, UsersView
 │       ├── pages/          # EmailLogPage, LoginPage, WorkspacePage
-│       ├── test/           # Vitest + Testing Library (24 files, 129 tests)
+│       ├── test/           # Vitest + Testing Library (24 files, 132 tests)
 │       └── utils/          # concurrency, countries, docxPreview, format, navigation, useDebouncedValue, validation
 ├── postman/                # Northstar-MVP1.postman_collection.json (8 API test folders)
 └── docs/                   # Documentation set – index in docs/README.md
@@ -148,7 +148,7 @@ cd backend
 ..\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Latest run (5 Dec 2026, CC-12): **184 passed**. Details and AC traceability: [docs/09-Test-Evidence.md](docs/09-Test-Evidence.md).
+Latest run (5 Dec 2026, demo fixes): **184 passed**. Details and AC traceability: [docs/09-Test-Evidence.md](docs/09-Test-Evidence.md).
 
 ---
 
@@ -174,7 +174,7 @@ npm run typecheck  # Runs tsc --noEmit
 npm run build      # Runs tsc -b && vite build
 ```
 
-Latest run (5 Dec 2026, CC-12): **129 passed** in 24 files; typecheck, lint and build clean.
+Latest run (5 Dec 2026, demo fixes): **132 passed** in 24 files; typecheck, lint and build clean.
 
 ---
 

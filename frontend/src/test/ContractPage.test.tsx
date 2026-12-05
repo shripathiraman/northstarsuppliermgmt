@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ContractDetail, UserSummary } from "../api";
 import { ContractPage } from "../pages/ContractPage";
@@ -158,6 +158,74 @@ describe("ContractPage (CC-07 T5)", () => {
     });
 
     vi.restoreAllMocks();
+  });
+
+  function renderHeader(contract: ContractDetail, user: UserSummary = procurementUser) {
+    const onOpenCycle = vi.fn();
+    renderWithQuery(
+      <ContractPage
+        contractId="c1"
+        contract={contract}
+        isLoading={false}
+        isError={false}
+        isNotFound={false}
+        currentUser={user}
+        submittingCycle={false}
+        onBack={vi.fn()}
+        onOpenSupplier={vi.fn()}
+        onViewSource={vi.fn()}
+        onOpenCycle={onOpenCycle}
+        onManageSteps={vi.fn()}
+        onSubmitCycle={vi.fn()}
+        onResubmitCycle={vi.fn()}
+        onOpenReviewScreen={vi.fn()}
+        onDelegateStep={vi.fn()}
+        onRecordRenewalOutcome={vi.fn()}
+        onRecordNoticeProof={vi.fn()}
+      />,
+    );
+    return onOpenCycle;
+  }
+
+  const renewableContract: ContractDetail = {
+    ...sampleContract,
+    bucket: "AT_RISK",
+    current_cycle: null,
+    supplier: { ...sampleContract.supplier, status: "ACTIVE", status_reason: null },
+  };
+
+  it("AC-17.9 header Start renewal opens the renewal flow for an At risk contract", () => {
+    window.history.replaceState(null, "", "/contracts/c1#overview");
+    const onOpenCycle = renderHeader(renewableContract);
+    const button = screen.getByRole("button", { name: /Start renewal/ });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(onOpenCycle).toHaveBeenCalledWith("RENEWAL");
+  });
+
+  it("AC-17.9 header Start renewal is disabled with a reason when the supplier is blocked", () => {
+    window.history.replaceState(null, "", "/contracts/c1#overview");
+    renderHeader({ ...renewableContract, supplier: sampleContract.supplier });
+    const button = screen.getByRole("button", { name: /Start renewal/ });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("title", expect.stringMatching(/blocked/i));
+  });
+
+  it("AC-17.9 header Start renewal is hidden outside the buckets, with an open cycle, or for other roles", () => {
+    window.history.replaceState(null, "", "/contracts/c1#overview");
+    const cases: Array<[ContractDetail, UserSummary]> = [
+      [{ ...renewableContract, bucket: null }, procurementUser],
+      [sampleContract, procurementUser],
+      [
+        { ...renewableContract, owner: { ...procurementUser, id: "u-owner" } },
+        { ...procurementUser, id: "u-legal", role: "LEGAL", full_name: "Daniel Weber" },
+      ],
+    ];
+    for (const [contract, user] of cases) {
+      renderHeader(contract, user);
+      expect(screen.queryByRole("button", { name: /Start renewal/ })).not.toBeInTheDocument();
+      cleanup();
+    }
   });
 
   it("AC-17.1 shows unified not-found/no-access state when contract is 404", () => {

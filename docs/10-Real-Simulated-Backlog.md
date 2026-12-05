@@ -4,7 +4,7 @@ The brief asks each team to "explain which features are real, which are simulate
 (learner brief §4). Discovery set the line: "Contract records, dates, approvals and permissions must really work";
 "Simulate ERP supplier feed, emails and signature service"; "Test users can stand in for corporate SSO" (Q81).
 
-State as of 29 Nov 2026 (CC-06). Update this page whenever something moves between the tables.
+State as of 5 Dec 2026 (CC-12 and demo fixes). Update this page whenever something moves between the tables.
 
 ## Real – built, persisted in PostgreSQL, enforced by the API and tested
 
@@ -27,7 +27,15 @@ State as of 29 Nov 2026 (CC-06). Update this page whenever something moves betwe
 | Role-based access | Procurement/Admin write; Admin-only user management; Admin blocked from review decisions | Q60, Q57 | AC-11.x, AC-1.x, AC-16.5 |
 | In-app notifications and renewal alerts (CC-03 + CC-06) | Header bell with unread badge; sequential submission, return/reject, delegation notifications; 90/60/30-day reminders; 2-day pre-due step reminders; <=14d/overdue cycle escalations; Monday escalations; visibility-scoped | Q76, OD-6 | AC-12.1–12.9, AC-16.28–16.32, [ADR-0010](adr/0010-notifications-in-app-and-simulated-email.md) |
 | Workspace | Tiles, list, search, detail, View source, "Renewal open" badge | Q75, Q71 | AC-2.x–6.x, AC-13.15 |
-| Tests | 82 backend + 104 frontend automated tests, Postman collection | Q81 | [09](09-Test-Evidence.md) |
+| RAG – clause search with citations (CC-10) | Hybrid `pgvector` + `pg_trgm` retrieval, PostgreSQL `FORCE RLS` + SQL `visibility_predicate`, K5 version selection, extractive answers by default and Groq-generated answers when `ANSWER_PROVIDER=groq` (confidential sources never sent) | Q66–Q69, Q80, Q81 | AC-20.1–20.18, [ADR-0015](adr/0015-rag-retrieval-versions-and-citations.md), ADR-0016 |
+| MCP tools (CC-10) | stdio MCP server (`backend/mcp_server/`) via the REST API only: 5 read tools + confirm-gated `start_renewal`; `X-Northstar-Client: mcp` audit | Q71–Q73, Q81 | AC-21.x, ADR-0017 |
+| Northstar Assistant chatbot (CC-11) | Floating panel + `/ask` view, browser-held conversation, `GroqRouter` follow-up rewrite with `RulesRouter` fallback, 6 in-process read-only tools, write requests refused | Q70–Q74, Q77 | AC-22.1–22.15, [ADR-0018](adr/0018-in-app-assistant-read-only-tools-and-routing.md) |
+| Supplier code / ERP ID in contract search | Search matches `SUP-nnnn` and ERP reference (CC-07, OD-4) | Q75 | AC-17.7 |
+| Supplier lifecycle, risk rating and Supplier 360 (CC-07) | `ONBOARDING` / `ACTIVE` / `BLOCKED` / `INACTIVE`, risk rating, Supplier 360 page; blocked suppliers stop renewals and amendments | Q06, Q20 | AC-18.x, ADR-0013 |
+| Contract page, filters, sort, CSV export, amendment register (CC-07) | `/contracts/:id` with stepper and tabs; header **Start renewal** for At risk / Due soon contracts | Q74, Q75, Q80 | AC-17.1–17.9 |
+| Portfolio overview dashboard (CC-12 Phase 1) | `/overview`: live value per currency, Active, Notice ≤ 90 days, At risk, Awaiting me, In review, top-8 Needs action; all through `visibility_predicate` | Q32, Q73, Q74 | AC-23.1–23.16, ADR-0019 |
+| Document management and text extraction (CC-08) | Contract attachments, supplier compliance, library, versioning, archive, PDF/DOCX text extraction | Q13, Q22, Q23, Q34, Q51, Q61, Q67 | AC-19.x, ADR-0014 |
+| Tests | 184 backend + 132 frontend automated tests, Postman collection | Q81 | [09](09-Test-Evidence.md) |
 
 ## Simulated – stands in for a real system
 
@@ -52,20 +60,12 @@ State as of 29 Nov 2026 (CC-06). Update this page whenever something moves betwe
 | Item | Notes | Source |
 |---|---|---|
 | Notification preferences, mute and digests | Deferred to V2 of CC-03 | Q76 |
-| RAG – clause search with citations (CC-10) | **Real (CC-10, ADR-0015, ADR-0016)** – hybrid `pgvector` + `pg_trgm` retrieval, PostgreSQL `FORCE RLS` + SQL `visibility_predicate`, K5 version selection, extractive & optional Groq answers | Q66–Q69, Q80, Q81, learner brief §4 | AC-20.1–20.18 |
-| MCP tools (CC-10) | **Real (CC-10, ADR-0017)** – stdio MCP server (`backend/mcp_server/`) via REST API only, 5 read tools + confirm-gated `start_renewal`, `X-Northstar-Client: mcp` audit | Q71–Q73, Q81, Week 8 brief slide 7 | AC-21.x |
-| Northstar Assistant chatbot (CC-11) | **Real (CC-11, ADR-0018)** – floating panel + `/ask` view, browser-held conversation, `GroqRouter` follow-up rewrite + `RulesRouter` fallback, 6 in-process read-only tools + write refusal | Q70–Q74, Q77 | AC-22.1–22.15 |
 | Parallel multi-approver quorum | Deferred in V1 (sequential routing chosen in CC-06 D1) | CC-06 |
 | Obligations and SLA tracking | Supplier duties and own commitments | Q35, Q37 |
 | Certificate and insurance expiry dates | Extra tracked dates per contract | Q51, Q13 |
 | Division-level visibility | Contracts have no division yet (OD-2) | Q58 |
-| Supplier code / ERP ID in contract search | **Real (CC-07, OD-4 decided)** | Q75 |
-| Supplier lifecycle (`ONBOARDING`, `ACTIVE`, `BLOCKED`, `INACTIVE`), risk rating, and Supplier 360 | **Real (CC-07, ADR-0013)** | Q06, Q20 |
-| Contract page (`/contracts/:id`), filters, sort, CSV export, and amendment register | **Real (CC-07)** | Q74, Q75, Q80 |
 | Supplier self-service portal | Out of scope for v1 | Q79 |
-| Portfolio overview dashboard – current state (CC-12) | **Real (CC-12 Phase 1, ADR-0019)** – `/overview`: live value per currency, active, notice ≤ 90 days, at risk, awaiting me, open review cycles, top-8 Needs action; all through `visibility_predicate`. Phase 2 (notice timeline, pipeline, review bottlenecks, supplier health) specified, not built | Q32, Q73, Q74 | AC-23.1–23.16 |
+| Portfolio overview Phase 2 (CC-12) | Notice timeline, pipeline, review bottlenecks, supplier health – specified, not built | Q32, Q74 |
 | Cycle-time, trend and historical reporting | Backlog – baselines are estimates today; needs snapshots | Q33, Q74, Q43 |
-
-| Document management (contract attachments, supplier compliance, library), versioning, archive, and PDF/DOCX text extraction | **Real (CC-08, ADR-0014)** | Q13, Q22, Q23, Q34, Q51, Q61, Q67 |
 | OCR for scanned image-only PDFs | Backlog (`NO_TEXT` status surfaced) | CC-08 |
 | Document redline / version compare | Backlog | CC-08 |

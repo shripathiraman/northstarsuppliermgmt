@@ -6,6 +6,8 @@ import sys
 from collections.abc import AsyncGenerator
 
 os.environ.setdefault("NORTHSTAR_DISABLE_FASTEMBED", "1")
+# Never call Groq from pytest, even when backend/.env sets ANSWER_PROVIDER=groq.
+os.environ["ANSWER_PROVIDER"] = "extractive"
 
 import httpx
 import pytest

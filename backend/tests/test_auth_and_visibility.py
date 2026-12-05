@@ -96,12 +96,12 @@ async def test_visibility_mode_scoped_counts_and_404(client, db_session, auth_he
 
     expected = {
         "meera.iyer@northstar.test": (7, 3, 2, 2),
-        "daniel.weber@northstar.test": (2, 1, 1, 1),
-        "sofia.marques@northstar.test": (3, 2, 1, 0),
-        "lucas.klein@northstar.test": (1, 1, 0, 0),
+        "daniel.weber@northstar.test": (3, 1, 1, 2),
+        "sofia.marques@northstar.test": (4, 2, 1, 1),
+        "lucas.klein@northstar.test": (2, 1, 0, 1),
         "kavya.rao@northstar.test": (5, 3, 0, 1),
         "tom.becker@northstar.test": (3, 0, 0, 1),
-        "nina.patel@northstar.test": (1, 0, 1, 0),
+        "nina.patel@northstar.test": (2, 0, 1, 0),
         "admin@northstar.test": (8, 3, 0, 2),
     }
 

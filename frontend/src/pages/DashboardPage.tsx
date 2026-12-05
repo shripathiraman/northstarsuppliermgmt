@@ -148,7 +148,7 @@ export function DashboardPage({ userId, onOpenWorkspace, onOpenContract }: Dashb
                 )}
               </KpiCard>
               <KpiCard
-                title="Active contracts"
+                title="Active"
                 description="Active, not expired"
                 icon={FileCheck2}
                 onClick={() => onOpenWorkspace({ filters: { status: ["ACTIVE"] } })}
@@ -182,7 +182,7 @@ export function DashboardPage({ userId, onOpenWorkspace, onOpenContract }: Dashb
                 <span className="text-3xl">{data.kpis.awaiting_me}</span>
               </KpiCard>
               <KpiCard
-                title="Open review cycles"
+                title="In review"
                 description="Contracts with a cycle open or in review"
                 icon={GitPullRequestArrow}
                 onClick={() => onOpenWorkspace({ filters: { status: ["IN_REVIEW"] } })}

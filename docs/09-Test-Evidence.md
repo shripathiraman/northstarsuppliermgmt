@@ -18,7 +18,7 @@ Run on **5 Dec 2026** (CC-12 Phase 1, branch `feature_shri_imp_be_best_practice`
 | Backend real-model golden eval | `.\.venv\Scripts\python.exe -m pytest tests/test_rag_golden.py -v -s` | ✅ **8 passed** (4 `FakeEmbedder` + 4 real `BAAI/bge-small-en-v1.5`) |
 | Frontend typecheck | `cd frontend && npm run typecheck` | ✅ clean |
 | Frontend lint | `cd frontend && npm run lint` | ✅ 0 errors, 0 warnings |
-| Frontend tests | `cd frontend && npm test -- --run` | ✅ **129 passed**, 0 failed (24 files, incl. `Dashboard.test.tsx` – 10 tests for AC-23.1, 23.12–23.15) |
+| Frontend tests | `cd frontend && npm test -- --run` | ✅ **132 passed**, 0 failed (24 files, incl. `Dashboard.test.tsx` – 10 tests for AC-23.1, 23.12–23.15; `ContractPage.test.tsx` – 3 tests for AC-17.9) |
 | Frontend prod build | `cd frontend && npm run build` | ✅ clean |
 
 ### CC-10 Golden Set Evaluation (`AC-20.18`, `test_rag_golden.py`, real `BAAI/bge-small-en-v1.5`)

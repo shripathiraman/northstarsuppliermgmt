@@ -137,6 +137,7 @@ def _seed_existing_db(db: Session, existing_users: int) -> None:
         _ensure_seed_review_cycles(db)
     _ensure_cc07_supplier_seed(db)
     _ensure_cc08_documents_seed(db, commit=True)
+    _ensure_approved_cycles_complete(db, commit=True)
     print(f"Seed check complete ({existing_users} user(s) in northstar.users).")
 
 
@@ -800,8 +801,11 @@ def _ensure_c8_renewal_seed(db: Session) -> None:
     if db.scalar(select(Contract).where(Contract.contract_ref == "NS-2026-0008")) is not None:
         return
     meera = db.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    daniel = db.scalar(select(User).where(User.email == "daniel.weber@northstar.test"))
+    sofia = db.scalar(select(User).where(User.email == "sofia.marques@northstar.test"))
+    lucas = db.scalar(select(User).where(User.email == "lucas.klein@northstar.test"))
     kavya = db.scalar(select(User).where(User.email == "kavya.rao@northstar.test"))
-    if not (meera and kavya):
+    if not (meera and daniel and sofia and lucas and kavya):
         print("Seed skipped: required seed users missing for C8.")
         return
 
@@ -897,7 +901,34 @@ def _ensure_c8_renewal_seed(db: Session) -> None:
             reviewer_user_id=meera.id,
             decision=ReviewStepDecision.APPROVE,
             decided_at=uploaded_at,
-        )
+        ),
+        ReviewStep(
+            cycle_id=c8_cycle.id,
+            role=ApproverRole.LEGAL,
+            sequence=2,
+            status=ReviewStepStatus.APPROVED,
+            reviewer_user_id=daniel.id,
+            decision=ReviewStepDecision.APPROVE,
+            decided_at=uploaded_at,
+        ),
+        ReviewStep(
+            cycle_id=c8_cycle.id,
+            role=ApproverRole.FINANCE,
+            sequence=3,
+            status=ReviewStepStatus.APPROVED,
+            reviewer_user_id=sofia.id,
+            decision=ReviewStepDecision.APPROVE,
+            decided_at=uploaded_at,
+        ),
+        ReviewStep(
+            cycle_id=c8_cycle.id,
+            role=ApproverRole.SECURITY,
+            sequence=4,
+            status=ReviewStepStatus.APPROVED,
+            reviewer_user_id=lucas.id,
+            decision=ReviewStepDecision.APPROVE,
+            decided_at=uploaded_at,
+        ),
     ]
     db.add_all(c8_steps)
     db.add(
@@ -1000,7 +1031,8 @@ def _ensure_seed_review_cycles(db: Session, *, commit: bool = True) -> None:
             meera,
             [
                 (meera, ApproverRole.PROCUREMENT, 1, ReviewStepStatus.APPROVED, None),
-                (sofia, ApproverRole.FINANCE, 2, ReviewStepStatus.APPROVED, None),
+                (nina, ApproverRole.LEGAL, 2, ReviewStepStatus.APPROVED, None),
+                (sofia, ApproverRole.FINANCE, 3, ReviewStepStatus.APPROVED, None),
             ],
         ),
         (
@@ -1019,6 +1051,9 @@ def _ensure_seed_review_cycles(db: Session, *, commit: bool = True) -> None:
             meera,
             [
                 (meera, ApproverRole.PROCUREMENT, 1, ReviewStepStatus.APPROVED, None),
+                (daniel, ApproverRole.LEGAL, 2, ReviewStepStatus.APPROVED, None),
+                (sofia, ApproverRole.FINANCE, 3, ReviewStepStatus.APPROVED, None),
+                (lucas, ApproverRole.SECURITY, 4, ReviewStepStatus.APPROVED, None),
             ],
         ),
     ]
@@ -1078,6 +1113,85 @@ def _ensure_seed_review_cycles(db: Session, *, commit: bool = True) -> None:
     if commit:
         db.commit()
         print("Ensured CC-06 seed ReviewCycles for existing C1..C8 contracts.")
+
+
+def _ensure_approved_cycles_complete(db: Session, *, commit: bool = True) -> None:
+    """Idempotently ensure seeded APPROVED cycles (C5, C8) include all required role approvals."""
+    users = {u.email: u for u in db.scalars(select(User)).all()}
+    meera = users.get("meera.iyer@northstar.test")
+    daniel = users.get("daniel.weber@northstar.test")
+    sofia = users.get("sofia.marques@northstar.test")
+    lucas = users.get("lucas.klein@northstar.test")
+    nina = users.get("nina.patel@northstar.test")
+    if not (meera and daniel and sofia and lucas and nina):
+        return
+
+    expected: dict[str, list[tuple[User, ApproverRole, int]]] = {
+        "NS-2026-0005": [
+            (meera, ApproverRole.PROCUREMENT, 1),
+            (nina, ApproverRole.LEGAL, 2),
+            (sofia, ApproverRole.FINANCE, 3),
+        ],
+        "NS-2026-0008": [
+            (meera, ApproverRole.PROCUREMENT, 1),
+            (daniel, ApproverRole.LEGAL, 2),
+            (sofia, ApproverRole.FINANCE, 3),
+            (lucas, ApproverRole.SECURITY, 4),
+        ],
+    }
+
+    changed = False
+    for ref, desired_steps in expected.items():
+        con = db.scalar(select(Contract).where(Contract.contract_ref == ref))
+        if con is None:
+            continue
+        cycle = db.scalar(
+            select(ReviewCycle)
+            .where(
+                ReviewCycle.contract_id == con.id,
+                ReviewCycle.purpose == ReviewCyclePurpose.INITIAL_APPROVAL,
+                ReviewCycle.status == ReviewCycleStatus.APPROVED,
+            )
+            .order_by(ReviewCycle.round_no.asc())
+        )
+        if cycle is None:
+            continue
+
+        steps = list(db.scalars(select(ReviewStep).where(ReviewStep.cycle_id == cycle.id)).all())
+        by_role = {s.role: s for s in steps}
+        if all(
+            role in by_role and by_role[role].reviewer_user_id == reviewer.id
+            for reviewer, role, _ in desired_steps
+        ):
+            continue
+
+        for s in steps:
+            s.sequence += 100
+        db.flush()
+
+        decided_ts = cycle.closed_at or cycle.submitted_at or datetime(2026, 11, 19, 10, 0, tzinfo=UTC)
+        for reviewer, role, seq in desired_steps:
+            if role in by_role:
+                by_role[role].sequence = seq
+                by_role[role].reviewer_user_id = reviewer.id
+            else:
+                db.add(
+                    ReviewStep(
+                        cycle_id=cycle.id,
+                        role=role,
+                        sequence=seq,
+                        status=ReviewStepStatus.APPROVED,
+                        reviewer_user_id=reviewer.id,
+                        decision=ReviewStepDecision.APPROVE,
+                        decided_at=decided_ts,
+                    )
+                )
+        db.flush()
+        changed = True
+
+    if changed and commit:
+        db.commit()
+        print("Backfilled missing mandatory role approvals on seeded APPROVED cycles.")
 
 
 def _ensure_cc07_supplier_seed(db: Session) -> None:

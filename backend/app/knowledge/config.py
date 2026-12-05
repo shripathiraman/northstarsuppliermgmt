@@ -26,7 +26,7 @@ class KnowledgeSettings(BaseSettings):
 
     # T4b optional answer generation (Groq)
     answer_provider: Literal["extractive", "groq"] = "extractive"
-    groq_api_key: str = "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"
+    groq_api_key: str = ""  # set GROQ_API_KEY in backend/.env; never commit it
     groq_model: str = "openai/gpt-oss-120b"
 
 

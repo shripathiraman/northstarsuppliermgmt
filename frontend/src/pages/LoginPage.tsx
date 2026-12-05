@@ -131,7 +131,6 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
                   }),
                 )
               }
-              placeholder="meera.iyer@northstar.test"
               className={getFieldInputClass(
                 Boolean(emailError),
                 "mt-1.5 h-10.5 w-full rounded-sm border bg-(--color-card) px-3 text-sm text-(--color-foreground) placeholder:text-(--color-muted-foreground) focus:outline-2 focus:outline-offset-0",
@@ -167,7 +166,6 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
               onBlur={() =>
                 setPasswordError(validateRequiredField(password, "Password"))
               }
-              placeholder="••••••••••••"
               className={getFieldInputClass(
                 Boolean(passwordError),
                 "mt-1.5 h-10.5 w-full rounded-sm border bg-(--color-card) px-3 text-sm text-(--color-foreground) placeholder:text-(--color-muted-foreground) focus:outline-2 focus:outline-offset-0",

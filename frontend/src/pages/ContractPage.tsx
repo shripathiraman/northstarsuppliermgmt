@@ -14,6 +14,7 @@ import {
   ListChecks,
   Lock,
   Pencil,
+  RefreshCw,
   ShieldAlert,
   SquarePen,
   Upload,
@@ -304,6 +305,21 @@ export function ContractPage({
           : null
       : null;
 
+  // Header shortcut into the existing renewal flow (same rules as the Review cycle panel).
+  const canManageCycle =
+    contract.owner.id === currentUser.id ||
+    currentUser.role === "PROCUREMENT" ||
+    currentUser.role === "ADMIN";
+  const noActiveCycle =
+    !contract.current_cycle ||
+    contract.current_cycle.status === "APPROVED" ||
+    contract.current_cycle.status === "REJECTED";
+  const showStartRenewal =
+    canManageCycle &&
+    noActiveCycle &&
+    (contract.bucket === "AT_RISK" || contract.bucket === "DUE_SOON") &&
+    ["APPROVED", "SIGNED", "ACTIVE"].includes(contract.status);
+
   const uploadBlockedByStatus =
     ["SIGNED", "ACTIVE", "TERMINATED"].includes(contract.status) &&
     !allowUploadDuringCycle;
@@ -387,6 +403,22 @@ export function ContractPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {showStartRenewal && (
+              <button
+                type="button"
+                disabled={isBlockedSupplier}
+                title={
+                  isBlockedSupplier
+                    ? "Supplier is blocked – renewals are disabled"
+                    : "Open a renewal review cycle"
+                }
+                onClick={() => onOpenCycle("RENEWAL")}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm bg-(--color-primary) px-3.5 text-xs font-semibold text-(--color-on-primary) hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Start renewal
+              </button>
+            )}
             {onContinueSetup && contract.setup_incomplete && (
               <button
                 type="button"

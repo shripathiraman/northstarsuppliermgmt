@@ -49,7 +49,6 @@ import { UploadVersionModal } from "../components/contracts/UploadVersionModal";
 import { NotificationBell } from "../components/layout/NotificationBell";
 import { ProfileMenu } from "../components/layout/ProfileMenu";
 import { SearchBar } from "../components/common/SearchBar";
-import { AskPanel } from "../components/knowledge/AskPanel";
 import { Sidebar, type WorkspaceView } from "../components/layout/Sidebar";
 import { StatusTiles } from "../components/common/StatusTiles";
 import { SuppliersView } from "../components/suppliers/SuppliersView";
@@ -795,12 +794,6 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                     Ask about this contract
                   </button>
                 </div>
-                <AskPanel
-                  contractId={detailQuery.data.id}
-                  contractRef={detailQuery.data.contract_ref}
-                  compact
-                  onOpenCitation={(cit) => setAskCitation(cit)}
-                />
               </div>
             )}
           </div>

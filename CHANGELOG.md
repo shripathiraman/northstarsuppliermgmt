@@ -4,6 +4,21 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
+## [Unreleased] – Demo readiness fixes – 2026-12-05
+
+### Added
+- Contract header **Start renewal** button for At risk / Due soon contracts (Owner, Procurement, Admin; disabled when the supplier is blocked); opens the existing renewal review cycle dialog (`AC-17.9`, 3 tests).
+
+### Changed
+- Seed: approved cycles for NS-2026-0005 (Legal) and NS-2026-0008 (Legal, Finance, Security) now carry every mandatory approval; `_ensure_approved_cycles_complete` backfills an existing database. Visibility counts in `test_auth_and_visibility.py` updated accordingly.
+- Login form: removed placeholder values that looked like pre-filled credentials.
+- Overview KPI titles shortened to "Active" and "In review".
+- Contract page: the inline compact Ask panel is removed; the "Ask about this contract" button (scoped assistant) stays.
+- `10-Real-Simulated-Backlog.md`: dated 5 Dec 2026, test counts refreshed, RAG / MCP / chatbot and other shipped items moved from Backlog to Real.
+
+### Security
+- `GROQ_API_KEY` no longer has a hard-coded default in `app/knowledge/config.py`; it is read from `backend/.env` only. Pytest pins `ANSWER_PROVIDER=extractive` so the suite never calls Groq.
+
 ## [Unreleased] – CC-12 Portfolio overview dashboard (Phase 1) – 2026-12-05
 
 Spec: [docs/specs/CC-12-portfolio-dashboard.md](docs/specs/CC-12-portfolio-dashboard.md) · Decision: [ADR-0019](docs/adr/0019-portfolio-overview-dashboard.md).

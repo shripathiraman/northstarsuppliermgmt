@@ -2,6 +2,8 @@
 
 Overrides and extends `design-system/northstar/MASTER.md` for `/ask` and the contract-scoped "Ask about this contract" panel.
 
+> **Contract page (5 Dec 2026):** the inline compact Ask panel is no longer rendered on the contract page; the "Ask about this contract" card keeps its button, which opens Northstar Assistant scoped to the contract.
+
 ## Layout & Components
 
 - **Container:** `max-w-4xl`, `p-4 sm:p-6`, card surface `--color-card` with `1px` `--color-border`.

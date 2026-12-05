@@ -56,7 +56,7 @@ unless stated.
 | S14 | Simulated Email Log | Paged table of simulated emails (own; Admin all visible); Run reminders for Procurement/Admin | US-12 | AC-12.8 | [email-log.md](../design-system/northstar/pages/email-log.md) |
 | S15 | Unified Review Cycle panel | Purpose/round/status badges, disabled Submit gate with blocking reasons, sequential step progress, Delegation, Resubmit, Renewal outcome & notice proof, Round history | US-16 | AC-16.1, AC-16.33–16.35, AC-16.41–16.44 | [review-cycle.md](../design-system/northstar/pages/review-cycle.md) |
 | S16 | Reviewer screen (`ReviewPanelModal`) | Document link, What changed diff vs baseline, Key terms card (`uplift`, `auto_renewal`), role checklist, Approve / Return / 2-step Reject, current-round `Recorded:` state, Admin read-only | US-16 | AC-16.5, AC-16.36–16.40 | [review-cycle.md](../design-system/northstar/pages/review-cycle.md) |
-| S17 | Portfolio overview (`/overview`, CC-12) | Where the visible portfolio stands: 6 KPI cards (Live value per currency, Active, Notice ≤ 90 days, At risk, Awaiting me, Open review cycles) + top-8 Needs action; every clickable figure opens the Workspace list or contract page | US-23 | AC-23.1, AC-23.12–23.16 | [overview.md](../design-system/northstar/pages/overview.md) |
+| S17 | Portfolio overview (`/overview`, CC-12) | Where the visible portfolio stands: 6 KPI cards (Live value per currency, Active, Notice ≤ 90 days, At risk, Awaiting me, In review) + top-8 Needs action; every clickable figure opens the Workspace list or contract page | US-23 | AC-23.1, AC-23.12–23.16 | [overview.md](../design-system/northstar/pages/overview.md) |
 
 ### S2 · Workspace – layout
 
@@ -75,8 +75,8 @@ unless stated.
 - **KPI row:** 1 column @375, 2 @768, 3 @1024, 6 @≥1280 (so 6 at 1440). Live value lists one line per currency (largest
   first) plus "+ n without value"; never a combined total. **Notice ≤ 90 days is display-only** (plain card, no button)
   because no Workspace filter matches that exact set (PO amendment, 5 Dec 2026).
-- **Click targets:** Live value → Workspace `status = ACTIVE, SIGNED`; Active contracts → `status = ACTIVE`; At risk /
-  Awaiting me → that tile bucket active; Open review cycles → `status = IN_REVIEW`; "View all" → sorted by notice
+- **Click targets:** Live value → Workspace `status = ACTIVE, SIGNED`; Active → `status = ACTIVE`; At risk /
+  Awaiting me → that tile bucket active; In review → `status = IN_REVIEW`; "View all" → sorted by notice
   deadline ascending; Needs action row → `/contracts/:id`.
 - **Needs action:** up to 8 rows (Contract ref + title, Supplier, Owner, Notice deadline, Days left, Reason chip);
   header shows "n of total". Below 768 px each row stacks with inline labels.

@@ -169,9 +169,9 @@ describe("Portfolio overview (CC-12)", () => {
     );
   });
 
-  it("AC-23.12 Open review cycles opens the Workspace filtered to In review", async () => {
+  it("AC-23.12 In review opens the Workspace filtered to In review", async () => {
     renderAt("/overview");
-    await userEvent.click(await (await keyFigures()).findByRole("button", { name: /Open review cycles/ }));
+    await userEvent.click(await (await keyFigures()).findByRole("button", { name: /^In review/ }));
     expect(window.location.pathname).toBe("/workspace");
     expect(window.location.search).toContain("IN_REVIEW");
     await waitFor(() =>
@@ -225,7 +225,7 @@ describe("Portfolio overview (CC-12)", () => {
     expect(await screen.findByText("No contracts visible to you yet")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     const figures = await keyFigures();
-    expect(figures.getByRole("button", { name: /Active contracts/ })).toHaveTextContent("0");
+    expect(figures.getByRole("button", { name: /^Active/ })).toHaveTextContent("0");
     expect(figures.getByRole("button", { name: /At risk/ })).toHaveTextContent("0");
     expect(screen.getByText("Nothing needs action right now.")).toBeInTheDocument();
   });
@@ -240,7 +240,7 @@ describe("Portfolio overview (CC-12)", () => {
     expect(alert).toHaveTextContent("Overview unavailable – Retry");
     await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
 
-    expect(await (await keyFigures()).findByRole("button", { name: /Active contracts/ })).toHaveTextContent(
+    expect(await (await keyFigures()).findByRole("button", { name: /^Active/ })).toHaveTextContent(
       "5",
     );
     expect(api.getDashboardSummary).toHaveBeenCalledTimes(2);
