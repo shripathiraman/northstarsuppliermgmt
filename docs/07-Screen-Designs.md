@@ -57,6 +57,7 @@ unless stated.
 | S15 | Unified Review Cycle panel | Purpose/round/status badges, disabled Submit gate with blocking reasons, sequential step progress, Delegation, Resubmit, Renewal outcome & notice proof, Round history | US-16 | AC-16.1, AC-16.33–16.35, AC-16.41–16.44 | [review-cycle.md](../design-system/northstar/pages/review-cycle.md) |
 | S16 | Reviewer screen (`ReviewPanelModal`) | Document link, What changed diff vs baseline, Key terms card (`uplift`, `auto_renewal`), role checklist, Approve / Return / 2-step Reject, current-round `Recorded:` state, Admin read-only | US-16 | AC-16.5, AC-16.36–16.40 | [review-cycle.md](../design-system/northstar/pages/review-cycle.md) |
 | S17 | Portfolio overview (`/overview`, CC-12) | Where the visible portfolio stands: 6 KPI cards (Live value per currency, Active, Notice ≤ 90 days, At risk, Awaiting me, In review) + top-8 Needs action; every clickable figure opens the Workspace list or contract page | US-23 | AC-23.1, AC-23.12–23.16 | [overview.md](../design-system/northstar/pages/overview.md) |
+| S18 | Northstar Assistant panel (CC-11, CC-13) | Floating panel with scope chip; suggested prompts follow the contract scope; contract card shows supplier, status, notice deadline, days to notice | US-22 | AC-22.1, AC-22.15–22.19 | [ask.md](../design-system/northstar/pages/ask.md) |
 
 ### S2 · Workspace – layout
 

@@ -45,8 +45,15 @@
 
 | ID | Status | Commit | Notes |
 |---|---|---|---|
-| T1 | Not started | | |
-| T2 | Not started | | |
-| T3 | Not started | | |
-| T4 | Not started | | |
-| T5 | Not started | | |
+| T1 | Done | `f5201ff` | AC-22.16 test red (no "Active"), then card fixed; status via `formatContractStatus`, date via `formatDate`. |
+| T2 | Done | `071386e` | AC-22.17 clause test red, plain-lookup test green before and after. `_DOC_CLAUSE_HINT_RE` renamed `DOC_CLAUSE_HINT_RE` so `router_groq` can import it. |
+| T3 | Done | `b9c12a8` | AC-22.18 red, AC-22.19 green before and after. `contractScopedPrompts(ref)`; panel passes the chip label for contract scope only. |
+| T4 | Done | `f8cd5fc` | See deviation below. |
+| T5 | Done | `docs(CC-13 T5)` commit | 03 (AC-22.16–22.19 + US-22 matrix row), 07 (S18), `pages/ask.md`, 09, CHANGELOG, README counts. |
+
+**Deviations from this spec**
+- T4: a single `findByText` timeout (D4) was not enough. With it, a different `WorkspacePage` test timed out at the default 1 s; that also happened without any CC-13 change. `asyncUtilTimeout` is raised to 5000 ms for all tests in `src/test/setup.ts` instead. No assertion was removed or weakened; two consecutive full runs passed.
+- No change to `docs/openapi.yaml`, 04, Postman, 05, 06, 08 or 10: no endpoint, schema, table, flow or module changed. Tool descriptions are only sent to Groq.
+
+**Verification** (5 Dec 2026)
+- `ruff check app tests seed.py scripts mcp_server` ✅ · `pytest` ✅ 186 passed (184 + 2) · `npm run typecheck` ✅ · `npm run lint` ✅ · `npm test` ✅ 135 passed / 24 files (132 + 3), twice in a row · `npm run build` ✅.

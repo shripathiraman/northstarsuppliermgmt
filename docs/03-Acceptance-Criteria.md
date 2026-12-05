@@ -2482,6 +2482,7 @@ Every notification below is written twice in one transaction: an in-app row in `
 | US-12 Notifications & email log | 12.1–12.5, 12.7, 12.8 | – | 12.3 (dedupe), 12.4 (ISO week) | 12.6, 12.8, 12.9 | – |
 | US-13 Renewal workflow & review UI | 13.1, 13.4, 13.7, 13.8, 13.9, 13.12, 13.14, 13.15 | 13.3, 13.4, 13.5, 13.12 | 13.2, 13.5, 13.6, 13.8, 13.10, 13.13 | 13.3, 13.5, 13.6, 13.7, 13.8, 13.11 | – |
 | US-16 Unified ReviewCycle (CC-06) | 16.1, 16.5, 16.13, 16.24, 16.28, 16.30, 16.33–16.44 | 16.1, 16.5, 16.13, 16.33, 16.37 | 16.13, 16.24, 16.35, 16.39 | 16.5, 16.12, 16.24, 16.42 | – |
+| US-22 Northstar Assistant (CC-11, CC-13) | 22.1, 22.2, 22.4, 22.6, 22.8, 22.13–22.19 | – | 22.14 | 22.3, 22.5, 22.7, 22.9–22.12 | 22.15 |
 | US-23 Portfolio overview (CC-12) | 23.1, 23.6–23.10, 23.12, 23.13 | 23.2 | 23.14, 23.15 | 23.3, 23.4, 23.5, 23.11 | 23.16 |
 | US-X Cross-cutting | – | X.3, X.4 | X.1, X.2, X.5 | – | X.6–X.10 |
 
@@ -2617,6 +2618,10 @@ Every notification below is written twice in one transaction: an in-app row in `
 - **AC-22.13 [UI] (P)** Conversation state lives in browser memory only and clears on `"New chat"`, sign-out, or reload.
 - **AC-22.14 [API/UI] (P)** Ambiguous contract/supplier lookups return up to 5 visible candidates; clicking one re-queries with its exact ref/code.
 - **AC-22.15 [UI] (P)** Panel works at 375–1440 px, keyboard-only, `prefers-reduced-motion`, and announces newest answers via `aria-live="polite"`.
+- **AC-22.16 [UI] (P)** (CC-13) The contract card shows Supplier, Status, Notice deadline and Days to notice from the `get_contract` result; it never shows placeholder Owner/Expiry fields.
+- **AC-22.17 [API] (P)** (CC-13) When `GroqRouter` picks `get_contract` for a clause question (e.g. `"What is the notice period for NS-2026-0001?"`), the turn routes to `search_documents` with the standalone question; a plain lookup (`"Show contract NS-2026-0001"`) still routes to `get_contract`.
+- **AC-22.18 [UI] (P)** (CC-13) With a contract scope chip active, suggested prompts name that contract's ref and none names another contract.
+- **AC-22.19 [UI] (P)** (CC-13) Without a scope, the existing four suggestions are shown.
 
 ---
 

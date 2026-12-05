@@ -4,7 +4,16 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
-## [Unreleased] – Demo readiness fixes – 2026-12-05
+## [Unreleased] – CC-13 Assistant demo fixes – 2026-12-05
+
+Spec: [docs/specs/CC-13-assistant-demo-fixes.md](docs/specs/CC-13-assistant-demo-fixes.md).
+
+### Fixed
+- Assistant contract card showed `Owner: –` and `Expiry: –` for every contract; it now shows supplier, status, notice deadline and days to notice, the fields `get_contract` returns (`AC-22.16`).
+- With Groq on, "What is the notice period for NS-2026-0001?" returned only a contract card; clause questions now go to document search, as the rules router already did (`AC-22.17`).
+- A contract-scoped assistant panel suggested questions about NS-2026-0001; suggestions now name the scoped contract (`AC-22.18`, `AC-22.19`).
+- Flaky `WorkspacePage` tests in a full `npm test` run: Testing Library async queries wait up to 5 s (`setup.ts`); no assertion changed.
+
 
 ### Added
 - Contract header **Start renewal** button for At risk / Due soon contracts (Owner, Procurement, Admin; disabled when the supplier is blocked); opens the existing renewal review cycle dialog (`AC-17.9`, 3 tests).
