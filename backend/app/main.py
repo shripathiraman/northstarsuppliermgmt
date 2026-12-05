@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.auth.router import router as auth_router
 from app.contracts.router import router as contracts_router
 from app.contracts.versions_router import router as versions_router
+from app.core.audit import AuditClientMiddleware
 from app.core.config import get_core_settings
 from app.core.exceptions import register_exception_handlers
 from app.documents.router import router as documents_router
@@ -34,6 +35,7 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
     )
 
+    app.add_middleware(AuditClientMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],

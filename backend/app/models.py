@@ -18,6 +18,7 @@ from app.core.enums import (
     DocumentStatus,
     DocumentType,
     ExtractionStatus,
+    IngestStatus,
     NoticeMethod,
     RenewalDecision,
     ReviewCyclePurpose,
@@ -31,6 +32,7 @@ from app.core.enums import (
     VersionStatus,
 )
 from app.documents.models import Document, DocumentFile, DocumentText, DocumentVersion
+from app.knowledge.models import DocumentChunk
 from app.notifications.models import EmailLog, Notification
 from app.reviews.models import ReviewCycle, ReviewRoundEvent, ReviewStep
 from app.suppliers.models import Supplier
@@ -47,6 +49,7 @@ __all__ = [
     "ContractVersion",
     "ContractVersionFile",
     "Document",
+    "DocumentChunk",
     "DocumentFile",
     "DocumentOwnerType",
     "DocumentSourceKind",
@@ -57,6 +60,7 @@ __all__ = [
     "EmailLog",
     "ExtractionStatus",
     "IdempotencyKey",
+    "IngestStatus",
     "NoticeMethod",
     "Notification",
     "RenewalDecision",

@@ -1,6 +1,7 @@
 """Append-only audit trail model, recording helpers, and activity-feed formatting."""
 
 import uuid
+from contextvars import ContextVar
 from datetime import datetime
 from typing import Any
 
@@ -8,10 +9,26 @@ from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, desc, func, te
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
 
 from app.core.database import Base
 from app.core.enums import AuditAction
 from app.users.models import User
+
+audit_client_var: ContextVar[str | None] = ContextVar("audit_client", default=None)
+
+
+class AuditClientMiddleware(BaseHTTPMiddleware):
+    """Capture X-Northstar-Client header (e.g. 'mcp') into a request-scoped context var."""
+
+    async def dispatch(self, request: Request, call_next):
+        header_val = (request.headers.get("X-Northstar-Client") or "").strip().lower()
+        token = audit_client_var.set("mcp" if header_val == "mcp" else None)
+        try:
+            return await call_next(request)
+        finally:
+            audit_client_var.reset(token)
 
 
 class AuditEvent(Base):
@@ -62,6 +79,11 @@ def record_audit_event(
     details: dict[str, Any] | None = None,
 ) -> AuditEvent:
     """Add an append-only audit_events row to the current transaction."""
+    merged_details = dict(details) if details else {}
+    client = audit_client_var.get()
+    if client and "client" not in merged_details:
+        merged_details["client"] = client
+
     event = AuditEvent(
         entity_type=entity_type,
         entity_id=entity_id,
@@ -69,7 +91,7 @@ def record_audit_event(
         action=action,
         actor_user_id=actor_user_id,
         occurred_at=func.clock_timestamp(),
-        details=details or {},
+        details=merged_details,
     )
     db.add(event)
     return event
@@ -307,6 +329,12 @@ _ACTIVITY_FORMATTERS: dict[AuditAction, Any] = {
     AuditAction.SUPPLIER_RISK_UPDATED: _format_supplier_risk_updated,
     AuditAction.CONTRACTS_EXPORTED: lambda d: _format_with_key(
         "Contracts exported ({val} rows)", "row_count", "Contracts exported", d
+    ),
+    AuditAction.RAG_QUERY: lambda d: _format_with_key(
+        "Knowledge query ({val} citations)", "result_count", "Knowledge query", d
+    ),
+    AuditAction.MCP_ACTION_CONFIRMED: lambda d: _format_with_key(
+        "MCP action confirmed ({val})", "tool", "MCP action confirmed", d
     ),
 }
 

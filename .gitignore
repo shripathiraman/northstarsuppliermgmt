@@ -20,3 +20,4 @@ frontend/.vite/
 .claude/settings.local.json
 
 tasks/
+backend/.cache/

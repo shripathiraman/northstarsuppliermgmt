@@ -128,6 +128,9 @@ class AuditAction(StrEnum):
     DOCUMENT_ARCHIVED = "DOCUMENT_ARCHIVED"
     DOCUMENT_SEARCHED = "DOCUMENT_SEARCHED"
     TEXT_EXTRACTED = "TEXT_EXTRACTED"
+    # CC-10 RAG & MCP
+    RAG_QUERY = "RAG_QUERY"
+    MCP_ACTION_CONFIRMED = "MCP_ACTION_CONFIRMED"
 
 
 class RenewalCaseStatus(StrEnum):
@@ -312,3 +315,12 @@ class DocumentSourceKind(StrEnum):
 
     CONTRACT_VERSION = "CONTRACT_VERSION"
     DOCUMENT_VERSION = "DOCUMENT_VERSION"
+
+
+class IngestStatus(StrEnum):
+    """Chunking and embedding ingestion state for a document or contract version."""
+
+    PENDING = "PENDING"
+    INDEXED = "INDEXED"
+    FAILED = "FAILED"
+    SKIPPED = "SKIPPED"

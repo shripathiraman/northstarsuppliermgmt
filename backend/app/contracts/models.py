@@ -32,6 +32,7 @@ from app.core.enums import (
     ContractStatus,
     ContractType,
     ExtractionStatus,
+    IngestStatus,
     VersionStatus,
 )
 
@@ -194,6 +195,13 @@ class ContractVersion(Base):
         server_default=text("'PENDING'"),
     )
     extraction_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    ingest_status: Mapped[IngestStatus] = mapped_column(
+        Enum(IngestStatus, name="ingest_status", schema="northstar", create_type=False),
+        nullable=False,
+        default=IngestStatus.PENDING,
+        server_default=text("'PENDING'"),
+    )
+    ingest_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     contract = relationship("Contract", back_populates="versions")
     uploader = relationship("User", foreign_keys=[uploaded_by])
