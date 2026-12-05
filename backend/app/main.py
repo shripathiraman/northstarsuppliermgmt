@@ -13,6 +13,7 @@ from app.contracts.versions_router import router as versions_router
 from app.core.audit import AuditClientMiddleware
 from app.core.config import get_core_settings
 from app.core.exceptions import register_exception_handlers
+from app.dashboard.router import router as dashboard_router
 from app.documents.router import router as documents_router
 from app.knowledge.router import router as knowledge_router
 from app.notifications.router import email_log_router
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router, prefix=prefix)
     app.include_router(admin_users_router, prefix=prefix)
     app.include_router(workspace_router, prefix=prefix)
+    app.include_router(dashboard_router, prefix=prefix)
     app.include_router(suppliers_router, prefix=prefix)
     app.include_router(erp_router, prefix=prefix)
     app.include_router(contracts_router, prefix=prefix)

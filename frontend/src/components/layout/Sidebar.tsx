@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 export type WorkspaceView =
+  | "overview"
   | "workspace"
   | "ask"
   | "create-contract"

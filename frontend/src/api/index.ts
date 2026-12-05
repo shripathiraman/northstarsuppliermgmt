@@ -2,6 +2,7 @@ export * from "./assistant";
 export * from "./auth";
 export * from "./client";
 export * from "./contracts";
+export * from "./dashboard";
 export * from "./documents";
 export * from "./knowledge";
 export * from "./notifications";
