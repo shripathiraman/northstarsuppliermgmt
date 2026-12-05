@@ -16,6 +16,7 @@ import {
   type BucketFilter,
   type ContractDetail as ContractDetailModel,
   type ContractListItem,
+  type RagCitation,
   type ReviewCycle,
   type ReviewCyclePurpose,
   type ReviewStep,
@@ -39,6 +40,7 @@ import { UploadVersionModal } from "../components/contracts/UploadVersionModal";
 import { NotificationBell } from "../components/layout/NotificationBell";
 import { ProfileMenu } from "../components/layout/ProfileMenu";
 import { SearchBar } from "../components/common/SearchBar";
+import { AskPanel } from "../components/knowledge/AskPanel";
 import { Sidebar, type WorkspaceView } from "../components/layout/Sidebar";
 import { StatusTiles } from "../components/common/StatusTiles";
 import { SuppliersView } from "../components/suppliers/SuppliersView";
@@ -50,6 +52,7 @@ import {
   type ContractFilterState,
 } from "../components/contracts/ContractListFilters";
 import { EmailLogPage } from "./EmailLogPage";
+import { AskNorthstarPage } from "./AskNorthstarPage";
 import { ContractPage } from "./ContractPage";
 import { DocumentsPage } from "./DocumentsPage";
 import { SupplierPage } from "./SupplierPage";
@@ -160,6 +163,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     null,
   );
   const [viewerVersionId, setViewerVersionId] = useState<string | null>(null);
+  const [askCitation, setAskCitation] = useState<RagCitation | null>(null);
   const [maintenanceDialog, setMaintenanceDialog] = useState<
     | "edit"
     | "upload"
@@ -602,7 +606,19 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 setMaintenanceDialog("record-notice");
               }}
             />
+            {detailQuery.data && (
+              <div className="mt-6">
+                <AskPanel
+                  contractId={detailQuery.data.id}
+                  contractRef={detailQuery.data.contract_ref}
+                  compact
+                  onOpenCitation={(cit) => setAskCitation(cit)}
+                />
+              </div>
+            )}
           </div>
+        ) : activeView === "ask" ? (
+          <AskNorthstarPage />
         ) : activeView === "documents" ? (
           <DocumentsPage currentUser={user} />
         ) : activeView === "email-log" ? (
@@ -876,6 +892,27 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           currentVersionId={detailQuery.data.current_version?.id ?? null}
           initialVersionId={viewerVersionId}
           onClose={() => setViewerVersionId(null)}
+        />
+      )}
+
+      {askCitation && (
+        <DocumentViewer
+          contractId={
+            askCitation.source_kind === "CONTRACT_VERSION"
+              ? askCitation.contract_id ?? undefined
+              : undefined
+          }
+          documentId={
+            askCitation.source_kind === "DOCUMENT_VERSION"
+              ? askCitation.document_id ?? undefined
+              : undefined
+          }
+          contractTitle={askCitation.title}
+          contractRef={askCitation.contract_ref ?? askCitation.owner_label}
+          currentVersionId={askCitation.version_id}
+          initialVersionId={askCitation.version_id}
+          initialPage={askCitation.page_no}
+          onClose={() => setAskCitation(null)}
         />
       )}
     </div>

@@ -26,6 +26,7 @@ interface DocumentViewerProps {
   contractRef: string;
   currentVersionId: string | null;
   initialVersionId: string;
+  initialPage?: number | null;
   onClose: () => void;
 }
 
@@ -87,6 +88,7 @@ export function DocumentViewer({
   contractRef,
   currentVersionId,
   initialVersionId,
+  initialPage,
   onClose,
 }: DocumentViewerProps) {
   const queryClient = useQueryClient();
@@ -171,9 +173,11 @@ export function DocumentViewer({
 
         if (contentType.includes(PDF_MIME)) {
           objectUrl = URL.createObjectURL(blob);
+          const pageSuffix =
+            initialPage && initialPage > 0 ? `#page=${initialPage}` : "";
           setFileState({
             loading: false,
-            pdfUrl: objectUrl,
+            pdfUrl: `${objectUrl}${pageSuffix}`,
             docxHtml: null,
             docxFallbackMessage: null,
             downloadBlob: blob,
@@ -232,7 +236,7 @@ export function DocumentViewer({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [contractId, documentId, selectedVersionId, queryClient]);
+  }, [contractId, documentId, initialPage, selectedVersionId, queryClient]);
 
   const isSupersededSelection =
     selectedVersion !== undefined &&

@@ -2,6 +2,7 @@ import type { WorkspaceView } from "../components/layout/Sidebar";
 
 export const VIEW_PATHS: Record<WorkspaceView, string> = {
   workspace: "/workspace",
+  ask: "/ask",
   "create-contract": "/contracts/new",
   suppliers: "/suppliers",
   documents: "/documents",
@@ -11,6 +12,7 @@ export const VIEW_PATHS: Record<WorkspaceView, string> = {
 
 const PATH_TO_VIEW: Record<string, WorkspaceView> = {
   "/workspace": "workspace",
+  "/ask": "ask",
   "/contracts/new": "create-contract",
   "/suppliers": "suppliers",
   "/documents": "documents",

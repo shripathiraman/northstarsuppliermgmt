@@ -6,11 +6,13 @@ import {
   Mail,
   PanelLeftClose,
   PanelLeftOpen,
+  Sparkles,
   Users,
 } from "lucide-react";
 
 export type WorkspaceView =
   | "workspace"
+  | "ask"
   | "create-contract"
   | "suppliers"
   | "documents"
@@ -36,6 +38,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: "workspace", label: "Workspace", icon: LayoutDashboard },
+  { id: "ask", label: "Ask Northstar", icon: Sparkles },
   {
     id: "create-contract",
     label: "Contract Creation",
