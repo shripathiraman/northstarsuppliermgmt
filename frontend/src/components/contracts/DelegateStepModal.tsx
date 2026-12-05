@@ -3,7 +3,7 @@ import { AlertTriangle, UserCheck } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import {
   delegateReviewStep,
-  fetchUsers,
+  fetchUserLookup,
   withRequestConcurrency,
   type ContractDetail,
   type ReviewCycle,
@@ -28,7 +28,7 @@ export function DelegateStepModal({
   onClose,
   onDelegated,
 }: DelegateStepModalProps) {
-  const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => fetchUsers() });
+  const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => fetchUserLookup() });
   const assignedIds = useMemo(
     () => new Set(cycle.steps.map((s) => s.reviewer_user_id)),
     [cycle.steps],
@@ -124,7 +124,7 @@ export function DelegateStepModal({
             <option value="">Select colleague...</option>
             {eligibleDelegatees.map((u) => (
               <option key={u.id} value={u.id}>
-                {u.full_name} ({u.email})
+                {u.department ? `${u.full_name} (${u.department})` : u.full_name}
               </option>
             ))}
           </select>

@@ -82,7 +82,7 @@ function withQuery(ui: ReactNode) {
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(api, "fetchSuppliers").mockResolvedValue({ items: [APEX], page: 1, size: 100, total: 1 });
-  vi.spyOn(api, "fetchUsers").mockResolvedValue([DANIEL, KAVYA]);
+  vi.spyOn(api, "fetchUserLookup").mockResolvedValue([DANIEL, KAVYA]);
   vi.spyOn(api, "fetchDuplicateCandidates").mockResolvedValue([]);
 });
 

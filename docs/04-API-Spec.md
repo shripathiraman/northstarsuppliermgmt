@@ -31,7 +31,7 @@ Headers: **IM** = `If-Match` required, **IM?** = `If-Match` optional, **IK** = `
 |---|---|---|---|---|---|
 | POST | `/auth/login` | Sign in → JWT; audited `LOGIN`; 5 attempts/min per email and per client IP → `429 RATE_LIMITED` (CC-14) | public | – | US-1, US-24 |
 | GET | `/auth/me` | Current user | any | – | US-1 |
-| GET | `/users?role=` | Active users, to pick owners and approvers | any | – | US-8, US-10 |
+| GET | `/users/lookup?role=` | Active users as `{id, full_name, role, department}` (no email), to pick owners, steps and delegates. Replaces `GET /users` (CC-15) | any | – | US-8, US-10, US-11 |
 | GET | `/admin/users?q=&role=&active=&page=&size=` | List / search users, including inactive | ADMIN | – | US-11 |
 | POST | `/admin/users` | Create user; audited `USER_CREATED` (no password logged) | ADMIN | IK | US-11 |
 | GET | `/admin/users/{user_id}` | One user | ADMIN | – | US-11 |

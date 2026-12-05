@@ -3,7 +3,7 @@ import { AlertTriangle, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import {
   assignReviewSteps,
-  fetchUsers,
+  fetchUserLookup,
   withRequestConcurrency,
   type ApproverRole,
   type ContractDetail,
@@ -40,7 +40,7 @@ export function AssignStepsModal({
   onSaved,
   onReload,
 }: AssignStepsModalProps) {
-  const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => fetchUsers() });
+  const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => fetchUserLookup() });
   const suggestedDueDate = readiness?.suggested_due_date ?? "";
   const requiredRoles = readiness?.required_roles ?? ["LEGAL"];
 

@@ -7,7 +7,7 @@ import {
   fetchDuplicateCandidates,
   updateContract,
   fetchSuppliers,
-  fetchUsers,
+  fetchUserLookup,
   getLastResponseVersion,
   uploadContractVersion,
   withRequestConcurrency,
@@ -148,7 +148,7 @@ export function CreateContractWizard({
 
   const usersQuery = useQuery({
     queryKey: ["users"],
-    queryFn: () => fetchUsers(),
+    queryFn: () => fetchUserLookup(),
   });
 
   useEffect(() => {

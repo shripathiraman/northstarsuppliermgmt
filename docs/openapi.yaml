@@ -81,13 +81,13 @@ paths:
                 $ref: '#/components/schemas/UserSummary'
       security:
       - HTTPBearer: []
-  /api/v1/users:
+  /api/v1/users/lookup:
     get:
       tags:
       - Auth
-      summary: List Users
-      description: List active users (optionally filtered by role) for owner/approver selection.
-      operationId: list_users_api_v1_users_get
+      summary: Lookup Users
+      description: List active users (optionally by role) for owner, step and delegate pickers, without email.
+      operationId: lookup_users_api_v1_users_lookup_get
       security:
       - HTTPBearer: []
       parameters:
@@ -107,8 +107,8 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/UserSummary'
-                title: Response List Users Api V1 Users Get
+                  $ref: '#/components/schemas/UserLookupOut'
+                title: Response Lookup Users Api V1 Users Lookup Get
         '422':
           description: Validation Error
           content:
@@ -5976,6 +5976,29 @@ components:
       - created_at
       - updated_at
       title: UserDetailOut
+    UserLookupOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        full_name:
+          type: string
+          title: Full Name
+        role:
+          $ref: '#/components/schemas/UserRole'
+        department:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Department
+      type: object
+      required:
+      - id
+      - full_name
+      - role
+      title: UserLookupOut
+      description: Picker entry for owner, step and delegate selection. No email (CC-15 D3).
     UserRole:
       type: string
       enum:

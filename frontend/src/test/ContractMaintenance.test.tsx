@@ -164,7 +164,7 @@ function withQuery(ui: ReactNode) {
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.spyOn(api, "fetchUsers").mockResolvedValue([MEERA, DANIEL, KAVYA]);
+  vi.spyOn(api, "fetchUserLookup").mockResolvedValue([MEERA, DANIEL, KAVYA]);
 });
 
 describe("Contract detail maintenance actions", () => {
@@ -412,7 +412,7 @@ describe("AssignStepsModal", () => {
         onReload={vi.fn()}
       />,
     );
-    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
 
     await user.click(screen.getByRole("button", { name: "Add step" }));
     const userSelects = screen.getAllByLabelText("Reviewer");

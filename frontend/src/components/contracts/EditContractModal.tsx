@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Lock } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  fetchUsers,
+  fetchUserLookup,
   updateContract,
   withRequestConcurrency,
   type ContractDetail,
@@ -130,7 +130,7 @@ export function EditContractModal({
     (s) => s.status === "APPROVED" || s.status === "RETURNED",
   ).length;
 
-  const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => fetchUsers() });
+  const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => fetchUserLookup() });
   const userOptions = useMemo<SearchableSelectOption[]>(
     () =>
       (usersQuery.data ?? []).map((u) => ({

@@ -10,7 +10,7 @@ import {
   fetchContracts,
   fetchDueReviews,
   fetchSuppliers,
-  fetchUsers,
+  fetchUserLookup,
   fetchWorkspaceSummary,
   sendAssistantTurn,
   submitReviewCycle,
@@ -304,7 +304,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
 
   const filterUsersQuery = useQuery({
     queryKey: ["filter-owners"],
-    queryFn: () => fetchUsers(),
+    queryFn: () => fetchUserLookup(),
     enabled: activeView === "workspace",
   });
 
