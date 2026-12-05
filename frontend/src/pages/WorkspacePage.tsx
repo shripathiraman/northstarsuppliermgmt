@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { MessageSquare } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
   exportContractsCsv,
@@ -11,8 +12,10 @@ import {
   fetchSuppliers,
   fetchUsers,
   fetchWorkspaceSummary,
+  sendAssistantTurn,
   submitReviewCycle,
   withRequestConcurrency,
+  type AssistantScope,
   type BucketFilter,
   type ContractDetail as ContractDetailModel,
   type ContractListItem,
@@ -22,6 +25,12 @@ import {
   type ReviewStep,
   type UserSummary,
 } from "../api";
+import type { AssistantMessage } from "../components/assistant/AssistantConversation";
+import { AssistantLauncher } from "../components/assistant/AssistantLauncher";
+import {
+  AssistantPanel,
+  type ActiveScopeChip,
+} from "../components/assistant/AssistantPanel";
 import { ActivityFeed } from "../components/contracts/ActivityFeed";
 import { AssignStepsModal } from "../components/contracts/AssignStepsModal";
 import { ContractDetail } from "../components/contracts/ContractDetail";
@@ -164,6 +173,16 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   );
   const [viewerVersionId, setViewerVersionId] = useState<string | null>(null);
   const [askCitation, setAskCitation] = useState<RagCitation | null>(null);
+
+  // CC-11: browser-memory-only Northstar Assistant state (cleared on New chat, reload, or sign-out)
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([]);
+  const [assistantLoading, setAssistantLoading] = useState(false);
+  const [assistantError, setAssistantError] = useState<string | null>(null);
+  const [assistantLastRouter, setAssistantLastRouter] = useState<"groq" | "rules" | null>(null);
+  const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
+  const [clearedScopeKey, setClearedScopeKey] = useState<string | null>(null);
+  const launcherRef = useRef<HTMLButtonElement | null>(null);
   const [maintenanceDialog, setMaintenanceDialog] = useState<
     | "edit"
     | "upload"
@@ -370,6 +389,126 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     },
     enabled: activeContractId !== null,
   });
+
+  const activeScopeChip: ActiveScopeChip | null = useMemo(() => {
+    if (activeView === "contract-detail" && detailQuery.data) {
+      const key = `contract:${detailQuery.data.id}`;
+      if (clearedScopeKey === key) return null;
+      return {
+        scope: { type: "contract", id: detailQuery.data.id },
+        label: detailQuery.data.contract_ref,
+      };
+    }
+    if (activeView === "supplier-detail" && routeSupplierId) {
+      const key = `supplier:${routeSupplierId}`;
+      if (clearedScopeKey === key) return null;
+      return {
+        scope: { type: "supplier", id: routeSupplierId },
+        label: "Current supplier",
+      };
+    }
+    return null;
+  }, [activeView, detailQuery.data, routeSupplierId, clearedScopeKey]);
+
+  const handleCloseAssistant = useCallback(() => {
+    setAssistantOpen(false);
+    setTimeout(() => launcherRef.current?.focus(), 0);
+  }, []);
+
+  useEffect(() => {
+    function onGlobalKeyDown(e: globalThis.KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key === "/") {
+        e.preventDefault();
+        setAssistantOpen((prev) => {
+          const next = !prev;
+          if (!next) {
+            setTimeout(() => launcherRef.current?.focus(), 0);
+          }
+          return next;
+        });
+      }
+    }
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, []);
+
+  async function handleAssistantSend(questionText: string) {
+    const trimmed = questionText.trim();
+    if (!trimmed || assistantLoading) return;
+
+    const userMsgId = `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const priorUserQuestions = assistantMessages
+      .filter((m) => m.role === "user")
+      .map((m) => m.text);
+    const questionsPayload = [...priorUserQuestions, trimmed].slice(-6);
+
+    setAssistantMessages((prev) => [
+      ...prev,
+      { id: userMsgId, role: "user", text: trimmed },
+    ]);
+    setAssistantError(null);
+    setLastFailedQuestion(null);
+    setAssistantLoading(true);
+
+    try {
+      const scope: AssistantScope | null = activeScopeChip?.scope ?? null;
+      const resp = await sendAssistantTurn({
+        questions: questionsPayload,
+        scope,
+      });
+      setAssistantLastRouter(resp.router);
+      setAssistantMessages((prev) => {
+        const updated = prev.map((m) =>
+          m.id === userMsgId
+            ? { ...m, standaloneQuestion: resp.standalone_question }
+            : m,
+        );
+        return [
+          ...updated,
+          {
+            id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            role: "assistant",
+            text: resp.rag?.answer ?? resp.refusal?.message ?? "",
+            response: resp,
+          },
+        ];
+      });
+    } catch (err) {
+      setLastFailedQuestion(trimmed);
+      setAssistantError(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to reach Northstar Assistant right now.",
+      );
+    } finally {
+      setAssistantLoading(false);
+    }
+  }
+
+  function handleAssistantNewChat() {
+    setAssistantMessages([]);
+    setAssistantError(null);
+    setLastFailedQuestion(null);
+    setAssistantLastRouter(null);
+  }
+
+  function handleAssistantNavigatePath(path: string) {
+    const resolved = resolveRouteFromPath(path, { canWrite, isAdmin });
+    if (resolved.view === "contract-detail" && resolved.contractId) {
+      handleNavigateToContract(resolved.contractId);
+      return;
+    }
+    if (resolved.view === "supplier-detail" && resolved.supplierId) {
+      handleNavigateToSupplier(resolved.supplierId);
+      return;
+    }
+    if (
+      resolved.view !== "contract-detail" &&
+      resolved.view !== "supplier-detail"
+    ) {
+      handleSelectView(resolved.view);
+    }
+  }
 
   const readinessQuery = useQuery({
     queryKey: ["contract-readiness", activeContractId],
@@ -607,7 +746,28 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
               }}
             />
             {detailQuery.data && (
-              <div className="mt-6">
+              <div className="mt-6 space-y-4">
+                <div className="flex items-center justify-between rounded-sm border border-(--color-border) bg-(--color-card) px-4 py-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-(--color-foreground)">
+                      Ask about this contract
+                    </h3>
+                    <p className="text-xs text-(--color-muted-foreground)">
+                      Open Northstar Assistant scoped to {detailQuery.data.contract_ref}.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClearedScopeKey(null);
+                      setAssistantOpen(true);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm bg-(--color-accent) px-3 py-1.5 text-xs font-semibold text-(--color-on-accent) hover:opacity-90"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                    Ask about this contract
+                  </button>
+                </div>
                 <AskPanel
                   contractId={detailQuery.data.id}
                   contractRef={detailQuery.data.contract_ref}
@@ -618,7 +778,20 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
             )}
           </div>
         ) : activeView === "ask" ? (
-          <AskNorthstarPage />
+          <AskNorthstarPage
+            messages={assistantMessages}
+            loading={assistantLoading}
+            error={assistantError}
+            lastRouter={assistantLastRouter}
+            onNewChat={handleAssistantNewChat}
+            onSend={(q) => void handleAssistantSend(q)}
+            onRetry={() => {
+              if (lastFailedQuestion) void handleAssistantSend(lastFailedQuestion);
+            }}
+            onNavigateContract={handleNavigateToContract}
+            onNavigateSupplier={handleNavigateToSupplier}
+            onNavigatePath={handleAssistantNavigatePath}
+          />
         ) : activeView === "documents" ? (
           <DocumentsPage currentUser={user} />
         ) : activeView === "email-log" ? (
@@ -915,6 +1088,40 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           onClose={() => setAskCitation(null)}
         />
       )}
+
+      {activeView !== "ask" && (
+        <AssistantLauncher
+          open={assistantOpen}
+          buttonRef={launcherRef}
+          onClick={() => setAssistantOpen((prev) => !prev)}
+        />
+      )}
+
+      <AssistantPanel
+        open={assistantOpen && activeView !== "ask"}
+        messages={assistantMessages}
+        loading={assistantLoading}
+        error={assistantError}
+        lastRouter={assistantLastRouter}
+        activeScope={activeScopeChip}
+        onClearScope={() => {
+          if (activeScopeChip) {
+            setClearedScopeKey(
+              `${activeScopeChip.scope.type}:${activeScopeChip.scope.id}`,
+            );
+          }
+        }}
+        onClose={handleCloseAssistant}
+        onNewChat={handleAssistantNewChat}
+        onSend={(q) => void handleAssistantSend(q)}
+        onRetry={() => {
+          if (lastFailedQuestion) void handleAssistantSend(lastFailedQuestion);
+        }}
+        onOpenCitation={(cit) => setAskCitation(cit)}
+        onNavigateContract={handleNavigateToContract}
+        onNavigateSupplier={handleNavigateToSupplier}
+        onNavigatePath={handleAssistantNavigatePath}
+      />
     </div>
   );
 }
