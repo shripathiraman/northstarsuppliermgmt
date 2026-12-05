@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from sqlalchemy import and_, case, exists, func, literal, not_, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import aliased, joinedload, selectinload
 
 from app.auth.config import get_auth_settings
 from app.contracts.buckets import (
@@ -93,6 +93,120 @@ async def get_workspace_summary(db: AsyncSession, user: User, today: date) -> di
         "awaiting_me": int(row["awaiting_me"] or 0),
         "at_risk": int(row["at_risk"] or 0),
     }
+
+
+# --- CC-12 Portfolio overview aggregates (every query filtered by visibility_predicate) ---
+
+_LIVE_STATUSES = (ContractStatus.SIGNED, ContractStatus.ACTIVE)
+_OPEN_CYCLE_STATUSES = (ReviewCycleStatus.OPEN, ReviewCycleStatus.IN_REVIEW)
+
+
+def _sql_is_live(today: date):
+    """SIGNED or ACTIVE and not expired/terminated (CC-12 D3)."""
+    return and_(Contract.status.in_(_LIVE_STATUSES), not_(sql_is_expired(today)))
+
+
+async def get_dashboard_counts(db: AsyncSession, user: User, today: date) -> dict[str, int]:
+    """Count active, notice <= 90 days, live-without-value and open-review contracts (CC-12)."""
+    bucket_col = sql_bucket_expr(today)
+    open_cycle = exists(
+        select(literal(1))
+        .select_from(ReviewCycle)
+        .where(
+            ReviewCycle.contract_id == Contract.id,
+            ReviewCycle.status.in_(_OPEN_CYCLE_STATUSES),
+        )
+    )
+    stmt = select(
+        func.count()
+        .filter(Contract.status == ContractStatus.ACTIVE, not_(sql_is_expired(today)))
+        .label("active_contracts"),
+        func.count().filter(bucket_col.in_(("DUE_SOON", "AT_RISK"))).label("notice_90_days"),
+        # A value without a currency cannot be summed safely -> "without value" (PO, 5 Dec 2026).
+        func.count()
+        .filter(_sql_is_live(today), or_(Contract.value.is_(None), Contract.currency.is_(None)))
+        .label("live_without_value"),
+        func.count().filter(open_cycle).label("open_review_cycles"),
+    ).where(visibility_predicate(user))
+
+    row = (await db.execute(stmt)).mappings().one()
+    return {key: int(value or 0) for key, value in row.items()}
+
+
+async def get_live_value_by_currency(
+    db: AsyncSession, user: User, today: date
+) -> list[dict[str, object]]:
+    """Sum live contract values per currency, largest first (CC-12 D3). No FX conversion."""
+    amount = func.sum(Contract.value)
+    stmt = (
+        select(Contract.currency, amount.label("amount"), func.count().label("contracts"))
+        .where(
+            visibility_predicate(user),
+            _sql_is_live(today),
+            Contract.value.is_not(None),
+            Contract.currency.is_not(None),
+        )
+        .group_by(Contract.currency)
+        .order_by(amount.desc(), Contract.currency.asc())
+    )
+    rows = (await db.execute(stmt)).mappings().all()
+    return [
+        {
+            "currency": r["currency"],
+            "amount": Decimal(r["amount"]).quantize(Decimal("0.01")),
+            "contracts": int(r["contracts"]),
+        }
+        for r in rows
+    ]
+
+
+async def list_needs_action(
+    db: AsyncSession, user: User, today: date, limit: int
+) -> tuple[list[dict[str, object]], int]:
+    """Visible contracts needing action, most urgent reason first (CC-12 D5).
+
+    Order: AT_RISK (fewest days to notice first, so passed notices lead) -> AWAITING_ME ->
+    DUE_SOON; ties by days to notice, then contract_ref. Each contract appears once.
+    """
+    bucket_col = sql_bucket_expr(today)
+    awaiting_col = sql_awaiting_me_expr(user)
+    days_col = sql_days_to_notice(today)
+    reason_col = case(
+        (bucket_col == "AT_RISK", literal("AT_RISK")),
+        (awaiting_col, literal("AWAITING_ME")),
+        (bucket_col == "DUE_SOON", literal("DUE_SOON")),
+        else_=None,
+    )
+    rank_col = case(
+        (bucket_col == "AT_RISK", literal(1)),
+        (awaiting_col, literal(2)),
+        else_=literal(3),
+    )
+    conditions = (visibility_predicate(user), reason_col.is_not(None))
+
+    total = await db.scalar(select(func.count()).select_from(Contract).where(*conditions))
+
+    owner = aliased(User)
+    stmt = (
+        select(
+            Contract.id.label("contract_id"),
+            Contract.contract_ref,
+            Contract.title,
+            Supplier.name.label("supplier_name"),
+            owner.full_name.label("owner_name"),
+            Contract.status,
+            Contract.notice_deadline,
+            days_col.label("days_to_notice"),
+            reason_col.label("reason"),
+        )
+        .join(Supplier, Supplier.id == Contract.supplier_id)
+        .join(owner, owner.id == Contract.owner_user_id)
+        .where(*conditions)
+        .order_by(rank_col, days_col.asc(), Contract.contract_ref.asc())
+        .limit(limit)
+    )
+    rows = (await db.execute(stmt)).mappings().all()
+    return [dict(r) for r in rows], int(total or 0)
 
 
 _ALLOWED_SORT_COLUMNS = {
