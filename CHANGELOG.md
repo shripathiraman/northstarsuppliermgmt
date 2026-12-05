@@ -4,6 +4,16 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
+## [Unreleased] – CC-11 Northstar Assistant (Chatbot) – 2026-12-05
+
+Spec: [docs/specs/CC-11-assistant-chatbot.md](docs/specs/CC-11-assistant-chatbot.md) · Decision: [ADR-0018](docs/adr/0018-in-app-assistant-read-only-tools-and-routing.md).
+
+### Added
+- Migration `0018_assistant_turn_audit`: added `ASSISTANT_TURN` to `northstar.audit_action`.
+- `backend/app/assistant/`: 6 read-only in-process tools (`search_documents`, `list_due_renewals`, `list_my_pending_reviews`, `get_contract`, `get_supplier`, `list_expiring_compliance`) + `refuse`, deterministic `RulesRouter`, `GroqRouter` (`openai/gpt-oss-120b` function-calling with follow-up rewrite and fallback to rules), and `POST /api/v1/assistant/turn` with scope checks and `ASSISTANT_TURN` audit (no question/answer text).
+- Frontend: `AssistantLauncher` (floating button + `Ctrl + /`), `AssistantPanel` (420 px side panel, scope chip, Escape/focus restore), `AssistantConversation` (bubbles, `"Searched for: …"`, RAG citations, data tables, entity cards, candidate chooser, refusal deep links), and shared `/ask` full-screen view.
+- Docs & tests: `ADR-0018`, `US-22` (`AC-22.1..22.15`), regenerated `docs/openapi.yaml`, `design-system/northstar/pages/assistant.md`, 5 backend test files (15 tests), and `Assistant.test.tsx` (3 tests).
+
 ## [Unreleased] – CC-10 Contract Knowledge Assistant (RAG) & MCP Tools – 2026-12-05
 
 Spec: [docs/specs/CC-10-rag-and-mcp.md](docs/specs/CC-10-rag-and-mcp.md) · Decisions: [ADR-0015](docs/adr/0015-rag-retrieval-versions-and-citations.md), [ADR-0016](docs/adr/0016-document-chunks-row-level-security.md), [ADR-0017](docs/adr/0017-mcp-server-auth-and-confirm-gate.md).

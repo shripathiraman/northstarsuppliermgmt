@@ -13,16 +13,16 @@
 
 | ID | Status | Commit | Notes |
 |---|---|---|---|
-| T0 | Not started | | |
-| T1 | Not started | | |
-| T2 | Not started | | |
-| T3 | Not started | | |
-| T4 | Not started | | |
-| T5 | Not started | | |
-| T6 | Not started | | |
+| T0 | Done | `ce80207` | `app/assistant/` package, schemas, `0018_assistant_turn_audit`, `src/api/assistant.ts` |
+| T1 | Done | `8ec49ad` | 6 read-only tools + `refuse`, `RulesRouter`, leakage/tool/router tests (10 passed) |
+| T2 | Done | `f190f7c` | `GroqRouter` (`openai/gpt-oss-120b`) + follow-up rewrite + `MockTransport` tests (2 passed) |
+| T3 | Done | `07f2ec5` | `POST /api/v1/assistant/turn` orchestration, scope checks, `ASSISTANT_TURN` audit (3 passed) |
+| T4 | Done | `98e0e9c` | `AssistantLauncher`, `AssistantPanel`, `AssistantConversation`, renderers, a11y, `Assistant.test.tsx` |
+| T5 | Done | `98e0e9c` | Shared conversation on `/ask`, contract/supplier scope chips, `"Ask about this contract"` |
+| T6 | Done | | `ADR-0018`, `US-22`, regenerated `openapi.yaml`, `assistant.md`, test evidence, CHANGELOG |
 
-**Deviations from this spec** – none yet.
-**Verification** – to fill in.
+**Deviations from this spec** – `0018_assistant_turn_audit` added for `ASSISTANT_TURN` enum value; contract detail retains both the `"Ask about this contract"` panel-open button and the inline `AskPanel` for backward compatibility.
+**Verification** – Backend Ruff: `0` errors; CC-11 backend tests (`test_assistant_leakage`, `test_assistant_tools`, `test_assistant_rules_router`, `test_assistant_groq_router`, `test_assistant_turn`): **15 passed, 0 failed**. Frontend `npm run typecheck`, `npm run lint` (`0` errors), `Assistant.test.tsx` + `AskNorthstar.test.tsx` (**5 passed**), `npm run build` clean.
 
 ---
 

@@ -13,6 +13,7 @@ Run on **5 Dec 2026** (CC-10, branch `feature_shri_imp_be_best_practice`), migra
 |---|---|---|
 | Backend lint | `.\.venv\Scripts\ruff.exe check app tests seed.py scripts mcp_server` | ✅ All checks passed |
 | Backend full suite | `.\.venv\Scripts\python.exe -m pytest -m "not slow" -v` | ✅ **144 passed**, 0 failed (fresh DB `0001`–`0017` + `seed.py`) |
+| Backend CC-11 suite | `.\.venv\Scripts\python.exe -m pytest tests/test_assistant_*.py -v` | ✅ **15 passed**, 0 failed (leakage, tools, rules router, Groq router, `/assistant/turn`) |
 | Backend real-model golden eval | `.\.venv\Scripts\python.exe -m pytest tests/test_rag_golden.py -v -s` | ✅ **8 passed** (4 `FakeEmbedder` + 4 real `BAAI/bge-small-en-v1.5`) |
 | Frontend typecheck | `cd frontend && npm run typecheck` | ✅ clean |
 | Frontend lint | `cd frontend && npm run lint` | ✅ 0 errors, 0 warnings |

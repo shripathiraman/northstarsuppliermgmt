@@ -17,5 +17,6 @@
 | [0015](0015-rag-retrieval-versions-and-citations.md) | Hybrid pgvector + pg_trgm RAG, K5 version selection, local FastEmbed, optional Groq with confidentiality guard | Accepted |
 | [0016](0016-document-chunks-row-level-security.md) | PostgreSQL Row-Level Security (`FORCE RLS`) on `document_chunks` mirroring application visibility | Accepted |
 | [0017](0017-mcp-server-auth-and-confirm-gate.md) | Stdio MCP server via REST API only, `X-Northstar-Client: mcp` audit attribution, `start_renewal` confirm gate | Accepted |
+| [0018](0018-in-app-assistant-read-only-tools-and-routing.md) | In-app Northstar Assistant: browser-held conversation, Groq routes only, read-only tools, deterministic fallback | Accepted |
 
 New ADR: copy [0000-template.md](0000-template.md).

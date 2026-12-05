@@ -54,6 +54,7 @@ State as of 29 Nov 2026 (CC-06). Update this page whenever something moves betwe
 | Notification preferences, mute and digests | Deferred to V2 of CC-03 | Q76 |
 | RAG – clause search with citations (CC-10) | **Real (CC-10, ADR-0015, ADR-0016)** – hybrid `pgvector` + `pg_trgm` retrieval, PostgreSQL `FORCE RLS` + SQL `visibility_predicate`, K5 version selection, extractive & optional Groq answers | Q66–Q69, Q80, Q81, learner brief §4 | AC-20.1–20.18 |
 | MCP tools (CC-10) | **Real (CC-10, ADR-0017)** – stdio MCP server (`backend/mcp_server/`) via REST API only, 5 read tools + confirm-gated `start_renewal`, `X-Northstar-Client: mcp` audit | Q71–Q73, Q81, Week 8 brief slide 7 | AC-21.x |
+| Northstar Assistant chatbot (CC-11) | **Real (CC-11, ADR-0018)** – floating panel + `/ask` view, browser-held conversation, `GroqRouter` follow-up rewrite + `RulesRouter` fallback, 6 in-process read-only tools + write refusal | Q70–Q74, Q77 | AC-22.1–22.15 |
 | Parallel multi-approver quorum | Deferred in V1 (sequential routing chosen in CC-06 D1) | CC-06 |
 | Obligations and SLA tracking | Supplier duties and own commitments | Q35, Q37 |
 | Certificate and insurance expiry dates | Extra tracked dates per contract | Q51, Q13 |

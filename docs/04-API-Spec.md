@@ -354,6 +354,12 @@ pre-request script and sends `If-Match`. Run with Newman as described in [09-Tes
 | Method | Path | Role / Visibility | Notes |
 |---|---|---|---|
 | `POST` | `/api/v1/rag/query` | Signed-in (SQL visibility + PostgreSQL RLS) | Body `{ question (3–500 chars), contract_id?, supplier_id?, mode?, strategy? }`. Returns `{ found, mode, answer, answer_kind, reason?, citations[] }`. Audits `RAG_QUERY` without question text; invisible `contract_id` returns `404 CONTRACT_NOT_FOUND` + `PERMISSION_DENIED`. |
+
+## 9. CC-11 Northstar Assistant endpoint
+
+| Method | Path | Role / Visibility | Notes |
+|---|---|---|---|
+| `POST` | `/api/v1/assistant/turn` | Signed-in (in-process services + SQL visibility + RLS) | Body `{ questions (1–6 strings, 1–500 chars), scope?: { type: "contract"|"supplier", id } }`. Routes via `GroqRouter` (with `RulesRouter` fallback) to 6 read-only tools or `refuse`. Audits `ASSISTANT_TURN` without question/answer text; invisible contract scope returns `404 CONTRACT_NOT_FOUND` + `PERMISSION_DENIED`. |
 | `GET` | `/api/v1/documents/{id}` | SQL visibility | Metadata, version history, audit trail; 404 if not visible |
 | `PATCH` | `/api/v1/documents/{id}` | M1/M4 (`If-Match`) | Update `title`, `description`, `expiry_date` |
 | `POST` | `/api/v1/documents/{id}/versions` | M1/M4 (`If-Match`, `Idempotency-Key`) | Upload new version; supersedes previous; triggers extraction |

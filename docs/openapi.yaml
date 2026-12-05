@@ -2406,6 +2406,34 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/assistant/turn:
+    post:
+      tags:
+      - Assistant
+      summary: Assistant Turn
+      description: Execute one conversational assistant turn with read-only tools and audit.
+      operationId: assistant_turn_api_v1_assistant_turn_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssistantTurnRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantTurnResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
 components:
   schemas:
     ActivityEventOut:
@@ -2520,6 +2548,160 @@ components:
       - FINANCE
       - SECURITY
       title: ApproverRole
+    AssistantDataResult:
+      properties:
+        kind:
+          type: string
+          title: Kind
+        items:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        link:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Link
+        message:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Message
+      additionalProperties: false
+      type: object
+      required:
+      - kind
+      - items
+      - total
+      title: AssistantDataResult
+      description: Structured read-only tool payload rendered by the UI (never sent to Groq).
+    AssistantRefusal:
+      properties:
+        reason_code:
+          type: string
+          enum:
+          - WRITE_REQUEST
+          - OUT_OF_SCOPE
+          title: Reason Code
+        message:
+          type: string
+          title: Message
+        link_label:
+          type: string
+          title: Link Label
+        link_path:
+          type: string
+          title: Link Path
+      additionalProperties: false
+      type: object
+      required:
+      - reason_code
+      - message
+      - link_label
+      - link_path
+      title: AssistantRefusal
+      description: Polite refusal with deep link when user asks to modify data or goes out of scope.
+    AssistantScope:
+      properties:
+        type:
+          type: string
+          enum:
+          - contract
+          - supplier
+          title: Type
+        id:
+          type: string
+          format: uuid
+          title: Id
+      additionalProperties: false
+      type: object
+      required:
+      - type
+      - id
+      title: AssistantScope
+      description: Optional entity scope passed from the active contract or supplier page.
+    AssistantToolCall:
+      properties:
+        name:
+          type: string
+          title: Name
+        args:
+          additionalProperties: true
+          type: object
+          title: Args
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - args
+      title: AssistantToolCall
+      description: Chosen read-only tool (or refuse pseudo-tool) and its validated arguments.
+    AssistantTurnRequest:
+      properties:
+        questions:
+          items:
+            type: string
+          type: array
+          maxItems: 6
+          minItems: 1
+          title: Questions
+        scope:
+          anyOf:
+          - $ref: '#/components/schemas/AssistantScope'
+          - type: 'null'
+      additionalProperties: false
+      type: object
+      required:
+      - questions
+      title: AssistantTurnRequest
+      description: Request payload for POST /api/v1/assistant/turn (user questions only, never assistant replies).
+    AssistantTurnResponse:
+      properties:
+        route:
+          type: string
+          enum:
+          - rag
+          - tool
+          - refuse
+          title: Route
+        router:
+          type: string
+          enum:
+          - groq
+          - rules
+          title: Router
+        standalone_question:
+          type: string
+          title: Standalone Question
+        tool:
+          anyOf:
+          - $ref: '#/components/schemas/AssistantToolCall'
+          - type: 'null'
+        rag:
+          anyOf:
+          - $ref: '#/components/schemas/RagQueryResponse'
+          - type: 'null'
+        data:
+          anyOf:
+          - $ref: '#/components/schemas/AssistantDataResult'
+          - type: 'null'
+        refusal:
+          anyOf:
+          - $ref: '#/components/schemas/AssistantRefusal'
+          - type: 'null'
+      additionalProperties: false
+      type: object
+      required:
+      - route
+      - router
+      - standalone_question
+      title: AssistantTurnResponse
+      description: Response payload for POST /api/v1/assistant/turn.
     AuditAction:
       type: string
       enum:
@@ -2566,6 +2748,7 @@ components:
       - TEXT_EXTRACTED
       - RAG_QUERY
       - MCP_ACTION_CONFIRMED
+      - ASSISTANT_TURN
       title: AuditAction
     Body_create_document_api_v1_documents_post:
       properties:
@@ -3795,6 +3978,8 @@ components:
           - REVIEW_STEP_DECIDED
           - REVIEW_STEP_DELEGATED
           - REVIEW_ESCALATED
+          - COMPLIANCE_EXPIRING
+          - COMPLIANCE_EXPIRED
           title: Event Type
         status:
           type: string
@@ -4049,6 +4234,8 @@ components:
           - REVIEW_STEP_DECIDED
           - REVIEW_STEP_DELEGATED
           - REVIEW_ESCALATED
+          - COMPLIANCE_EXPIRING
+          - COMPLIANCE_EXPIRED
           title: Event Type
         title:
           type: string

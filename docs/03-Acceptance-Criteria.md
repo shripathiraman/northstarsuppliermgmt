@@ -2596,3 +2596,22 @@ Every notification below is written twice in one transaction: an in-app row in `
 - **AC-21.1 [MCP] (S)** Stdio MCP server (`backend/mcp_server/`) exposes exactly 6 tools (`get_contract`, `list_due_renewals`, `list_my_pending_reviews`, `get_supplier`, `search_contract_documents`, `start_renewal`); none approves, signs, rejects, returns, decides, uploads, or changes supplier status.
 - **AC-21.2 [MCP] (S)** All MCP calls authenticate via `POST /auth/login`, send `X-Northstar-Client: mcp`, re-login once on 401, and pass API errors (`CONTRACT_NOT_FOUND`, `SUPPLIER_BLOCKED`, etc.) through unchanged without retry loops on bad credentials.
 - **AC-21.3 [MCP] (S)** `start_renewal` without `confirm=True` returns a preview with zero writes or audit events; with `confirm=True` and `Idempotency-Key`, creates one `OPEN` `RENEWAL` cycle and audits `REVIEW_CYCLE_CREATED` + `MCP_ACTION_CONFIRMED` with `client: "mcp"`.
+
+---
+
+## US-22 Northstar Assistant (chatbot) (CC-11, ADR-0018)
+
+- **AC-22.1 [UI] (P)** Floating Assistant launcher appears on every signed-in page (never on login); `Ctrl + /` toggles the panel; `Escape` closes it and returns focus to the launcher.
+- **AC-22.2 [API/UI] (P)** `"What is due for renewal in the next 60 days?"` (Meera) routes to `list_due_renewals(days=60)` and renders rows matching `GET /review-cycles/due?days=60`.
+- **AC-22.3 [API] (S)** Data tools (`list_due_renewals`, `list_my_pending_reviews`) for Daniel (`LEGAL`, `SCOPED`) exclude confidential `NS-2026-0007` and match his REST API lists.
+- **AC-22.4 [API] (P)** `"What is awaiting my review?"` returns only contracts where the user holds the active `IN_REVIEW` step.
+- **AC-22.5 [API] (S)** `get_contract` for an invisible contract returns the identical `"couldn't find a contract you can access"` message as a non-existent ref with zero leaked metadata.
+- **AC-22.6 [API/UI] (P)** Follow-up questions (e.g. `"and for Meridian?"`) are rewritten by `GroqRouter` into `standalone_question` and shown as `"Searched for: …"`.
+- **AC-22.7 / AC-22.10 [API] (S)** `GroqRouter` sends only user questions (up to 6), scope type, and tool catalogue to Groq — never document text, tool results, or assistant answers.
+- **AC-22.8 [API] (P)** Groq HTTP errors, 429, timeouts, unknown tools, or invalid arguments fall back cleanly to `RulesRouter` (`router: "rules"`, HTTP 200).
+- **AC-22.9 [API/UI] (S)** Write requests (`"Approve …"`, `"start renewal …"`, `"block …"`) route to `refuse` with a client-built deep link and zero DB/audit writes.
+- **AC-22.11 [API] (S)** `ASSISTANT_TURN` audit records `route`, `router`, `tool_name`, `arg_keys`, `result_count`, `rewrite_used`, `answer_kind` — never question or answer text.
+- **AC-22.12 [API] (S)** Invisible contract scope returns `404 CONTRACT_NOT_FOUND` and audits `PERMISSION_DENIED`.
+- **AC-22.13 [UI] (P)** Conversation state lives in browser memory only and clears on `"New chat"`, sign-out, or reload.
+- **AC-22.14 [API/UI] (P)** Ambiguous contract/supplier lookups return up to 5 visible candidates; clicking one re-queries with its exact ref/code.
+- **AC-22.15 [UI] (P)** Panel works at 375–1440 px, keyboard-only, `prefers-reduced-motion`, and announces newest answers via `aria-live="polite"`.
