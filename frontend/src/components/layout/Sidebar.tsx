@@ -2,6 +2,7 @@ import {
   Building2,
   FilePlus2,
   FolderOpen,
+  Gauge,
   LayoutDashboard,
   Mail,
   PanelLeftClose,
@@ -38,6 +39,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  { id: "overview", label: "Overview", icon: Gauge },
   { id: "workspace", label: "Workspace", icon: LayoutDashboard },
   { id: "ask", label: "Ask Northstar", icon: Sparkles },
   {

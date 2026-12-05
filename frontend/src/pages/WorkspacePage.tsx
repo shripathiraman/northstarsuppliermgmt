@@ -56,11 +56,17 @@ import { SuppliersView } from "../components/suppliers/SuppliersView";
 import { UsersView } from "../components/users/UsersView";
 import {
   ContractListFilters,
+  DEFAULT_CONTRACT_FILTERS,
   parseContractFiltersFromSearch,
   serializeContractFiltersToSearch,
   type ContractFilterState,
 } from "../components/contracts/ContractListFilters";
 import { EmailLogPage } from "./EmailLogPage";
+import {
+  DASHBOARD_SUMMARY_QUERY_KEY,
+  DashboardPage,
+  type OpenWorkspaceTarget,
+} from "./DashboardPage";
 import { AskNorthstarPage } from "./AskNorthstarPage";
 import { ContractPage } from "./ContractPage";
 import { DocumentsPage } from "./DocumentsPage";
@@ -211,6 +217,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
       queryClient.invalidateQueries({ queryKey: ["review-view"] }),
       queryClient.invalidateQueries({ queryKey: ["contracts"] }),
       queryClient.invalidateQueries({ queryKey: ["workspace-summary"] }),
+      queryClient.invalidateQueries({ queryKey: [DASHBOARD_SUMMARY_QUERY_KEY] }),
       queryClient.invalidateQueries({ queryKey: ["contract-activity"] }),
       queryClient.invalidateQueries({ queryKey: ["contract-versions"] }),
     ]);
@@ -554,6 +561,26 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     setActiveBucket((prev) => (prev === bucket ? null : bucket));
   }
 
+  // CC-12 §4.3: Overview cards open the Workspace list with the matching bucket/filters.
+  function handleOpenWorkspace({ bucket, filters: nextFilters }: OpenWorkspaceTarget) {
+    const merged: ContractFilterState = { ...DEFAULT_CONTRACT_FILTERS, ...nextFilters };
+    setActiveBucket(bucket ?? null);
+    setFilters(merged);
+    setSearchInput("");
+    setDebouncedQuery("");
+    setPage(1);
+    setExtraPages([]);
+    setActiveView("workspace");
+    setRouteContractId(null);
+    setRouteSupplierId(null);
+    const qs = serializeContractFiltersToSearch(merged);
+    window.history.pushState(
+      { view: "workspace" },
+      "",
+      qs ? `${VIEW_PATHS.workspace}?${qs}` : VIEW_PATHS.workspace,
+    );
+  }
+
   function handleClearSearch() {
     setSearchInput("");
     setDebouncedQuery("");
@@ -798,6 +825,12 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           <EmailLogPage
             isAdmin={isAdmin}
             canRunReminders={canWrite}
+            onOpenContract={handleNavigateToContract}
+          />
+        ) : activeView === "overview" ? (
+          <DashboardPage
+            userId={user.id}
+            onOpenWorkspace={handleOpenWorkspace}
             onOpenContract={handleNavigateToContract}
           />
         ) : activeView === "users" && isAdmin ? (

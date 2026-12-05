@@ -1,3 +1,4 @@
+import { apiFetch } from "./client";
 import type { ContractStatus } from "./contracts";
 
 /** CC-12: reason a contract is listed in Needs action (most urgent wins). */
@@ -38,4 +39,9 @@ export interface DashboardSummary {
   kpis: DashboardKpis;
   needs_action: NeedsActionItem[];
   needs_action_total: number;
+}
+
+/** CC-12: Portfolio overview for the signed-in user's visible contracts (read-only). */
+export function getDashboardSummary(): Promise<DashboardSummary> {
+  return apiFetch<DashboardSummary>("/dashboard/summary");
 }

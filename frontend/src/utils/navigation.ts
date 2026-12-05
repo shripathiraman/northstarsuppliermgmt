@@ -12,6 +12,7 @@ export const VIEW_PATHS: Record<WorkspaceView, string> = {
 };
 
 const PATH_TO_VIEW: Record<string, WorkspaceView> = {
+  "/overview": "overview",
   "/workspace": "workspace",
   "/ask": "ask",
   "/contracts/new": "create-contract",

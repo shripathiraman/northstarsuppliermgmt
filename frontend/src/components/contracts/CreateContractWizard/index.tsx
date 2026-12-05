@@ -461,6 +461,7 @@ export function CreateContractWizard({
       step1Idempotency.clearKey();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["workspace-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
         queryClient.invalidateQueries({ queryKey: ["contracts"] }),
       ]);
       setCreatedContract(contract);
@@ -642,6 +643,7 @@ export function CreateContractWizard({
       step3Idempotency.clearKey();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["workspace-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
         queryClient.invalidateQueries({ queryKey: ["contracts"] }),
         queryClient.invalidateQueries({
           queryKey: ["contract-detail", createdContract.id],
