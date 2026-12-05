@@ -3,7 +3,7 @@
 import logging
 import uuid
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.models import ContractVersion
@@ -30,13 +30,11 @@ async def ingest_version(
             select(ContractVersion).where(ContractVersion.id == version_id)
         )
         fk_col_text = DocumentText.contract_version_id
-        fk_col_chunk = DocumentChunk.contract_version_id
     else:
         version_row = await db.scalar(
             select(DocumentVersion).where(DocumentVersion.id == version_id)
         )
         fk_col_text = DocumentText.document_version_id
-        fk_col_chunk = DocumentChunk.document_version_id
 
     if version_row is None:
         logger.warning("Skipping ingest: missing version %s (%s)", version_id, source_kind.value)
@@ -44,11 +42,11 @@ async def ingest_version(
 
     try:
         await db.execute(
-            delete(DocumentChunk).where(
-                DocumentChunk.source_kind == source_kind,
-                fk_col_chunk == version_id,
-                DocumentChunk.chunk_strategy == strategy,
-            )
+            text(
+                "SELECT northstar.delete_version_chunks("
+                "CAST(:sk AS northstar.document_source_kind), :vid, :strat)"
+            ),
+            {"sk": source_kind.value, "vid": version_id, "strat": strategy},
         )
 
         segments = list(

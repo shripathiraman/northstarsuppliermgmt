@@ -8,6 +8,7 @@ from app.contracts.models import Contract
 from app.core.audit import AuditEvent
 from app.core.enums import (
     AuditAction,
+    SupplierStatus,
 )
 from app.suppliers.models import Supplier
 from app.users.models import User
@@ -534,6 +535,9 @@ async def test_ac_16_24_amendment_applies_terms_and_renewal_outcome_with_notice_
 
     # 2. C5 (ACTIVE, FACILITIES, 64000 -> Legal only required): AMENDMENT auto-applies uplift & value on approve
     c5 = await _contract(db_session, "NS-2026-0005")
+    await db_session.refresh(c5, ["supplier"])
+    c5.supplier.status = SupplierStatus.ACTIVE
+    await db_session.flush()
     r_amd = await client.post(
         "/api/v1/review-cycles",
         json={

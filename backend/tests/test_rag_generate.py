@@ -43,7 +43,7 @@ async def test_ac_20_groq_valid_generated_answer_and_bad_citation_rejection(
 
     app.dependency_overrides[get_answer_generator] = lambda: GroqAnswerGenerator(
         api_key="test-key",
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         transport=httpx.MockTransport(_ok_handler),
     )
     res_ok = await client.post(
@@ -64,7 +64,7 @@ async def test_ac_20_groq_valid_generated_answer_and_bad_citation_rejection(
 
     app.dependency_overrides[get_answer_generator] = lambda: GroqAnswerGenerator(
         api_key="test-key",
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         transport=httpx.MockTransport(_bad_cite_handler),
     )
     res_bad = await client.post(
@@ -105,7 +105,7 @@ async def test_ac_20_groq_never_called_for_confidential_source(
 
     app.dependency_overrides[get_answer_generator] = lambda: GroqAnswerGenerator(
         api_key="test-key",
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         transport=httpx.MockTransport(_fail_if_called),
     )
     res = await client.post(
@@ -145,7 +145,7 @@ async def test_ac_20_groq_429_falls_back_to_extractive(
 
     app.dependency_overrides[get_answer_generator] = lambda: GroqAnswerGenerator(
         api_key="test-key",
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         transport=httpx.MockTransport(_rate_limited),
     )
     res = await client.post(

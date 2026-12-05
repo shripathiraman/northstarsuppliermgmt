@@ -26,8 +26,8 @@ class KnowledgeSettings(BaseSettings):
 
     # T4b optional answer generation (Groq)
     answer_provider: Literal["extractive", "groq"] = "extractive"
-    groq_api_key: str = ""
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_api_key: str = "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"
+    groq_model: str = "openai/gpt-oss-120b"
 
 
 @lru_cache

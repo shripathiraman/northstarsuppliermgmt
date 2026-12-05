@@ -12,21 +12,21 @@ Run on **5 Dec 2026** (CC-10, branch `feature_shri_imp_be_best_practice`), migra
 | Suite | Command | Result |
 |---|---|---|
 | Backend lint | `.\.venv\Scripts\ruff.exe check app tests seed.py scripts mcp_server` | ✅ All checks passed |
-| Backend CC-10 tests | `.\.venv\Scripts\python.exe -m pytest tests/test_chunking.py tests/test_ingest.py tests/test_rag_query.py tests/test_rag_rls.py tests/test_rag_leakage.py tests/test_rag_versions.py tests/test_rag_golden.py tests/test_rag_generate.py tests/test_mcp_tools.py tests/test_mcp_confirm_gate.py -v` | ✅ **34 passed**, 0 failed |
-| Backend full suite | `.\.venv\Scripts\python.exe -m pytest -v` | ⚠️ 136 passed, 8 failed (pre-existing dev-DB state mismatches on `C8`/Daniel `awaiting_me` counts) |
+| Backend full suite | `.\.venv\Scripts\python.exe -m pytest -m "not slow" -v` | ✅ **144 passed**, 0 failed (fresh DB `0001`–`0017` + `seed.py`) |
+| Backend real-model golden eval | `.\.venv\Scripts\python.exe -m pytest tests/test_rag_golden.py -v -s` | ✅ **8 passed** (4 `FakeEmbedder` + 4 real `BAAI/bge-small-en-v1.5`) |
 | Frontend typecheck | `cd frontend && npm run typecheck` | ✅ clean |
-| Frontend lint | `cd frontend && npm run lint` | ✅ 0 errors on CC-10 files (2 pre-existing errors in `UploadDocumentModal.tsx`) |
+| Frontend lint | `cd frontend && npm run lint` | ✅ 0 errors, 0 warnings |
 | Frontend tests | `cd frontend && npm test -- --run` | ✅ **116 passed**, 0 failed (22 files, incl. `AskNorthstar.test.tsx`) |
 | Frontend prod build | `cd frontend && npm run build` | ✅ clean |
 
-### CC-10 Golden Set Evaluation (`AC-20.18`, `test_rag_golden.py`, `FakeEmbedder`)
+### CC-10 Golden Set Evaluation (`AC-20.18`, `test_rag_golden.py`, real `BAAI/bge-small-en-v1.5`)
 
-| Strategy | Mode | Threshold | Result |
-|---|---|---|---|
-| `structure_recursive` | `hybrid` | `hit@5 >= 7/8` | ✅ Passed |
-| `structure_recursive` | `keyword` | `hit@5 >= 6/8` | ✅ Passed |
-| `fixed` | `hybrid` | `hit@5 >= 6/8` | ✅ Passed |
-| `fixed` | `keyword` | `hit@5 >= 6/8` | ✅ Passed |
+| Strategy | Mode | `hit@1` | `hit@5` | Threshold | Result |
+|---|---|---|---|---|---|
+| `structure_recursive` | `hybrid` | `7/8` | `7/8` | `hit@5 >= 7/8` | ✅ Passed |
+| `structure_recursive` | `keyword` | `7/8` | `7/8` | `hit@5 >= 6/8` | ✅ Passed |
+| `fixed` | `hybrid` | `7/8` | `7/8` | `hit@5 >= 6/8` | ✅ Passed |
+| `fixed` | `keyword` | `7/8` | `7/8` | `hit@5 >= 6/8` | ✅ Passed |
 
 ## 2. How to run the tests
 

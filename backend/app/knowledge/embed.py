@@ -41,6 +41,8 @@ class FastEmbedEmbedder:
     """Local CPU embedder backed by fastembed (BAAI/bge-small-en-v1.5, 384 dims)."""
 
     def __init__(self, model_name: str, cache_dir: str) -> None:
+        os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+        os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
         from fastembed import TextEmbedding
 
         self.model_name = model_name

@@ -25,6 +25,8 @@ NotificationEventType = Literal[
     "REVIEW_STEP_DECIDED",
     "REVIEW_STEP_DELEGATED",
     "REVIEW_ESCALATED",
+    "COMPLIANCE_EXPIRING",
+    "COMPLIANCE_EXPIRED",
 ]
 
 

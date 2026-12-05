@@ -54,6 +54,19 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         connection.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{settings.db_schema}"'))
+        connection.execute(
+            text(
+                f'CREATE TABLE IF NOT EXISTS "{settings.db_schema}".alembic_version '
+                "(version_num VARCHAR(64) NOT NULL, "
+                "CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num))"
+            )
+        )
+        connection.execute(
+            text(
+                f'ALTER TABLE "{settings.db_schema}".alembic_version '
+                "ALTER COLUMN version_num TYPE VARCHAR(64)"
+            )
+        )
         connection.commit()
 
         context.configure(

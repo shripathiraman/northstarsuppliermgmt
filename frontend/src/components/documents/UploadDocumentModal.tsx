@@ -57,9 +57,9 @@ export function UploadDocumentModal({
 
   const showNewVersionExpiry =
     mode === "new-version" &&
-    Boolean(existingDocument) &&
-    (EXPIRY_REQUIRED_DOC_TYPES.has(existingDocument!.doc_type) ||
-      Boolean(existingDocument!.expiry_date));
+    existingDocument != null &&
+    (EXPIRY_REQUIRED_DOC_TYPES.has(existingDocument.doc_type) ||
+      Boolean(existingDocument.expiry_date));
 
   const requiresExpiry =
     mode === "create"

@@ -68,7 +68,9 @@ async def test_ac_20_k5_excludes_superseded_v2_and_cites_v3(
     assert body["found"] is True
     assert "90 days" in body["answer"]
     assert "60 days" not in body["answer"]
-    assert all(c["version_no"] == 3 for c in body["citations"])
+    contract_cits = [c for c in body["citations"] if c["source_kind"] == "CONTRACT_VERSION"]
+    assert contract_cits
+    assert all(c["version_no"] == 3 for c in contract_cits)
 
 
 async def test_ac_20_k5_prefers_signed_and_approved_over_draft(

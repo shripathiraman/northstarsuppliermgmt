@@ -140,6 +140,38 @@ def upgrade() -> None:
         f"GRANT EXECUTE ON FUNCTION {SCHEMA}.can_read_document_chunk({SCHEMA}.document_source_kind, uuid, uuid) TO northstar_app"
     )
 
+    op.execute(f"""
+    CREATE OR REPLACE FUNCTION {SCHEMA}.delete_version_chunks(
+        p_source_kind {SCHEMA}.document_source_kind,
+        p_version_id uuid,
+        p_strategy text
+    ) RETURNS void
+    LANGUAGE plpgsql
+    SECURITY DEFINER
+    SET search_path = {SCHEMA}, pg_catalog
+    AS $$
+    BEGIN
+        IF p_source_kind = 'CONTRACT_VERSION'::{SCHEMA}.document_source_kind THEN
+            DELETE FROM {SCHEMA}.document_chunks
+            WHERE source_kind = p_source_kind
+              AND contract_version_id = p_version_id
+              AND chunk_strategy = p_strategy;
+        ELSE
+            DELETE FROM {SCHEMA}.document_chunks
+            WHERE source_kind = p_source_kind
+              AND document_version_id = p_version_id
+              AND chunk_strategy = p_strategy;
+        END IF;
+    END;
+    $$;
+    """)
+    op.execute(
+        f"REVOKE ALL ON FUNCTION {SCHEMA}.delete_version_chunks({SCHEMA}.document_source_kind, uuid, text) FROM PUBLIC"
+    )
+    op.execute(
+        f"GRANT EXECUTE ON FUNCTION {SCHEMA}.delete_version_chunks({SCHEMA}.document_source_kind, uuid, text) TO northstar_app"
+    )
+
     op.execute(f"ALTER TABLE {SCHEMA}.document_chunks ENABLE ROW LEVEL SECURITY")
     op.execute(f"ALTER TABLE {SCHEMA}.document_chunks FORCE ROW LEVEL SECURITY")
     op.execute(
@@ -162,6 +194,9 @@ def downgrade() -> None:
     op.execute(f"DROP POLICY IF EXISTS document_chunks_select_policy ON {SCHEMA}.document_chunks")
     op.execute(f"ALTER TABLE {SCHEMA}.document_chunks NO FORCE ROW LEVEL SECURITY")
     op.execute(f"ALTER TABLE {SCHEMA}.document_chunks DISABLE ROW LEVEL SECURITY")
+    op.execute(
+        f"DROP FUNCTION IF EXISTS {SCHEMA}.delete_version_chunks({SCHEMA}.document_source_kind, uuid, text)"
+    )
     op.execute(
         f"DROP FUNCTION IF EXISTS {SCHEMA}.can_read_document_chunk({SCHEMA}.document_source_kind, uuid, uuid)"
     )

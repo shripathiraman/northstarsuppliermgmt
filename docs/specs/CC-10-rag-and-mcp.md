@@ -1,6 +1,6 @@
 # CC-10 – Contract knowledge assistant (RAG with citations) and MCP tools
 
-> **Status:** Implemented (T0–T8 complete) – 5 Dec 2026. Rev 2 adopts the Hugging Face embedding model and the patterns of the Testleaf Week 7 **Chunking Lab** and **Security Lab**.
+> **Status:** Approved (5 Dec 2026) – Implemented (T0–T8 complete). Rev 2 adopts the Hugging Face embedding model and the patterns of the Testleaf Week 7 **Chunking Lab** and **Security Lab**.
 >
 > **Supersedes:** [CC-05](CC-05-rag-and-mcp.md) (its migration/ADR numbers clash and it builds on the CC-04 renewal model replaced by CC-06).
 > **Reference labs (patterns adopted, code not copied):** Chunking Lab (`chunking_lab.py` – fixed, recursive, structure-aware, semantic) and Security Lab (`common.py`, `schema.sql`, `search.py`, `test_security.py` – fastembed + pgvector + PostgreSQL Row-Level Security with a `SECURITY DEFINER` check and per-transaction `set_config('app.user_id', …)`). The lab `.env` credentials are classroom defaults and must not be copied into this repo.
@@ -24,10 +24,14 @@
 | T5 | Done | `f941191` | Stdio MCP server (`backend/mcp_server/`) with 5 read tools + 401 re-login |
 | T6 | Done | `f941191` | Confirm-gated `start_renewal` tool + `MCP_ACTION_CONFIRMED` audit |
 | T7 | Done | `fb8d61d` | `AskNorthstarPage` (`/ask`), contract-scoped `AskPanel`, citation `DocumentViewer`, Vitest |
-| T8 | Done | | ADRs 0015–0017, regenerated `openapi.yaml`, MCP docs, test evidence, CHANGELOG |
+| T8 | Done | `aa8f393` | ADRs 0015–0017, regenerated `openapi.yaml`, MCP docs, test evidence, CHANGELOG |
 
-**Deviations from this spec** – none yet.
-**Verification** – to fill in.
+**Deviations from this spec** – `GROQ_MODEL` default updated to `openai/gpt-oss-120b` (`llama-3.3-70b-versatile` retired by Groq); `HF_HUB_DISABLE_XET=1` defaulted in `FastEmbedEmbedder` to avoid Windows `hf_xet` download stalls; `northstar.delete_version_chunks` `SECURITY DEFINER` helper added in `0017` so `ingest_version` can replace chunks under `FORCE ROW LEVEL SECURITY` without loosening `SELECT` policies.
+**Verification** – Fresh DB (`0001`–`0017` + `seed.py` with `BAAI/bge-small-en-v1.5`, `EXTRACTED: 22`, `INDEXED: 22`):
+- Backend Ruff: `ruff check app tests seed.py scripts mcp_server` → 0 errors.
+- Backend Pytest (`-m "not slow"`): **144 passed, 0 failed**.
+- Real-model Golden Eval (`-m slow`, `BAAI/bge-small-en-v1.5`): **4 passed** (`structure_recursive/hybrid`: `hit@1=7/8, hit@5=7/8`; `structure_recursive/keyword`: `hit@1=7/8, hit@5=7/8`; `fixed/hybrid`: `hit@1=7/8, hit@5=7/8`; `fixed/keyword`: `hit@1=7/8, hit@5=7/8`).
+- Frontend: `npm run typecheck`, `npm run lint` (0 errors, 0 warnings), `npm test -- --run` (**22 files, 116 passed**), `npm run build` clean.
 
 ---
 

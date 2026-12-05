@@ -16,7 +16,7 @@ from app.notifications import service as notification_service
 from app.notifications.models import EmailLog, Notification
 from app.users.models import User
 
-SEED_MILESTONE_RECIPIENTS = 9  # on 2026-11-28 (includes C8 Kavya NOTICE_REMINDER_30), see test_ac_12_3
+SEED_MILESTONE_RECIPIENTS = 11  # 9 contract milestones + 2 CC-08 compliance reminders on 2026-11-28
 
 
 async def _fresh_notification(db_session, user: User, contract: Contract | None = None) -> None:
