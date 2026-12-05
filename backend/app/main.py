@@ -14,6 +14,8 @@ from app.contracts.versions_router import router as versions_router
 from app.core.audit import AuditClientMiddleware
 from app.core.config import get_core_settings
 from app.core.exceptions import register_exception_handlers
+from app.core.health import router as health_router
+from app.core.observability import RequestIdMiddleware, configure_logging
 from app.core.startup import validate_runtime_settings
 from app.dashboard.router import router as dashboard_router
 from app.documents.router import router as documents_router
@@ -33,6 +35,7 @@ if sys.platform == "win32":
 def create_app() -> FastAPI:
     """Build and configure the FastAPI application."""
     settings = get_core_settings()
+    configure_logging(settings.log_level, settings.log_format)
     validate_runtime_settings(settings, jwt_secret_key=get_auth_settings().jwt_secret_key)
     app = FastAPI(
         title=settings.app_name,
@@ -48,15 +51,14 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["ETag", "Idempotency-Replayed"],
+        expose_headers=["ETag", "Idempotency-Replayed", "X-Request-ID", "Retry-After"],
     )
+    # Added last = outermost of our middleware, so every response (incl. CORS preflight) gets an id.
+    app.add_middleware(RequestIdMiddleware)
 
     register_exception_handlers(app)
 
-    @app.get("/health", tags=["Health"])
-    async def health() -> dict[str, str]:
-        return {"status": "ok"}
-
+    app.include_router(health_router)
     prefix = settings.api_v1_prefix
     app.include_router(auth_router, prefix=prefix)
     app.include_router(admin_users_router, prefix=prefix)

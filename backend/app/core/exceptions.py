@@ -1,10 +1,13 @@
 """Application error types and unified error-response formatting (AC-X.1)."""
 
+import logging
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger(__name__)
 
 READ_ONLY_FIELDS = {"notice_deadline", "contract_ref", "supplier_code"}
 
@@ -100,8 +103,20 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(Exception)
-    async def handle_unexpected_error(_: Request, __: Exception) -> JSONResponse:
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        # Runs in Starlette's outermost middleware: read the id from scope state, not the
+        # context var, and set the header here because RequestIdMiddleware has unwound.
+        request_id = getattr(request.state, "request_id", None)
+        logger.exception(
+            "Unhandled error on %s %s",
+            request.method,
+            request.url.path,
+            exc_info=exc,
+            extra={"request_id": request_id},
+        )
+        headers = {"X-Request-ID": request_id} if request_id else None
         return JSONResponse(
             status_code=500,
             content=error_payload("INTERNAL_ERROR", "An unexpected error occurred.", []),
+            headers=headers,
         )
