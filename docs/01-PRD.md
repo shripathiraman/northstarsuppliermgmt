@@ -1,12 +1,12 @@
 ---
 artifact: prd
-version: "1.2"
+version: "2.0"
 created: 2026-11-28
-updated: 2026-11-29 (CC-02: scope matches the built MVP1)
-status: implemented – MVP1 workspace, contract maintenance, confidential contracts, simulated ERP
+updated: 2026-12-05 (CC-15: scope matches the system as built up to CC-15)
+status: implemented – workspace, contract maintenance, review cycles, renewals, suppliers, documents, RAG/MCP, assistant, dashboard, operational hardening
 ---
 
-# PRD: Northstar Contract Workspace – MVP1
+# PRD: Northstar Contract Workspace
 
 > Assumptions are marked **[ASSUMPTION]**. Open questions are tracked in [00-Discovery-and-Problem.md §6](00-Discovery-and-Problem.md#6-open-decisions); decisions are recorded in [adr/](adr/).
 
@@ -18,25 +18,33 @@ Moved to [00-Discovery-and-Problem.md §1](00-Discovery-and-Problem.md#1-problem
 
 ### Solution Summary
 
-MVP1 is a **Contract Workspace with contract maintenance**. Every signed-in user sees the contracts they are allowed to see (`VISIBILITY_MODE=SCOPED` by default, confidential contracts restricted – [ADR-0001](adr/0001-visibility-scoped-and-confidential.md)). On the workspace they can:
+Northstar is a **post-signature contract control system** for Procurement: one place to see every contract, who owns
+the next action, which version is approved and when notice is due, and a controlled review path for approval,
+amendment and renewal. It does not draft, negotiate or sign contracts (see Non-Goals).
 
-- see three status tiles with counts (**Due soon**, **Awaiting me**, **At risk**) and click a tile to filter the list
-- search by contract reference, title or supplier name
-- open a contract's key facts: owner, expiry, notice deadline, status, next action, approval status, recent activity
-- open the source document (**View source**) for the current version, with earlier versions kept and viewable
+Every signed-in user sees only the contracts they are allowed to see (`VISIBILITY_MODE=SCOPED` by default,
+confidential contracts restricted – [ADR-0001](adr/0001-visibility-scoped-and-confidential.md)). The product has
+grown in change sets; each has a spec in [specs/](specs/README.md):
 
-Procurement and Admin also maintain the data through UI screens and APIs (also usable via Swagger and Postman):
+| Area | What users can do | Since |
+|---|---|---|
+| Workspace | Status tiles (**Due soon**, **Awaiting me**, **At risk**), list with filters, sort and CSV export, search by reference, title, supplier code or ERP id, contract detail, **View source** with version history | MVP1, CC-07 |
+| Portfolio overview | `/overview`: live value per currency, Active, Notice ≤ 90 days, At risk, Awaiting me, In review, top-8 Needs action | CC-12 |
+| Contract records | Create in a 3-step wizard with resume and duplicate warning; edit under the after-approval rules; upload immutable versions; confidential flag; contract page `/contracts/:id` | MVP1, CC-01, CC-07 |
+| Review cycles | One model for **initial approval, amendment and renewal**: entry gate, required roles, sequential steps, return and resubmit rounds, delegation, no self-approval, signed copy activates the contract, renewal outcome and notice proof | CC-06 |
+| Notifications | In-app bell, 90/60/30-day notice reminders, step due reminders and escalations, compliance expiry; email is simulated (`email_log`); a daily job runs them | CC-03, CC-06, CC-14 |
+| Suppliers | Register and maintain suppliers with a simulated ERP lookup; lifecycle `ONBOARDING` / `ACTIVE` / `BLOCKED` / `INACTIVE`, risk rating, Supplier 360 page; blocked suppliers get no new contract, amendment or renewal | MVP1, CC-07 |
+| Documents | Contract attachments, supplier compliance documents with expiry, a document library; versions, archive, PDF/DOCX text extraction | CC-08 |
+| Knowledge | Clause questions answered with numbered citations from documents the user may see (RAG); an MCP server for Claude with read tools and a confirm-gated renewal start; the **Northstar Assistant** chat panel with read-only tools | CC-10, CC-11, CC-13 |
+| Administration | Admin-only user management | MVP1 |
+| Operations | CI, Docker Compose, rate limits on sign-in and AI endpoints, request IDs and logs, readiness check, security headers | CC-14, CC-15 |
 
-- **Supplier Management (UI + API)** – register, search, filter, edit, deactivate/activate suppliers; optional lookup in a **simulated ERP supplier master**; suppliers without an ERP reference are shown as **Unverified** ([ADR-0006](adr/0006-erp-optional-simulated-master.md))
-- **Contract Creation (UI wizard + API)** – 3 steps (details, document, approvers) with **Back**, **resume** of unfinished contracts (**Continue setup**) and a **possible-duplicate warning** ([ADR-0005](adr/0005-duplicate-warning-not-block.md)); category, legacy SharePoint link ([ADR-0009](adr/0009-legacy-sharepoint-link-reference-only.md)) and a **Confidential** flag
-- **Contract maintenance (UI + API)** – **Edit** contract under the after-approval rules ([ADR-0002](adr/0002-edit-rules-after-approval.md)), **Upload new version** with review reset, **Manage approvers** with decided approvers locked
-- **User Management (ADMIN-only UI + API)** – search, filter, create, edit, reset passwords, activate/deactivate users
-
-Review decisions (approve / return), signed-copy upload and lifecycle transitions exist in the API; the UI **Review contract** button stays greyed out until MVP2.
+**AI never approves, signs or renews** (the brief). AI features are read-only; the one MCP write (`start_renewal`)
+opens a draft renewal cycle only after the person confirms.
 
 ### Target Users
 
-| Persona | Role in MVP1 |
+| Persona | Role |
 |---|---|
 | Procurement coordinator | Owns the contract record. Sees all non-confidential contracts (confidential ones only when assigned). Registers and maintains suppliers and contracts through the UI or API. |
 | Legal reviewer | Sees contracts they review, own or act on (SCOPED). Checks what is awaiting them. |
@@ -51,7 +59,8 @@ Review decisions (approve / return), signed-copy upload and lifecycle transition
 
 1. Every user can see, in one place, which of their contracts need attention before the notice deadline.
 2. Every user can find any contract and its owner, next action and approved document, in seconds.
-3. The data foundation (suppliers, contracts, versions, approvers, audit) is in place for MVP2 (Review / Renewal workflow) and for RAG/MCP later.
+3. Every approval, amendment and renewal follows one controlled, audited review path, so no renewal is decided by default.
+4. Users can answer clause questions from the approved documents they may see, with citations, without the AI acting on their behalf.
 
 ### Success Metrics
 
@@ -64,11 +73,14 @@ Review decisions (approve / return), signed-copy upload and lifecycle transition
 
 ### Non-Goals
 
-- Not a full review, renewal-exit or e-signature tool yet: the UI **Review contract** action stays greyed out ("Coming in MVP2"); the API already supports review decisions (`POST /contracts/{id}/approvers/decision`), signed-copy uploads (`is_signed=true`) and guarded lifecycle transitions (`APPROVED` / `SIGNED` / `ACTIVE`).
-- No amendment workflow: once approved, dates and commercial terms cannot be edited (`422 AMENDMENT_REQUIRED`).
-- Not a document editor: documents are read-only; changes arrive as new versions.
-- Not an AI assistant yet: no RAG and no MCP in MVP1.
-- No live ERP integration: the supplier master is a simulated adapter.
+- **Not a pre-signature CLM:** no request intake for business owners, no authoring from templates or clause library,
+  no redlining or negotiation rounds. Buyers who need these use a dedicated CLM; Northstar may integrate later.
+- **No e-signature yet:** a signed copy is uploaded with `is_signed=true`. A simulated signing step is planned in its
+  own spec (product owner, 5 Dec 2026; [10](10-Real-Simulated-Backlog.md)).
+- **Not a document editor:** documents are read-only; changes arrive as new versions.
+- **AI does not act:** no AI approval, signature, renewal decision or permission bypass.
+- **No live integrations:** ERP supplier master, email delivery and sign-in (SSO) are simulated.
+- **No obligation tracking** and no cycle-time or trend reporting yet ([10](10-Real-Simulated-Backlog.md)).
 
 ## User Stories
 
@@ -87,10 +99,10 @@ Epic story, from the checklist:
 | US-7 | As a Procurement coordinator, I want to register and maintain suppliers (UI + API), optionally from the ERP supplier master, so that contracts are linked to a validated supplier record. | P0 |
 | US-8 | As a Procurement coordinator, I want to register and maintain a contract with its key dates and owner (UI + API), so that it appears in the workspace and stays correct. | P0 |
 | US-9 | As a Procurement coordinator, I want to upload document versions to a contract through an API/UI, so that the workspace always shows the approved version and keeps earlier ones. | P0 |
-| US-10 | As a Procurement coordinator, I want to assign approvers to a contract through an API/UI, so that each reviewer sees what is awaiting them. | P0 |
+| US-10 | As a Procurement coordinator, I want to assign reviewers to a contract through an API/UI, so that each reviewer sees what is awaiting them (since CC-06: the steps of a review cycle, US-16). | P0 |
 | US-11 | As an Admin, I want to search, create, edit, and activate/deactivate internal users through an Admin-only UI and API, so that user access and roles are managed without editing seed scripts. | P1 |
 
-See `02-User-Stories.md` and `03-Acceptance-Criteria.md` for the full stories and the Given/When/Then scenarios.
+Stories US-12 to US-24 (notifications, review cycles, contract page, Supplier 360, documents, RAG, MCP, assistant, dashboard, operational hardening) are indexed in [02-User-Stories.md](02-User-Stories.md); their acceptance criteria are in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md).
 
 ## Scope
 
@@ -117,7 +129,7 @@ Contract data is created through the UI or the APIs (Swagger / Postman). The dat
 
 8. Create contracts (`Contract Creation` 3-step wizard & `/api/v1/contracts`) with Back, resume of unfinished setup, duplicate warning, category, legacy SharePoint link and Confidential flag.
 9. Upload document versions (PDF/DOCX stored in PostgreSQL `contract_version_files`), at creation and later (**Upload new version**).
-10. Assign approvers, at creation and later (**Manage approvers**); decided approvers are locked.
+10. Assign reviewers, at creation and later; since CC-06 these are the steps of a review cycle (FR-25).
 10a. **Edit** a contract under the after-approval rules ([ADR-0002](adr/0002-edit-rules-after-approval.md), [ADR-0003](adr/0003-effective-date-editable-after-approval.md)); only Admin removes the Confidential flag ([ADR-0004](adr/0004-confidential-unset-admin-only.md)).
 10b. Supplier lookup in the **simulated ERP** supplier master, with an outage switch for the failure demo ([ADR-0006](adr/0006-erp-optional-simulated-master.md)).
 
@@ -132,22 +144,30 @@ Contract data is created through the UI or the APIs (Swagger / Postman). The dat
 13. An audit record for every create, update, user lifecycle change, sign-in, and document view.
 14. Consistent email format validation and clear inline/API error reporting across all email fields (Login, Supplier, User).
 
+**Added after MVP1** (detail in each spec and in `03`)
+
+15. Notifications, reminders and escalations with a simulated email log ([CC-03](specs/CC-03-notifications.md)); run daily by a scheduler ([CC-14](specs/CC-14-production-hardening.md)).
+16. Unified review cycles for initial approval, amendment and renewal, with delegation, return and resubmit, renewal outcome and notice proof ([CC-06](specs/CC-06-unified-review-cycle.md)).
+17. Contract page, list filters, sort, CSV export, amendment register; supplier lifecycle, risk and Supplier 360 ([CC-07](specs/CC-07-contract-page-and-supplier-360.md)).
+18. Document management for attachments, supplier compliance and the library, with text extraction ([CC-08](specs/CC-08-document-management.md)).
+19. RAG clause search with citations and an MCP server ([CC-10](specs/CC-10-rag-and-mcp.md)); the Northstar Assistant ([CC-11](specs/CC-11-assistant-chatbot.md), [CC-13](specs/CC-13-assistant-demo-fixes.md)).
+20. Portfolio overview dashboard, Phase 1 ([CC-12](specs/CC-12-portfolio-dashboard.md)).
+21. Operational hardening: CI, Docker, configuration checks, logging, rate limits, security headers ([CC-14](specs/CC-14-production-hardening.md)); indexes, user lookup without email, OpenAPI error envelope ([CC-15](specs/CC-15-audit-phase2-cleanup.md)).
+
 ### Out of Scope
 
-- The **Review contract** button and any review task (MVP2).
-- Approve / return / sign actions in the UI.
-- Renewal / exit workflow and renewal alerts or email reminders.
-- Clause search and full-text search of documents (comes after RAG is built).
-- RAG Q&A and MCP tools.
-- Live ERP integration (MVP1 uses a simulated ERP adapter).
-- Amendments, delegation, notifications and the other backlog items in [10-Real-Simulated-Backlog.md](10-Real-Simulated-Backlog.md).
-- SSO / corporate identity provider.
+- Request intake, authoring, redlining and e-signature (see Non-Goals).
+- Live ERP integration, real email or Teams delivery, SSO / corporate identity provider.
+- Parallel (quorum) review steps, obligation tracking, certificate and insurance dates on contracts, division-level visibility.
+- Portfolio overview Phase 2, cycle-time and trend reporting, OCR for scanned PDFs, redline compare.
+- The full list, with sources, is in [10-Real-Simulated-Backlog.md](10-Real-Simulated-Backlog.md).
 
 ### Future Considerations
 
-- **MVP2 – UI Review & Renewal workflow:** UI review modal behind **Review contract**, renewal/exit decisions, and renewal alerts (the backend decision API `POST /contracts/{id}/approvers/decision` and status preconditions are already implemented in MVP1).
-- **MVP3 – RAG + MCP:** clause search and "What is the notice period?" answers with citations. It needs the versioned documents from MVP1.
-- **Notifications** (email / Teams) for Due soon and At risk.
+- **CC-16, CC-17 (audit Phase 2):** React Router with lazy routes, a split review service, and a durable job queue for extraction and embedding.
+- **Simulated e-signature step**, then a real signature adapter.
+- **AI-proposed contract fields on upload** (notice period, end date, auto-renewal, value) for a person to confirm (audit recommendation).
+- **Pilot readiness:** SSO, object storage for files, a business-owner request form, a "My reviews" queue.
 
 ## Solution Design
 
@@ -162,12 +182,12 @@ These are the single source of truth for tile logic. Every story and test refers
 | BR-3 | **At risk**: the contract is not Expired or Terminated, `expiry_date ≥ today`, **and** days to notice ≤ 30. This includes contracts whose notice deadline has already passed but which have not yet expired. |
 | BR-4 | **Due soon**: the contract is not Expired or Terminated **and** days to notice is between 31 and 90 (inclusive). |
 | BR-5 | Due soon and At risk are **mutually exclusive**, so one contract is never counted in both. **[DECIDED 28 Nov 2026 by the business owner]** |
-| BR-6 | **Awaiting me**: the contract has at least one approval assigned to the signed-in user with status `PENDING` or `IN_REVIEW`. This tile is independent of BR-3/BR-4, so a contract can be both At risk and Awaiting me. |
-| BR-7 | **Visibility** is controlled by one setting, `VISIBILITY_MODE` (`SCOPED` by default, or `ALL`). Under `SCOPED`, a user is limited to contracts they own, approve or hold the next action on; `PROCUREMENT` sees all non-confidential contracts (and confidential ones only if owner, creator or assigned approver); `ADMIN` sees all contracts including confidential ones. Under `ALL`, every signed-in user can read every non-confidential contract (confidential contracts remain restricted to `ADMIN`, owner, creator and assigned approvers). Under `SCOPED` or for unauthorized confidential contracts, the API returns 404. Write permissions are role-based in both modes. |
+| BR-6 | **Awaiting me**: the contract has a review cycle `IN_REVIEW` whose active step (`IN_REVIEW`) is assigned to the signed-in user (CC-06 D1). This tile is independent of BR-3/BR-4, so a contract can be both At risk and Awaiting me. |
+| BR-7 | **Visibility** is controlled by one setting, `VISIBILITY_MODE` (`SCOPED` by default, or `ALL`). Under `SCOPED`, a user is limited to contracts they own, created, review or hold the next action on; `PROCUREMENT` sees all non-confidential contracts (and confidential ones only if owner, creator or assigned reviewer); `ADMIN` sees all contracts including confidential ones. Under `ALL`, every signed-in user can read every non-confidential contract (confidential contracts remain restricted to `ADMIN`, owner, creator and assigned reviewers). Under `SCOPED` or for unauthorized confidential contracts, the API returns 404. Write permissions are role-based in both modes. |
 | BR-8 | Tile counts, list, search and activity only ever include contracts visible under the active mode. Awaiting me is always personal. |
 | BR-9 | **Current version** = the latest version with status `APPROVED`. If there is none, the latest `DRAFT` is shown with a "Not approved" warning. |
 | BR-10 | Versions are **immutable**. A new upload gets the next version number. Earlier versions are kept, and a newly approved version marks the previously approved one as `SUPERSEDED`. |
-| BR-11 | **No self-approval**: a contract's owner cannot be assigned as one of its approvers. |
+| BR-11 | **No self-approval**: a contract's owner cannot be a reviewer on it or be delegated a step; the renewal final decision excludes the cycle's reviewers and Admin. Admin cannot decide review steps (`403 ADMIN_CANNOT_APPROVE`). |
 | BR-12 | A contract whose expiry date is before today is shown as **Expired** and excluded from Due soon and At risk. |
 
 ### Functional Requirements
@@ -200,9 +220,9 @@ These are the single source of truth for tile logic. Every story and test refers
   - the owner (name, department)
   - the expiry date, notice deadline (with days remaining) and status
   - the next action (text, owner, due date)
-  - approvals (role, person, status)
+  - the current review cycle and its steps (role, person, status)
   - the last 10 activity events
-- FR-13: The detail panel shows a **View source** button and a **greyed-out Review contract** button with the tooltip "Coming in MVP2". Clicking it does nothing and sends no request. **[DECIDED 28 Nov 2026]**
+- FR-13: The detail panel shows **View source** and the review actions the user may take on the current cycle (open, assign steps, decide, delegate, resubmit). In MVP1 this was a greyed-out **Review contract** button; CC-06 replaced it.
 
 #### View source
 
@@ -224,11 +244,11 @@ These are the single source of truth for tile logic. Every story and test refers
   - `expiry_date > start_date`
   - the calculated notice deadline is on or after `start_date`
   - currency is ISO 4217 when a value is given
-- FR-23: Update a contract's status, dates, owner, effective date, or next action. The notice deadline is recalculated (BR-1). Transitioning to `APPROVED`, `SIGNED`, or `ACTIVE` enforces completed reviews (`DONE`), an `APPROVED` version, a signed copy (`is_signed=true`), and `effective_date` rules.
-- FR-24: Upload a version: multipart, PDF or DOCX only, ≤ 20 MB, with `version_status=DRAFT` (direct `APPROVED` upload is rejected with `422 VERSION_APPROVAL_REQUIRES_REVIEW`). Uploading a non-signed `DRAFT` resets prior `DONE`/`RETURNED` reviews to `PENDING` (recording `reset_approvals` in audit); uploading a signed copy (`is_signed=true`) requires all reviews `DONE` and an `APPROVED` version. A SHA-256 checksum is stored. BR-10 applies.
-- FR-25: Assign or diff-update approvers (`PUT /contracts/{id}/approvers`): a list of `{user, role, sequence, due date, status}` allowing only `PENDING`/`IN_REVIEW`. BR-11 applies, the same user cannot be assigned twice to one contract, retained approvers keep their existing row IDs and `DONE`/`RETURNED` decisions, edits are locked once `SIGNED`/`ACTIVE`/`TERMINATED`, and the audit event records full `previous`/`current`/`added`/`removed`/`updated` snapshots. Assigned approvers record `DONE` or `RETURNED` decisions via `POST /contracts/{id}/approvers/decision`, which promotes the latest unsigned `DRAFT` to `APPROVED` when all reviews are `DONE`.
-- FR-26: Only `PROCUREMENT` and `ADMIN` can create contracts, update them, upload versions or assign approvers; only assigned approvers can submit review decisions via `POST /contracts/{id}/approvers/decision`.
-- FR-27: Every create, update, approval decision, and failed permission attempt (`403` / SCOPED `404` as `PERMISSION_DENIED`) writes an append-only audit event.
+- FR-23: Update a contract's status, dates, owner, effective date, or next action. The notice deadline is recalculated (BR-1). Transitioning to `APPROVED`, `SIGNED`, or `ACTIVE` enforces a completed review cycle (all steps `APPROVED`), an `APPROVED` version, a signed copy (`is_signed=true`), and `effective_date` rules.
+- FR-24: Upload a version: multipart, PDF or DOCX only, ≤ 20 MB, with `version_status=DRAFT` (direct `APPROVED` upload is rejected with `422 VERSION_APPROVAL_REQUIRES_REVIEW`). Uploading a non-signed `DRAFT` resets completed reviews of the affected roles (`contracts/reviews.py`); uploading a signed copy (`is_signed=true`) requires an approved cycle and an `APPROVED` version, and activates the contract. A SHA-256 checksum is stored. BR-10 applies.
+- FR-25: Reviews run as **review cycles** (`/review-cycles`, CC-06, [ADR-0012](adr/0012-unified-review-cycle.md)): open a cycle (`INITIAL_APPROVAL`, `AMENDMENT` or `RENEWAL`), assign sequential steps for the required roles (Legal always; Finance above `FINANCE_REVIEW_THRESHOLD`; Security for IT, software and cloud), submit, and each reviewer approves, returns (category + reason) or rejects in turn. A fully approved cycle promotes the bound version to `APPROVED`. BR-11 applies. The `PUT /contracts/{id}/approvers` and `/approvers/decision` endpoints of MVP1 were removed in CC-06 (their tables were dropped in migration 0013).
+- FR-26: Only `PROCUREMENT` and `ADMIN` can create contracts, update them and upload versions; the owner, Procurement or Admin open and submit cycles; only the reviewer of the active step decides it.
+- FR-27: Every create, update, review decision, and failed permission attempt (`403` / SCOPED `404` as `PERMISSION_DENIED`) writes an append-only audit event.
 
 #### User Management (`ADMIN` only) & Email Validation
 
@@ -257,7 +277,7 @@ The flows are in `06-Flows.md`. The layout follows the Northstar concept: tiles 
 | Notice deadline 91 days away | No bucket |
 | Notice deadline passed, contract not yet expired | At risk, with "Notice deadline passed X days ago" in red |
 | Contract expired | No bucket; "Expired" badge; listed last |
-| User is approver on a contract with status DONE only | Visible (BR-7), not Awaiting me (BR-6) |
+| User is a reviewer whose step is already `APPROVED` | Visible (BR-7), not Awaiting me (BR-6) |
 | Contract has versions but none approved | Latest draft shown with "Not approved" warning |
 | Contract has no versions | View source disabled with "No document uploaded" |
 | No contracts registered yet | Tiles show 0; empty state "No contracts registered yet" |
@@ -338,13 +358,13 @@ This is included because the build may be done with coding agents (Claude Code) 
 
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| Business expects to act (approve or review) in MVP1 | M | H | Review button greyed out with "Coming in MVP2"; state the MVP2 scope in the demo opening |
+| Business expects to act (approve or review) in MVP1 | M | H | Closed: review cycles shipped in CC-06 |
 | Open visibility exposes confidential terms, and users come to expect it | M | H | One `VISIBILITY_MODE` setting; SCOPED built and tested now; synthetic data only in MVP1 |
 | Date edge cases (time zone, day boundaries) give wrong buckets | M | M | Single `today()` helper in the business TZ; boundary tests at 30/31/90/91 |
-| Registering version status as `APPROVED` through the API is read as "approval without workflow" | M | M | Enforced in code: `POST /versions` accepts `DRAFT` only (`422 VERSION_APPROVAL_REQUIRES_REVIEW`); versions are promoted to `APPROVED` only when all assigned approvers submit `DONE` via `POST /approvers/decision` |
+| Registering version status as `APPROVED` through the API is read as "approval without workflow" | M | M | Enforced in code: `POST /versions` accepts `DRAFT` only (`422 VERSION_APPROVAL_REQUIRES_REVIEW`); versions are promoted to `APPROVED` only when every step of the review cycle is `APPROVED` |
 | Weekend time overrun on UI polish | H | M | Build APIs and tests first; the UI uses plain components |
 
-## Timeline & Milestones
+## Timeline & Milestones (MVP1 weekend, kept for history)
 
 | Milestone | Description | Target Date |
 |---|---|---|
@@ -357,11 +377,11 @@ This is included because the build may be done with coding agents (Claude Code) 
 
 Open questions and their owners are tracked in one place: [00-Discovery-and-Problem.md §6 Open decisions](00-Discovery-and-Problem.md#6-open-decisions) (delegation thresholds, division visibility, RETURNED reason, supplier code in search, real ERP, notification channel, At risk basis, time zone). Closed decisions are in [adr/](adr/).
 
-Decided during MVP1:
+Decided during MVP1 (later decisions are in the ADRs):
 
 - [x] Due soon (31–90) and At risk (≤30) are separate buckets – 28 Nov 2026 (BR-5)
 - [x] `VISIBILITY_MODE=SCOPED` by default; confidential contracts restricted to Admin, owner, creator and assigned approvers – [ADR-0001](adr/0001-visibility-scoped-and-confidential.md)
-- [x] Review contract button shown greyed out with "Coming in MVP2" – 28 Nov 2026
+- [x] Review contract button shown greyed out with "Coming in MVP2" – 28 Nov 2026 (replaced by review cycles in CC-06)
 - [x] Session expiry: 15-minute JWT (`expires_in: 900`) – 28 Nov 2026
 - [x] DOCX is previewed inline (`mammoth` + sanitization) with Download (FR-14)
 - [x] Edit rules, confidential unset, duplicate warning, simulated ERP – [ADR-0002](adr/0002-edit-rules-after-approval.md) to [ADR-0006](adr/0006-erp-optional-simulated-master.md)
@@ -370,7 +390,7 @@ Decided during MVP1:
 
 ### Related Documents
 
-- `00-Discovery-and-Problem.md`, `adr/`, `02-User-Stories.md`, `03-Acceptance-Criteria.md`, `04-API-Spec.md`, `openapi.yaml`, `05-Data-Model.md`, `06-Flows.md`, `07-Screen-Designs.md`
+- `00-Discovery-and-Problem.md`, `adr/`, `specs/`, `02-User-Stories.md`, `03-Acceptance-Criteria.md`, `04-API-Spec.md`, `openapi.yaml`, `05-Data-Model.md`, `06-Flows.md`, `07-Screen-Designs.md`, `08-Solution-Design.md`, `10-Real-Simulated-Backlog.md`, `11-Environment-and-Runbook.md`
 - Reference: Testleaf FDE Week 8 – Northstar Supplier Contract Management (brief)
 
 ### Revision History
@@ -380,3 +400,4 @@ Decided during MVP1:
 | 1.0 | 2026-11-28 | Shripathi Raman Radhakrishnan (with Claude) | Initial draft for business owner approval |
 | 1.1 | 2026-11-28 | Shripathi Raman Radhakrishnan | Added Supplier/Contract Creation UI, Admin User Management UI/API (US-11), PostgreSQL `BYTEA` document storage, and unified email validation |
 | 1.2 | 2026-11-29 | Shripathi Raman Radhakrishnan (with Claude, CC-02) | Problem statement moved to `00`; scope covers contract maintenance (CC-01), confidential contracts (D5) and the simulated ERP; open questions moved to `00` §6 |
+| 2.0 | 2026-12-05 | Shripathi Raman Radhakrishnan (with Claude, CC-15) | Scope, non-goals, stories, business rules BR-6/BR-7/BR-11 and FR-13/23–27 brought up to CC-15; MVP1 detail kept where still true |

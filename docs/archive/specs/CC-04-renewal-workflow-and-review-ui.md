@@ -1,6 +1,8 @@
 # CC-04 – Renewal workflow and review UI (pilot journey)
 
-> **Status:** Approved by product owner on 29 Nov 2026 (R1–R5 and B1–B4 confirmed) — **Superseded on 29 Nov 2026 by [CC-06 – Unified ReviewCycle workflow](CC-06-unified-review-cycle.md) (`ADR-0012`).**
+> **Archived (CC-15, 5 Dec 2026):** kept for the decision trail only. The live workflow is [CC-06](../../specs/CC-06-unified-review-cycle.md).
+
+> **Status:** Approved by product owner on 29 Nov 2026 (R1–R5 and B1–B4 confirmed) — **Superseded on 29 Nov 2026 by [CC-06 – Unified ReviewCycle workflow](../../specs/CC-06-unified-review-cycle.md) (`ADR-0012`).**
 >
 > **Run in Claude Code:** "Read docs/specs/CC-04-renewal-workflow-and-review-ui.md and follow it." Skills:
 > spec-driven-development → planning-and-task-breakdown → incremental-implementation + test-driven-development;

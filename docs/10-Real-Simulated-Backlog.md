@@ -52,7 +52,7 @@ State as of 5 Dec 2026 (CC-12 and demo fixes). Update this page whenever somethi
 
 | Capability | Today | Source |
 |---|---|---|
-| E-signature service | No signing step; a signed copy is uploaded manually with `is_signed=true` | Q24, Q81 |
+| E-signature service | No signing step yet; a signed copy is uploaded manually with `is_signed=true`. **Planned:** a simulated signing step (product owner, 5 Dec 2026), in its own spec after CC-17 | Q24, Q81, CC-15 Q1 |
 | Microsoft Teams notifications | Not built; in-app + simulated email only (CC-03, V2) | Q76, Q81 |
 
 ## Backlog – not built

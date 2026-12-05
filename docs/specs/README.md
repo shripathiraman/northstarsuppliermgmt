@@ -3,6 +3,28 @@
 Every change to behaviour, data or documentation structure starts as a spec in this folder
 (skill: **spec-driven-development**). Code starts only after the product owner approves the spec.
 
+## Index
+
+| Spec | What it changes | Status | ADRs |
+|---|---|---|---|
+| [CC-01](CC-01-contract-maintenance.md) | Contract maintenance: edit with after-approval rules, upload new version, manage approvers, resume setup, duplicate warning, simulated ERP | Built | 0002–0006, 0008 |
+| [CC-02](CC-02-documentation-maintenance.md) | Documentation clean-up and Claude Code setup | Built | 0007 |
+| [CC-03](CC-03-notifications.md) | In-app notifications, 90/60/30 reminders, Monday escalation, simulated email log | Built | 0010 |
+| [CC-04](../archive/specs/CC-04-renewal-workflow-and-review-ui.md) | Renewal workflow and review UI | **Superseded** by CC-06 (archived) | 0011 |
+| [CC-06](CC-06-unified-review-cycle.md) | Unified ReviewCycle: initial approval, amendment, renewal | Built | 0012 |
+| [CC-07](CC-07-contract-page-and-supplier-360.md) | Contract page, filters and export, Supplier 360 and supplier lifecycle | Built | 0013 |
+| [CC-08](CC-08-document-management.md) | Document management (attachments, compliance, library) and text extraction | Built | 0014 |
+| [CC-10](CC-10-rag-and-mcp.md) | RAG clause search with citations, MCP server | Built | 0015–0017 |
+| [CC-11](CC-11-assistant-chatbot.md) | Northstar Assistant chatbot | Built | 0018 |
+| [CC-12](CC-12-portfolio-dashboard.md) | Portfolio overview dashboard (Phase 1) | Built | 0019 |
+| [CC-13](CC-13-assistant-demo-fixes.md) | Assistant demo fixes | Built | – |
+| [CC-14](CC-14-production-hardening.md) | Production hardening, audit Phase 1: CI, Docker, config, logging, rate limits, scheduler, security headers | Built (T1, key revocation, open) | 0020 |
+| [CC-15](CC-15-audit-phase2-cleanup.md) | Audit Phase 2 cleanup: docs, indexes, dead code, user lookup | Approved, in build | – |
+| CC-16 | Audit Phase 2: split `WorkspacePage` with React Router, split `reviews/service.py` | Not written yet | – |
+| CC-17 | Audit Phase 2: in-house Postgres job queue for extraction and embedding | Not written yet | – |
+
+CC-05 and CC-09 were never used.
+
 ## Naming
 
 `CC-<nn>-<slug>.md` – two-digit running number, short kebab-case slug.

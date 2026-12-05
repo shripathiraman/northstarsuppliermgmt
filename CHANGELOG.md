@@ -90,7 +90,7 @@ Spec: [docs/specs/CC-10-rag-and-mcp.md](docs/specs/CC-10-rag-and-mcp.md) · Deci
 
 ## [Unreleased] – CC-07 Contract Page, Findability, and Supplier 360 – 2026-12-01
 
-Spec: [docs/specs/CC-07-contract-page-and-supplier-360.md](docs/specs/CC-07-contract-page-and-supplier-360.md) · Decision: [ADR-0013](docs/adr/ADR-0013-supplier-lifecycle-and-blocking-rules.md) · Closes OD-4.
+Spec: [docs/specs/CC-07-contract-page-and-supplier-360.md](docs/specs/CC-07-contract-page-and-supplier-360.md) · Decision: [ADR-0013](docs/adr/0013-supplier-lifecycle-and-blocking-rules.md) · Closes OD-4.
 
 ### Added
 - Migration `0014_supplier_lifecycle_and_risk`: `ONBOARDING` and `BLOCKED` values on `supplier_status`, `supplier_risk` enum (`LOW`, `MEDIUM`, `HIGH`), `suppliers` risk/status-reason columns, and `SUPPLIER_STATUS_CHANGED`, `SUPPLIER_RISK_UPDATED`, `CONTRACTS_EXPORTED` audit actions; seed updated with `SUP-0005` `BLOCKED`, `SUP-0009` `ONBOARDING`, and S1–S6 risk ratings.
@@ -134,7 +134,7 @@ Spec: [docs/specs/CC-06-unified-review-cycle.md](docs/specs/CC-06-unified-review
 
 ## [Unreleased] – CC-04 renewal workflow and review UI – 2026-11-29
 
-Spec: [docs/specs/CC-04-renewal-workflow-and-review-ui.md](docs/specs/CC-04-renewal-workflow-and-review-ui.md) · Decision:
+Spec: [docs/archive/specs/CC-04-renewal-workflow-and-review-ui.md](docs/archive/specs/CC-04-renewal-workflow-and-review-ui.md) · Decision:
 [ADR-0011](docs/adr/0011-renewal-workflow-model.md) · Closes OD-3 (mandatory return reason).
 
 ### Added

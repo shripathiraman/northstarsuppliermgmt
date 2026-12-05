@@ -1,6 +1,8 @@
-# Northstar Contract Workspace (MVP1)
+# Northstar Contract Workspace
 
-Supplier contract workspace for Northstar (Testleaf FDE Week 8): see who owns each contract, what happens next, when notice is due and which version is approved – plus contract maintenance, confidential contracts and a simulated ERP supplier lookup. Built with **React + TypeScript (Vite)**, **FastAPI (Python)** and **PostgreSQL** (schema `northstar`).
+Post-signature supplier contract control for Northstar (Testleaf FDE Week 8): see who owns each contract, what happens next, when notice is due and which version is approved; run approval, amendment and renewal through one controlled review cycle; manage suppliers (lifecycle, risk, Supplier 360) and documents; ask clause questions with citations through RAG, an MCP server or the Northstar Assistant. AI never approves, signs or renews. Built with **React + TypeScript (Vite)**, **FastAPI (Python)** and **PostgreSQL** with pgvector (schema `northstar`); runs locally or with `docker compose up --build`.
+
+- **Scope in one page:** [docs/01-PRD.md](docs/01-PRD.md) · **change specs:** [docs/specs/README.md](docs/specs/README.md)
 
 - **Start here for the documents:** [docs/README.md](docs/README.md) (index, owners, which doc to update when)
 - **What is real, simulated or backlog:** [docs/10-Real-Simulated-Backlog.md](docs/10-Real-Simulated-Backlog.md)
