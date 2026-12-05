@@ -7,12 +7,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.assistant.router import router as assistant_router
+from app.auth.config import get_auth_settings
 from app.auth.router import router as auth_router
 from app.contracts.router import router as contracts_router
 from app.contracts.versions_router import router as versions_router
 from app.core.audit import AuditClientMiddleware
 from app.core.config import get_core_settings
 from app.core.exceptions import register_exception_handlers
+from app.core.startup import validate_runtime_settings
 from app.dashboard.router import router as dashboard_router
 from app.documents.router import router as documents_router
 from app.knowledge.router import router as knowledge_router
@@ -31,6 +33,7 @@ if sys.platform == "win32":
 def create_app() -> FastAPI:
     """Build and configure the FastAPI application."""
     settings = get_core_settings()
+    validate_runtime_settings(settings, jwt_secret_key=get_auth_settings().jwt_secret_key)
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
@@ -41,7 +44,7 @@ def create_app() -> FastAPI:
     app.add_middleware(AuditClientMiddleware)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_origins=settings.cors_origin_list,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
