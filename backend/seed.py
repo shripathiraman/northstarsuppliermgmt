@@ -573,12 +573,16 @@ def seed_database() -> None:
 
         for ckey, vno, vstatus, fname, mime, uploaded_at, note in versions_data:
             con = contracts_spec[ckey]
+            notice_days = con.notice_period_days
+            if ckey == "C1":
+                notice_days = 60 if vno < 3 else 90
             body = [
                 f"Contract Ref: {con.contract_ref}",
                 f"Supplier: {suppliers_spec['S' + ckey[1]].name}",
                 f"Version: v{vno} ({vstatus.value})",
                 f"Start Date: {con.start_date.isoformat()}  |  Expiry Date: {con.expiry_date.isoformat()}",
-                f"Notice Period: {con.notice_period_days} days",
+                f"Notice Period: {notice_days} days",
+                f"§Notice: Written notice must be delivered at least {notice_days} days before the expiry date.",
                 f"Note: {note}",
                 "Synthetic MVP1 document generated for Northstar Contract Workspace.",
             ]
@@ -1260,7 +1264,7 @@ def _ensure_cc08_documents_seed(db: Session, *, commit: bool = True) -> None:  #
                     [
                         "Up to EUR 25,000: Procurement Manager + Business Owner.",
                         "EUR 25,001 to EUR 100,000: Procurement + Finance + Legal.",
-                        "Above EUR 100,000 or IT Cloud: Procurement + Legal + Finance + Security.",
+                        "Above EUR 100,000 Finance review is mandatory: Procurement + Legal + Finance + Security.",
                     ],
                 ),
                 "FY2026 matrix",
@@ -1484,7 +1488,9 @@ def _ensure_cc08_documents_seed(db: Session, *, commit: bool = True) -> None:  #
                     build_synthetic_pdf(
                         "Confidential Advisory Correspondence",
                         c7.contract_ref,
-                        ["Project Aurora confidential scope – restricted distribution only."],
+                        [
+                            "Project Aurora confidential scope includes a retainer fee of EUR 18,500 per month – restricted distribution only."
+                        ],
                     ),
                     "Restricted attachment",
                     None,
@@ -1498,11 +1504,17 @@ def _ensure_cc08_documents_seed(db: Session, *, commit: bool = True) -> None:  #
 
 
 def _run_extract_all_backfill() -> None:
-    """Run text extraction backfill at the end of seed."""
+    """Run text extraction and chunk ingestion backfill at the end of seed."""
     from scripts.extract_all import extract_all
+    from scripts.ingest_all import ingest_all
 
     counts = asyncio.run(extract_all())
     print("Seed text extraction complete:", {k.value: v for k, v in counts.items()})
+    ingest_counts = asyncio.run(ingest_all(strategies=("structure_recursive",)))
+    print(
+        "Seed chunk ingestion complete:",
+        {s: {k.value: v for k, v in c.items()} for s, c in ingest_counts.items()},
+    )
 
 
 if __name__ == "__main__":

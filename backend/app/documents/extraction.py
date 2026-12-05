@@ -205,15 +205,27 @@ async def run_extraction_background(
     actor_user_id: uuid.UUID,
     extractor: Extractor,
 ) -> None:
-    """Background task wrapper that runs extraction and commits on the request session."""
+    """Background task wrapper that runs extraction, then chunk ingestion, and commits."""
+    from app.knowledge.config import get_knowledge_settings
+    from app.knowledge.embed import get_embedder
+    from app.knowledge.ingest import ingest_version
+
     try:
-        await extract_and_store_version(
+        status = await extract_and_store_version(
             db,
             source_kind=source_kind,
             version_id=version_id,
             actor_user_id=actor_user_id,
             extractor=extractor,
         )
+        if status == ExtractionStatus.EXTRACTED:
+            await ingest_version(
+                db,
+                source_kind=source_kind,
+                version_id=version_id,
+                embedder=get_embedder(),
+                strategy=get_knowledge_settings().chunk_strategy,
+            )
         await db.commit()
     except Exception:
         logger.exception("Unhandled error in background extraction for %s", version_id)
