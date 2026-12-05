@@ -2,7 +2,7 @@
 
 > **Status:** Approved (5 Dec 2026) – Implemented (T0–T8 complete). Rev 2 adopts the Hugging Face embedding model and the patterns of the Testleaf Week 7 **Chunking Lab** and **Security Lab**.
 >
-> **Supersedes:** [CC-05](CC-05-rag-and-mcp.md) (its migration/ADR numbers clash and it builds on the CC-04 renewal model replaced by CC-06).
+> **Supersedes:** CC-05 (unbuilt draft removed; its migration/ADR numbers clashed and it built on the CC-04 renewal model replaced by CC-06).
 > **Reference labs (patterns adopted, code not copied):** Chunking Lab (`chunking_lab.py` – fixed, recursive, structure-aware, semantic) and Security Lab (`common.py`, `schema.sql`, `search.py`, `test_security.py` – fastembed + pgvector + PostgreSQL Row-Level Security with a `SECURITY DEFINER` check and per-transaction `set_config('app.user_id', …)`). The lab `.env` credentials are classroom defaults and must not be copied into this repo.
 > **Follows:** `CLAUDE.md` workflow (`spec-driven-development` → `planning-and-task-breakdown` → `incremental-implementation` + `test-driven-development`; `api-and-interface-design`, `fastapi-best-practices`; **`security-and-hardening` for every task** – this spec adds a new read path to all documents; `frontend-ui-engineering`, `ui-ux-pro-max`, `accessibility-engineering` for UI).
 > **Depends on:** CC-08 (`document_texts` already holds page/section text for every agreement version and managed document; `pg_trgm` already enabled).
