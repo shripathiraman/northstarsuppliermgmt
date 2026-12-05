@@ -77,14 +77,6 @@ async def list_users(
     return items, int(total)
 
 
-async def get_user(db: AsyncSession, user_id: uuid.UUID) -> User:
-    """Return a user by ID or raise 404 USER_NOT_FOUND."""
-    user = await db.get(User, user_id)
-    if user is None:
-        raise AppError(404, "USER_NOT_FOUND", "User not found.")
-    return user
-
-
 async def create_user(
     db: AsyncSession,
     payload: UserCreate,

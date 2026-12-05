@@ -7,7 +7,7 @@ import pytest
 from app.core.enums import DocumentSourceKind
 from app.documents.models import DocumentText
 from app.knowledge.chunk import chunk_segments, chunk_text
-from app.knowledge.embed import FakeEmbedder
+from tests.fakes import FakeEmbedder
 
 
 def test_chunk_text_structure_recursive_respects_max_chars_and_overlap() -> None:
