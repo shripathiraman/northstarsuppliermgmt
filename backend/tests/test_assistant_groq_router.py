@@ -155,3 +155,56 @@ async def test_ac_22_8_groq_fallback_to_rules_on_errors() -> None:
     assert d4.router == "rules"
     assert d4.tool_name == "list_due_renewals"
     assert d4.args == {"days": 45}
+
+
+def _groq_choosing(tool_name: str, arguments: dict) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "tool_calls": [
+                                {
+                                    "type": "function",
+                                    "function": {
+                                        "name": tool_name,
+                                        "arguments": json.dumps(arguments),
+                                    },
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+    return httpx.MockTransport(handler)
+
+
+async def test_ac_22_17_groq_get_contract_for_clause_question_routes_to_search_documents() -> None:
+    router = GroqRouter(
+        api_key="test-key",
+        model="openai/gpt-oss-120b",
+        transport=_groq_choosing("get_contract", {"contract_ref": "NS-2026-0001"}),
+    )
+    decision = await router.route(["What is the notice period for NS-2026-0001?"])
+
+    assert decision.router == "groq"
+    assert decision.tool_name == "search_documents"
+    assert decision.args == {"question": "What is the notice period for NS-2026-0001?"}
+    assert decision.standalone_question == "What is the notice period for NS-2026-0001?"
+
+
+async def test_ac_22_17_groq_get_contract_for_plain_lookup_is_kept() -> None:
+    router = GroqRouter(
+        api_key="test-key",
+        model="openai/gpt-oss-120b",
+        transport=_groq_choosing("get_contract", {"contract_ref": "NS-2026-0001"}),
+    )
+    decision = await router.route(["Show contract NS-2026-0001"])
+
+    assert decision.router == "groq"
+    assert decision.tool_name == "get_contract"
+    assert decision.args["contract_ref"] == "NS-2026-0001"

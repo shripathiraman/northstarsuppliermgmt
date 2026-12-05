@@ -411,7 +411,7 @@ async def _exec_refuse(
 TOOLS: dict[str, ToolSpec] = {
     "search_documents": ToolSpec(
         name="search_documents",
-        description="Read-only: search authorized contract agreements, attachments, supplier compliance docs, and library policies.",
+        description="Read-only: search authorized contract agreements, attachments, supplier compliance docs, and library policies. Use for any question about what a contract says (notice period, termination, liability, payment terms, clauses), even when it names a contract_ref.",
         args_model=SearchDocumentsArgs,
         executor=_exec_search_documents,
     ),
@@ -429,7 +429,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "get_contract": ToolSpec(
         name="get_contract",
-        description="Read-only: look up a visible contract by contract_ref (NS-YYYY-nnnn) or title/supplier query.",
+        description="Read-only: look up a visible contract by contract_ref (NS-YYYY-nnnn) or title/supplier query and return its summary card (supplier, status, notice deadline). Do not use for questions about clauses or terms; use search_documents.",
         args_model=GetContractArgs,
         executor=_exec_get_contract,
     ),

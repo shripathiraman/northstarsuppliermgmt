@@ -6,7 +6,7 @@ from typing import Any, Protocol
 
 import httpx
 
-from app.assistant.router_rules import RouteDecision, RulesRouter
+from app.assistant.router_rules import DOC_CLAUSE_HINT_RE, RouteDecision, RulesRouter
 from app.assistant.schemas import AssistantScope
 from app.assistant.tools import TOOLS, openai_tool_schemas
 from app.knowledge.config import get_knowledge_settings
@@ -119,6 +119,12 @@ class GroqRouter:
             standalone = str(raw_args.pop("standalone_question", "") or "").strip()
             if not standalone:
                 standalone = questions[-1].strip()
+
+            # AC-22.17: clause questions about a contract are answered from its documents,
+            # matching RulesRouter; get_contract would only return the contract card.
+            if tool_name == "get_contract" and DOC_CLAUSE_HINT_RE.search(standalone):
+                tool_name = "search_documents"
+                raw_args = {"question": standalone[:500]}
 
             validated = TOOLS[tool_name].args_model.model_validate(raw_args)
             return RouteDecision(

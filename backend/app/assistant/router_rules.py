@@ -31,7 +31,7 @@ _SUPPLIER_LOOKUP_RE = re.compile(
     r"\bsupplier\s+(?:details|status|overview|risk|info|summary)\s+(?:for\s+)?(.+)$",
     re.IGNORECASE,
 )
-_DOC_CLAUSE_HINT_RE = re.compile(
+DOC_CLAUSE_HINT_RE = re.compile(
     r"\b(notice\s+period|clause|liability|payment|termination|retainer|threshold|"
     r"uplift|sla|gdpr|dpa|policy|matrix|template|what\s+does.*say)\b",
     re.IGNORECASE,
@@ -100,7 +100,7 @@ class RulesRouter:
             )
 
         ref_match = _CONTRACT_REF_RE.search(q)
-        if ref_match and not _DOC_CLAUSE_HINT_RE.search(q):
+        if ref_match and not DOC_CLAUSE_HINT_RE.search(q):
             return RouteDecision(
                 router="rules",
                 tool_name="get_contract",
