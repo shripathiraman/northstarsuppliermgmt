@@ -191,4 +191,59 @@ describe("Northstar Assistant (CC-11 T4/T5)", () => {
     );
     expect(onSend).toHaveBeenCalledWith("Show supplier SUP-0001");
   });
+
+  it("AC-22.16 contract card shows the fields get_contract returns and no placeholder Owner/Expiry", () => {
+    const onNavigateContract = vi.fn();
+    render(
+      <AssistantConversation
+        messages={[
+          {
+            id: "a-contract",
+            role: "assistant",
+            text: "",
+            response: {
+              route: "tool",
+              router: "groq",
+              standalone_question: "Show contract NS-2026-0001",
+              data: {
+                kind: "contract",
+                total: 1,
+                link: "/contracts/c1-id",
+                items: [
+                  {
+                    id: "c1-id",
+                    contract_ref: "NS-2026-0001",
+                    title: "Apex IT Support",
+                    supplier_name: "Apex IT Services",
+                    notice_deadline: "2027-01-15",
+                    days_to_notice: 41,
+                    status: "ACTIVE",
+                  },
+                ],
+              },
+            },
+          },
+        ]}
+        loading={false}
+        error={null}
+        onSend={vi.fn()}
+        onRetry={vi.fn()}
+        onOpenCitation={vi.fn()}
+        onNavigateContract={onNavigateContract}
+        onNavigateSupplier={vi.fn()}
+        onNavigatePath={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("NS-2026-0001 · Apex IT Support")).toBeInTheDocument();
+    expect(screen.getByText("Active")).toBeInTheDocument();
+    expect(screen.getByText("Supplier: Apex IT Services")).toBeInTheDocument();
+    expect(screen.getByText("Notice deadline: 15 Jan 2027")).toBeInTheDocument();
+    expect(screen.getByText("Days to notice: 41")).toBeInTheDocument();
+    expect(screen.queryByText(/Owner:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Expiry:/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Open contract/i }));
+    expect(onNavigateContract).toHaveBeenCalledWith("c1-id");
+  });
 });

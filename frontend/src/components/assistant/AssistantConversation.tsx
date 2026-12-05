@@ -19,8 +19,10 @@ import type {
   AssistantDataResult,
   AssistantRefusal,
   AssistantTurnResponse,
+  ContractStatus,
   RagCitation,
 } from "../../api";
+import { formatContractStatus, formatDate } from "../../utils/format";
 
 export interface AssistantMessage {
   id: string;
@@ -126,15 +128,19 @@ function DataRenderer({
           <span className="font-bold text-(--color-foreground)">
             {String(c.contract_ref ?? "")} · {String(c.title ?? "")}
           </span>
-          <span className="rounded-sm border border-(--color-border) bg-(--color-surface-subtle) px-1.5 py-0.5 text-[11px] font-semibold">
-            {String(c.status ?? "")}
-          </span>
+          {typeof c.status === "string" && (
+            <span className="rounded-sm border border-(--color-border) bg-(--color-surface-subtle) px-1.5 py-0.5 text-[11px] font-semibold">
+              {formatContractStatus(c.status as ContractStatus, false)}
+            </span>
+          )}
         </div>
-        <div className="grid grid-cols-2 gap-1 text-(--color-muted-foreground)">
+        <div className="grid grid-cols-1 gap-1 text-(--color-muted-foreground) sm:grid-cols-2">
           <span>Supplier: {String(c.supplier_name ?? "–")}</span>
-          <span>Owner: {String(c.owner_name ?? "–")}</span>
-          <span>Notice: {String(c.notice_deadline ?? "–")}</span>
-          <span>Expiry: {String(c.expiry_date ?? "–")}</span>
+          <span>
+            Notice deadline:{" "}
+            {typeof c.notice_deadline === "string" ? formatDate(c.notice_deadline) : "–"}
+          </span>
+          <span>Days to notice: {String(c.days_to_notice ?? "–")}</span>
         </div>
         {id && (
           <button
