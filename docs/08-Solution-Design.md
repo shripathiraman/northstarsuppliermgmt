@@ -61,6 +61,7 @@ flowchart LR
 |---|---|---|
 | **Frontend** | `pages/LoginPage` | Email/password sign-in with inline email check; JWT in `sessionStorage`, session restored via `/auth/me` |
 | | `pages/WorkspacePage`, `layout/Sidebar`, `layout/ProfileMenu` | Navigation shell (`Workspace`, `Contract Creation`, `Suppliers`, `Email log`, ADMIN-only `Users`); `canWrite` (Procurement/Admin), `isAdmin` |
+| | `pages/DashboardPage`, `dashboard/KpiCard`, `dashboard/NeedsActionTable` | CC-12 Portfolio overview (`/overview`, first sidebar item): 6 KPI cards and top-8 Needs action from `GET /dashboard/summary`; cards call `WorkspacePage.handleOpenWorkspace({ bucket?, filters? })`, rows open `/contracts/:id`; Notice ≤ 90 days is display-only ([ADR-0019](adr/0019-portfolio-overview-dashboard.md)) |
 | | `common/StatusTiles`, `common/SearchBar`, `contracts/ContractList` | Tiles with click-to-filter; search ≥ 2 chars (debounced); paged list with bucket, Confidential and Setup incomplete badges |
 | | `contracts/ContractDetail` | Owner, dates, status, next action; **Edit**, **Upload new version**, **Continue setup**, **View source**; greyed-out Review contract; legacy SharePoint link (reference only) |
 | | `contracts/ApprovalsPanel`, `contracts/ActivityFeed` | Approvals in sequence with **Manage approvers**; last 10 audit events |
@@ -76,7 +77,8 @@ flowchart LR
 | | `api/*`, `utils/*` | `apiFetch` (JWT, 401 redirect, error parsing), `withRequestConcurrency`, `useStableIdempotencyKey`, `isStaleVersionError`, countries, DOCX preview, validation |
 | **Backend** | Routers (`*/router.py`, `contracts/versions_router.py`, `contracts/approvers_router.py`, `suppliers/erp_router.py`) | HTTP only: Pydantic validation (`StrictSchema`, `extra="forbid"`), call a service, shape the response, `ETag` |
 | | `auth/dependencies.py`, `contracts/dependencies.py` | `get_current_user` (JWT, active user), `require_role(...)`, `valid_visible_contract` (404 + `PERMISSION_DENIED` audit) |
-| | `contracts/repository.py` | `visibility_predicate`, list/summary/search queries, `find_possible_duplicates`, `sql_setup_incomplete_expr` |
+| | `contracts/repository.py` | `visibility_predicate`, list/summary/search queries, `find_possible_duplicates`, `sql_setup_incomplete_expr`; CC-12 aggregates `get_dashboard_counts`, `get_live_value_by_currency`, `list_needs_action` (all filtered by `visibility_predicate`) |
+| | `dashboard/` (router, service, schemas) | CC-12 `GET /dashboard/summary`: `get_dashboard_summary` reuses `get_workspace_summary` for At risk / Awaiting me (numbers equal the tiles) plus the aggregates above; read-only, no audit (D6) |
 | | `contracts/buckets.py` | BR-1 to BR-6, BR-12 as SQL expressions; `business_today()` in Europe/Luxembourg |
 | | `contracts/service.py` | Create/update contracts; edit rules A/B ([ADR-0002](adr/0002-edit-rules-after-approval.md), [ADR-0004](adr/0004-confidential-unset-admin-only.md)); status transition guards |
 | | `contracts/reviews.py` | Shared review reset: `DONE`/`RETURNED` → `PENDING`, `APPROVED` → `IN_REVIEW` on new draft |
@@ -197,6 +199,7 @@ nothstarsuppliermgmt/
 │   │   ├── users/                # admin users router, service, models
 │   │   ├── notifications/        # router (+ email-log), service (notify, reminders & escalations), repository, models, schemas
 │   │   ├── workspace/            # summary router
+│   │   ├── dashboard/            # CC-12 Portfolio overview: router, service, schemas (read-only)
 │   │   └── core/                 # audit, concurrency, config, database, enums, exceptions, schemas, storage
 │   ├── alembic/versions/         # 0001 … 0013 (0013 unifies contract_approvals & renewals into review_cycles)
 │   ├── data/erp_suppliers.json   # simulated ERP supplier master
@@ -211,10 +214,11 @@ nothstarsuppliermgmt/
 │   │   │                         # DocumentViewer, EditContractModal, OpenCycleModal, RecordNoticeModal,
 │   │   │                         # RenewalOutcomeModal, ResubmitCycleModal, ReviewCyclePanel, ReviewPanelModal,
 │   │   │                         # UploadVersionModal, CreateContractWizard/
+│   │   ├── dashboard/            # KpiCard, NeedsActionTable (CC-12)
 │   │   ├── layout/               # NotificationBell, ProfileMenu, Sidebar
 │   │   ├── suppliers/            # ErpLookupPanel, QuickSupplierModal, SuppliersView
 │   │   └── users/                # UserModal, UsersView
-│   ├── pages/                    # EmailLogPage, LoginPage, WorkspacePage
+│   ├── pages/                    # DashboardPage, EmailLogPage, LoginPage, WorkspacePage, …
 │   ├── utils/                    # concurrency, countries, docxPreview, format, navigation, useDebouncedValue, validation
 │   └── test/                     # Vitest + Testing Library
 ├── postman/                      # Northstar-MVP1.postman_collection.json

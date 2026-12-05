@@ -35,6 +35,7 @@ Headers: **IM** = `If-Match` required, **IM?** = `If-Match` optional, **IK** = `
 | Method | Path | Purpose | Roles | Headers | Story |
 |---|---|---|---|---|---|
 | GET | `/workspace/summary` | Tile counts `{as_of, due_soon, awaiting_me, at_risk}` | any (visible contracts only) | – | US-2 |
+| GET | `/dashboard/summary` | Portfolio overview (CC-12): `kpis` (live value per currency, active, notice ≤ 90 days, at risk, awaiting me, open review cycles) + top-8 `needs_action` and `needs_action_total`. `at_risk`/`awaiting_me` equal `/workspace/summary`. Read-only, not audited (ADR-0019). Errors: 401 only | any (visible contracts only) | – | US-23 |
 | GET | `/contracts?q=&bucket=&page=&size=` | List / search visible contracts, nearest notice deadline first, expired last, 25 per page | any | – | US-3, US-4 |
 | GET | `/contracts/{contract_id}` | Detail incl. approvals, current version, `setup_incomplete` | visible | – | US-5 |
 | GET | `/contracts/{contract_id}/activity?limit=` | Recent audit events | visible | – | US-5 |
@@ -313,6 +314,30 @@ GET /api/v1/workspace/summary        (as Meera)
 → 200 { "as_of": "2026-11-28", "due_soon": 3, "awaiting_me": 2, "at_risk": 1 }
 ```
 
+### Portfolio overview (CC-12)
+
+```http
+GET /api/v1/dashboard/summary        (as Meera)
+→ 200 {
+  "as_of": "2026-11-28",
+  "kpis": {
+    "live_value": [{ "currency": "EUR", "amount": "1250000.00", "contracts": 4 }],
+    "live_without_value": 1,
+    "active_contracts": 5, "notice_90_days": 3, "at_risk": 1, "awaiting_me": 2, "open_review_cycles": 2
+  },
+  "needs_action": [
+    { "contract_id": "…", "contract_ref": "NS-2026-0002", "title": "Orbit Logistics – Courier SLA",
+      "supplier_name": "Orbit Logistics", "owner_name": "Meera Iyer", "status": "ACTIVE",
+      "notice_deadline": "2026-11-23", "days_to_notice": -5, "reason": "AT_RISK" }
+  ],
+  "needs_action_total": 6
+}
+```
+
+`live_value` = `SIGNED`/`ACTIVE`, non-expired contracts summed per currency (no FX, no combined total), largest first; a
+contract with no value or no currency is counted in `live_without_value`. `reason` ∈ `AT_RISK | AWAITING_ME | DUE_SOON`
+(most urgent wins; order AT_RISK by fewest days to notice → AWAITING_ME → DUE_SOON). `amount` is a decimal string.
+
 ### User management (ADMIN only)
 
 ```http
@@ -325,7 +350,7 @@ If-Match: "2"
 ## 5. Postman collection
 
 [`postman/Northstar-MVP1.postman_collection.json`](../postman/Northstar-MVP1.postman_collection.json) – folders
-Auth, Suppliers, Contracts, Versions, Approvers, Workspace, Notifications (CC-03). Every PATCH/PUT reads the current `ETag` in a
+Auth, Suppliers, Contracts, Versions, Approvers, Workspace (incl. CC-12 `GET /dashboard/summary` 200 + 401), Notifications (CC-03). Every PATCH/PUT reads the current `ETag` in a
 pre-request script and sends `If-Match`. Run with Newman as described in [09-Test-Evidence.md](09-Test-Evidence.md).
 
 ## 6. Implementation notes (FastAPI)

@@ -7,17 +7,18 @@ Acceptance criteria are in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md
 
 ## 1. Latest run
 
-Run on **5 Dec 2026** (CC-10, branch `feature_shri_imp_be_best_practice`), migrations `0016_document_chunks_and_rag` & `0017_document_chunks_rls`.
+Run on **5 Dec 2026** (CC-12 Phase 1, branch `feature_shri_imp_be_best_practice`), migrations up to `0018_assistant_turn_audit` (CC-12 adds none).
 
 | Suite | Command | Result |
 |---|---|---|
 | Backend lint | `.\.venv\Scripts\ruff.exe check app tests seed.py scripts mcp_server` | ✅ All checks passed |
-| Backend full suite | `.\.venv\Scripts\python.exe -m pytest -m "not slow" -v` | ✅ **144 passed**, 0 failed (fresh DB `0001`–`0017` + `seed.py`) |
+| Backend full suite | `..\.venv\Scripts\python.exe -m pytest -v` | ✅ **184 passed**, 0 failed |
+| Backend CC-12 suite | `..\.venv\Scripts\python.exe -m pytest tests/test_dashboard_summary.py -v` | ✅ **21 passed** (AC-23.2–23.11, 23.14; leakage AC-23.4/23.5 written first and mutation-checked: removing `visibility_predicate` from the live-value or Needs action query makes them fail) |
 | Backend CC-11 suite | `.\.venv\Scripts\python.exe -m pytest tests/test_assistant_*.py -v` | ✅ **15 passed**, 0 failed (leakage, tools, rules router, Groq router, `/assistant/turn`) |
 | Backend real-model golden eval | `.\.venv\Scripts\python.exe -m pytest tests/test_rag_golden.py -v -s` | ✅ **8 passed** (4 `FakeEmbedder` + 4 real `BAAI/bge-small-en-v1.5`) |
 | Frontend typecheck | `cd frontend && npm run typecheck` | ✅ clean |
 | Frontend lint | `cd frontend && npm run lint` | ✅ 0 errors, 0 warnings |
-| Frontend tests | `cd frontend && npm test -- --run` | ✅ **116 passed**, 0 failed (22 files, incl. `AskNorthstar.test.tsx`) |
+| Frontend tests | `cd frontend && npm test -- --run` | ✅ **129 passed**, 0 failed (24 files, incl. `Dashboard.test.tsx` – 10 tests for AC-23.1, 23.12–23.15) |
 | Frontend prod build | `cd frontend && npm run build` | ✅ clean |
 
 ### CC-10 Golden Set Evaluation (`AC-20.18`, `test_rag_golden.py`, real `BAAI/bge-small-en-v1.5`)

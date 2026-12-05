@@ -294,6 +294,22 @@ paths:
                 $ref: '#/components/schemas/WorkspaceSummaryOut'
       security:
       - HTTPBearer: []
+  /api/v1/dashboard/summary:
+    get:
+      tags:
+      - Dashboard
+      summary: Dashboard Summary
+      description: Portfolio overview KPIs and Needs action list for the signed-in user's visible contracts.
+      operationId: dashboard_summary_api_v1_dashboard_summary_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryOut'
+      security:
+      - HTTPBearer: []
   /api/v1/suppliers:
     get:
       tags:
@@ -3420,6 +3436,65 @@ components:
       - currency
       - total
       title: CurrencyTotalOut
+    DashboardKpisOut:
+      properties:
+        live_value:
+          items:
+            $ref: '#/components/schemas/LiveValueOut'
+          type: array
+          title: Live Value
+        live_without_value:
+          type: integer
+          title: Live Without Value
+        active_contracts:
+          type: integer
+          title: Active Contracts
+        notice_90_days:
+          type: integer
+          title: Notice 90 Days
+        at_risk:
+          type: integer
+          title: At Risk
+        awaiting_me:
+          type: integer
+          title: Awaiting Me
+        open_review_cycles:
+          type: integer
+          title: Open Review Cycles
+      type: object
+      required:
+      - live_value
+      - live_without_value
+      - active_contracts
+      - notice_90_days
+      - at_risk
+      - awaiting_me
+      - open_review_cycles
+      title: DashboardKpisOut
+    DashboardSummaryOut:
+      properties:
+        as_of:
+          type: string
+          format: date
+          title: As Of
+        kpis:
+          $ref: '#/components/schemas/DashboardKpisOut'
+        needs_action:
+          items:
+            $ref: '#/components/schemas/NeedsActionItemOut'
+          type: array
+          title: Needs Action
+        needs_action_total:
+          type: integer
+          title: Needs Action Total
+      type: object
+      required:
+      - as_of
+      - kpis
+      - needs_action
+      - needs_action_total
+      title: DashboardSummaryOut
+      description: 'GET /dashboard/summary: figures for the signed-in user''s visible contracts only.'
     DiffLineOut:
       properties:
         field:
@@ -4106,6 +4181,24 @@ components:
       - notice_deadline
       - auto_renewal
       title: KeyTermsCardOut
+    LiveValueOut:
+      properties:
+        currency:
+          type: string
+          title: Currency
+        amount:
+          type: string
+          title: Amount
+        contracts:
+          type: integer
+          title: Contracts
+      type: object
+      required:
+      - currency
+      - amount
+      - contracts
+      title: LiveValueOut
+      description: Sum of live (SIGNED/ACTIVE, not expired) contract values in one currency.
     LoginRequest:
       properties:
         email:
@@ -4140,6 +4233,52 @@ components:
       - expires_in
       - user
       title: LoginResponse
+    NeedsActionItemOut:
+      properties:
+        contract_id:
+          type: string
+          format: uuid
+          title: Contract Id
+        contract_ref:
+          type: string
+          title: Contract Ref
+        title:
+          type: string
+          title: Title
+        supplier_name:
+          type: string
+          title: Supplier Name
+        owner_name:
+          type: string
+          title: Owner Name
+        status:
+          $ref: '#/components/schemas/ContractStatus'
+        notice_deadline:
+          type: string
+          format: date
+          title: Notice Deadline
+        days_to_notice:
+          type: integer
+          title: Days To Notice
+        reason:
+          type: string
+          enum:
+          - AT_RISK
+          - AWAITING_ME
+          - DUE_SOON
+          title: Reason
+      type: object
+      required:
+      - contract_id
+      - contract_ref
+      - title
+      - supplier_name
+      - owner_name
+      - status
+      - notice_deadline
+      - days_to_notice
+      - reason
+      title: NeedsActionItemOut
     NextActionOut:
       properties:
         text:

@@ -14,17 +14,32 @@
 
 | ID | Status | Commit | Notes |
 |---|---|---|---|
-| T0 | Not started | | |
-| T1 | Not started | | |
-| T2 | Not started | | |
-| T3 | Not started | | |
+| T0 | Done | `0ca62de` | Empty `app/dashboard/` router registered; `src/api/dashboard.ts` types; `WorkspaceView "overview"`. No behaviour. |
+| T1 | Done | `426a153` | `GET /dashboard/summary`; `tests/test_dashboard_summary.py` 21 tests. AC-23.4/23.5 leakage tests written first (red on 404), then AC-23.3 parity (5 users × ALL/SCOPED), then the rest. |
+| T2 | Done | `084534b` | Overview page, `KpiCard`, `NeedsActionTable`, `handleOpenWorkspace`, sidebar item; `Dashboard.test.tsx` 10 tests. |
+| T3 | Done | `docs(CC-12 T3)` commit | ACs US-23 + matrix, openapi.yaml (additions only), 04, Postman, 07 + `pages/overview.md`, 08, 10, ADR-0019, 09, CHANGELOG, README. |
 | T4 | Not started (Phase 2) | | |
 | T5 | Not started (Phase 2) | | |
 | T6 | Not started (Phase 2) | | |
 
-**Amendments** – 5 Dec 2026 (PO): Notice ≤ 90 days card is display-only (D4, §4.3, AC-23.12).
-**Deviations from this spec** – none yet.
-**Verification** – to be filled in.
+**Amendments**
+- 5 Dec 2026 (PO): Notice ≤ 90 days card is display-only (D4, §4.3, AC-23.12).
+- 5 Dec 2026 (PO, asked during T1): a `SIGNED`/`ACTIVE` contract with a `value` but **no `currency`** is not summed and is counted in `live_without_value` (D3, AC-23.6).
+
+**Deviations from this spec**
+- Implementation choices the spec did not fix:
+  - `/overview` was added to `VIEW_PATHS`/`PATH_TO_VIEW` so the sidebar item has a URL and Back/deep links work. It is still rendered by `WorkspacePage`, so there is no new top-level route, and no existing path parsing changed.
+  - The six-column KPI grid starts at Tailwind `xl` (≥ 1280 px), so 1440 px shows 6 columns.
+  - Needs action tie-break: within each reason, fewest days to notice first, then `contract_ref`.
+  - "Open review cycles" and "Live value" open the Workspace with a status filter. That list can include expired contracts (the list's existing behaviour), so the list may show more than the card count, as §4.3 already implies.
+- Empty state (AC-23.14): the API has no "visible contracts" count. The note shows when **every** figure is zero, so a user whose only visible contracts are, for example, far-off drafts would also see it. A Phase 2 additive field `visible_contracts` would make this exact. This is not fixed now because it would change the approved response shape.
+
+**Verification** (5 Dec 2026)
+- After each task: `ruff check app tests seed.py` ✅ · `pytest -v` ✅ 184 passed (163 before CC-12 + 21) · `npm run typecheck` ✅ · `npm run lint` ✅ · `npm test` ✅ 129 passed / 24 files · `npm run build` ✅.
+- Leakage tests mutation-checked: removing `visibility_predicate` from the live-value and Needs action queries makes AC-23.4 (both modes) and AC-23.5 fail.
+- `export_openapi.py`: diff is additions only (139 lines), so no existing endpoint or schema changed. No migration, no new dependency. `visibility_predicate` and the Workspace tiles are unchanged.
+- Known flake (not CC-12): `WorkspacePage.test.tsx` "…RBAC in collapsible Sidebar (AC-6.4)" failed once under full-suite load on the T0 run. It passed in isolation and on rerun, and passed in all later runs.
+- **Not yet done (human):** the manual demo check in §7 (Meera / Daniel / Admin figures, C7 counted only for Admin/assigned, every card click) and the visual check at 375 / 768 / 1024 / 1440 px in light and dark mode. Screenshot `18-overview.png` is listed in 07-Screen-Designs.
 
 ---
 

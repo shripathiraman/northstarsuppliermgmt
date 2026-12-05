@@ -2482,6 +2482,7 @@ Every notification below is written twice in one transaction: an in-app row in `
 | US-12 Notifications & email log | 12.1–12.5, 12.7, 12.8 | – | 12.3 (dedupe), 12.4 (ISO week) | 12.6, 12.8, 12.9 | – |
 | US-13 Renewal workflow & review UI | 13.1, 13.4, 13.7, 13.8, 13.9, 13.12, 13.14, 13.15 | 13.3, 13.4, 13.5, 13.12 | 13.2, 13.5, 13.6, 13.8, 13.10, 13.13 | 13.3, 13.5, 13.6, 13.7, 13.8, 13.11 | – |
 | US-16 Unified ReviewCycle (CC-06) | 16.1, 16.5, 16.13, 16.24, 16.28, 16.30, 16.33–16.44 | 16.1, 16.5, 16.13, 16.33, 16.37 | 16.13, 16.24, 16.35, 16.39 | 16.5, 16.12, 16.24, 16.42 | – |
+| US-23 Portfolio overview (CC-12) | 23.1, 23.6–23.10, 23.12, 23.13 | 23.2 | 23.14, 23.15 | 23.3, 23.4, 23.5, 23.11 | 23.16 |
 | US-X Cross-cutting | – | X.3, X.4 | X.1, X.2, X.5 | – | X.6–X.10 |
 
 ## US-16 Unified ReviewCycle workflow (CC-06, ADR-0012)
@@ -2615,3 +2616,26 @@ Every notification below is written twice in one transaction: an in-app row in `
 - **AC-22.13 [UI] (P)** Conversation state lives in browser memory only and clears on `"New chat"`, sign-out, or reload.
 - **AC-22.14 [API/UI] (P)** Ambiguous contract/supplier lookups return up to 5 visible candidates; clicking one re-queries with its exact ref/code.
 - **AC-22.15 [UI] (P)** Panel works at 375–1440 px, keyboard-only, `prefers-reduced-motion`, and announces newest answers via `aria-live="polite"`.
+
+---
+
+## US-23 Portfolio overview dashboard (CC-12, ADR-0019)
+
+Phase 1 (demo 6 Dec 2026). Every figure is computed for the signed-in user's visible contracts only (`visibility_predicate`). Backend tests: `backend/tests/test_dashboard_summary.py`; UI tests: `frontend/src/test/Dashboard.test.tsx`.
+
+- **AC-23.1 [UI] (P)** Every signed-in role sees **Overview** as the first sidebar item; the page shows "Portfolio overview" and "As of <business date>". – `it("AC-23.1 …")` (Procurement, Business Owner, Admin)
+- **AC-23.2 [API] (N)** `GET /dashboard/summary` without a session → `401`. – `test_ac_23_2_requires_session`
+- **AC-23.3 [API] (S)** `at_risk` and `awaiting_me` equal `GET /workspace/summary` for the same user and day (5 users × `ALL`/`SCOPED`). – `test_ac_23_3_at_risk_and_awaiting_me_equal_workspace_summary`
+- **AC-23.4 [API] (S)** A confidential contract the user is not assigned to is not counted in any KPI, not included in any `live_value` amount and not listed in `needs_action` (unassigned Procurement, `ALL` and `SCOPED`); Admin sees it counted. – `test_ac_23_4_confidential_contract_not_counted_for_unassigned_procurement`
+- **AC-23.5 [API] (S)** A Business Owner's figures include only contracts visible to them (`VISIBILITY_MODE=SCOPED`). – `test_ac_23_5_business_owner_scoped_sees_only_own_contracts`
+- **AC-23.6 [API] (P)** `live_value` sums only `SIGNED`/`ACTIVE`, non-expired contracts, one entry per currency, largest first; contracts without a value **or without a currency** (PO, 5 Dec 2026) are counted in `live_without_value`, not summed. – `test_ac_23_6_live_value_per_currency_signed_active_not_expired`
+- **AC-23.7 [API] (P)** `active_contracts` excludes expired and terminated contracts. – `test_ac_23_7_active_contracts_excludes_expired_and_terminated`
+- **AC-23.8 [API] (P)** `notice_90_days` = visible contracts in bucket `DUE_SOON` or `AT_RISK` (boundaries −3, 0, 30, 31, 90 in; 91 and expired out). – `test_ac_23_8_notice_90_days_is_due_soon_plus_at_risk`
+- **AC-23.9 [API] (P)** `open_review_cycles` counts visible contracts with a cycle in `OPEN` or `IN_REVIEW`. – `test_ac_23_9_open_review_cycles_counts_contracts_with_open_or_in_review_cycle`
+- **AC-23.10 [API] (P)** `needs_action` has at most 8 items, each contract once with its most urgent reason, ordered `AT_RISK` (fewest days to notice first, so passed notices lead) → `AWAITING_ME` → `DUE_SOON`; `needs_action_total` gives the full count. – `test_ac_23_10_needs_action_order_reason_and_limit`
+- **AC-23.11 [API] (S)** Calling the endpoint creates no audit event and changes no data. – `test_ac_23_11_creates_no_audit_event_and_changes_no_data`
+- **AC-23.12 [UI] (P)** Clicking At risk / Awaiting me opens the Workspace with that bucket active; Live value / Active contracts / Open review cycles open the Workspace with the matching status filter; "View all" opens it sorted by notice deadline; a Needs action row opens `/contracts/:id`; the **Notice ≤ 90 days card is not a button** and has no click action (PO amendment, 5 Dec 2026). – `it("AC-23.12 …")` ×4
+- **AC-23.13 [UI] (P)** Live value shows one line per currency; no combined total is shown. – `it("AC-23.13 …")`
+- **AC-23.14 [API/UI] (E)** With no visible contracts the API returns zeros and empty lists, and the page shows "No contracts visible to you yet" with zeros, not an error. – `test_ac_23_14_no_visible_contracts_returns_zeros`, `it("AC-23.14 …")`
+- **AC-23.15 [UI] (E)** On API error the page shows "Overview unavailable – Retry" and Retry refetches. – `it("AC-23.15 …")`
+- **AC-23.16 [UI] (NF)** Works at 375 / 768 / 1024 / 1440 px (KPI grid 1/2/3/6 columns; Needs action rows stack below 768 px), keyboard-only (cards and row links are buttons with visible focus), dark mode via tokens, 4.5:1 contrast, `prefers-reduced-motion`. – manual check (see 09-Test-Evidence)

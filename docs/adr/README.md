@@ -18,5 +18,6 @@
 | [0016](0016-document-chunks-row-level-security.md) | PostgreSQL Row-Level Security (`FORCE RLS`) on `document_chunks` mirroring application visibility | Accepted |
 | [0017](0017-mcp-server-auth-and-confirm-gate.md) | Stdio MCP server via REST API only, `X-Northstar-Client: mcp` audit attribution, `start_renewal` confirm gate | Accepted |
 | [0018](0018-in-app-assistant-read-only-tools-and-routing.md) | In-app Northstar Assistant: browser-held conversation, Groq routes only, read-only tools, deterministic fallback | Accepted |
+| [0019](0019-portfolio-overview-dashboard.md) | Portfolio overview: read-only current-state figures through `visibility_predicate`, live value per currency, Notice ≤ 90 days display-only, no audit/migration | Accepted |
 
 New ADR: copy [0000-template.md](0000-template.md).

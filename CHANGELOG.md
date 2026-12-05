@@ -4,6 +4,19 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
+## [Unreleased] – CC-12 Portfolio overview dashboard (Phase 1) – 2026-12-05
+
+Spec: [docs/specs/CC-12-portfolio-dashboard.md](docs/specs/CC-12-portfolio-dashboard.md) · Decision: [ADR-0019](docs/adr/0019-portfolio-overview-dashboard.md).
+
+### Added
+- `GET /api/v1/dashboard/summary` (`backend/app/dashboard/`): live value per currency, active contracts, notice ≤ 90 days, at risk, awaiting me, open review cycles, and top-8 Needs action with `needs_action_total` – every figure through `visibility_predicate`; At risk / Awaiting me reuse `get_workspace_summary`. Read-only, no audit event, no migration, no new dependency.
+- Frontend **Overview** page (`/overview`, first sidebar item, Lucide `Gauge`): `KpiCard`, `NeedsActionTable`, loading / error-with-Retry / empty states; cards open the Workspace with the matching bucket or filter, rows open `/contracts/:id`. Notice ≤ 90 days card is display-only (PO amendment).
+- Docs & tests: `ADR-0019`, `US-23` (`AC-23.1..23.16`), regenerated `docs/openapi.yaml`, `design-system/northstar/pages/overview.md`, Postman requests (200 + 401), `test_dashboard_summary.py` (21 tests, leakage first) and `Dashboard.test.tsx` (10 tests).
+
+### Changed
+- A contract with a value but no currency counts as "without value" on the overview (PO, 5 Dec 2026).
+- `10-Real-Simulated-Backlog.md`: current-state dashboard is Real; cycle-time/trend reporting stays in the backlog.
+
 ## [Unreleased] – CC-11 Northstar Assistant (Chatbot) – 2026-12-05
 
 Spec: [docs/specs/CC-11-assistant-chatbot.md](docs/specs/CC-11-assistant-chatbot.md) · Decision: [ADR-0018](docs/adr/0018-in-app-assistant-read-only-tools-and-routing.md).

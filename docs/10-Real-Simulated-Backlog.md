@@ -63,7 +63,8 @@ State as of 29 Nov 2026 (CC-06). Update this page whenever something moves betwe
 | Supplier lifecycle (`ONBOARDING`, `ACTIVE`, `BLOCKED`, `INACTIVE`), risk rating, and Supplier 360 | **Real (CC-07, ADR-0013)** | Q06, Q20 |
 | Contract page (`/contracts/:id`), filters, sort, CSV export, and amendment register | **Real (CC-07)** | Q74, Q75, Q80 |
 | Supplier self-service portal | Out of scope for v1 | Q79 |
-| Dashboards and cycle-time reporting | Baselines are estimates today | Q33, Q74, Q43 |
+| Portfolio overview dashboard – current state (CC-12) | **Real (CC-12 Phase 1, ADR-0019)** – `/overview`: live value per currency, active, notice ≤ 90 days, at risk, awaiting me, open review cycles, top-8 Needs action; all through `visibility_predicate`. Phase 2 (notice timeline, pipeline, review bottlenecks, supplier health) specified, not built | Q32, Q73, Q74 | AC-23.1–23.16 |
+| Cycle-time, trend and historical reporting | Backlog – baselines are estimates today; needs snapshots | Q33, Q74, Q43 |
 
 | Document management (contract attachments, supplier compliance, library), versioning, archive, and PDF/DOCX text extraction | **Real (CC-08, ADR-0014)** | Q13, Q22, Q23, Q34, Q51, Q61, Q67 |
 | OCR for scanned image-only PDFs | Backlog (`NO_TEXT` status surfaced) | CC-08 |

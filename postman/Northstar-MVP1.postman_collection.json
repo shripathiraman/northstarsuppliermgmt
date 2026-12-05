@@ -1133,6 +1133,62 @@
           }
         },
         {
+          "name": "Dashboard summary (Meera) (CC-12)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK with KPIs and Needs action', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('as_of');",
+                  "  ['live_value', 'live_without_value', 'active_contracts', 'notice_90_days', 'at_risk', 'awaiting_me', 'open_review_cycles'].forEach(k => pm.expect(body.kpis).to.have.property(k));",
+                  "  pm.expect(body.needs_action.length).to.be.at.most(8);",
+                  "  pm.expect(body.needs_action_total).to.be.at.least(body.needs_action.length);",
+                  "});",
+                  "pm.test('Confidential NS-2026-0007 not listed for Meera (AC-23.4)', function () {",
+                  "  const refs = pm.response.json().needs_action.map(i => i.contract_ref);",
+                  "  pm.expect(refs).to.not.include('NS-2026-0007');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/dashboard/summary"
+          }
+        },
+        {
+          "name": "Dashboard summary without token (401 UNAUTHORIZED) (CC-12)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('401 without a session (AC-23.2)', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/dashboard/summary"
+          }
+        },
+        {
           "name": "List contracts & capture C5 ID",
           "event": [
             {
