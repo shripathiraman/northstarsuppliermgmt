@@ -78,14 +78,3 @@ export function resolveRouteFromPath(
   return { view: "workspace", canonicalPath: VIEW_PATHS.workspace };
 }
 
-/** Back-compat wrapper returning WorkspaceView for static routes. */
-export function resolveViewFromPath(
-  pathname: string,
-  permissions: { canWrite: boolean; isAdmin: boolean },
-): { view: WorkspaceView; canonicalPath: string } {
-  const resolved = resolveRouteFromPath(pathname, permissions);
-  if (resolved.view === "contract-detail" || resolved.view === "supplier-detail") {
-    return { view: "workspace", canonicalPath: resolved.canonicalPath };
-  }
-  return { view: resolved.view, canonicalPath: resolved.canonicalPath };
-}

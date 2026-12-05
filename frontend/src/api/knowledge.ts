@@ -1,12 +1,5 @@
-import { apiFetch } from "./client";
-
+/** Response types of `POST /rag/query`; the assistant reuses them for document search results. */
 export type RagSourceKind = "CONTRACT_VERSION" | "DOCUMENT_VERSION";
-
-export interface RagQueryRequest {
-  question: string;
-  contract_id?: string | null;
-  supplier_id?: string | null;
-}
 
 export interface RagCitation {
   n: number;
@@ -32,13 +25,4 @@ export interface RagQueryResponse {
   answer_kind: "extractive" | "generated";
   reason?: string | null;
   citations: RagCitation[];
-}
-
-export async function queryKnowledge(
-  payload: RagQueryRequest,
-): Promise<RagQueryResponse> {
-  return apiFetch<RagQueryResponse>("/rag/query", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
 }

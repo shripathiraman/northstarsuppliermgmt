@@ -1,6 +1,5 @@
 import { isApiError, type UserRole } from "../api";
 import type {
-  ApproverRole,
   ContractCategory,
   ContractStatus,
   ContractType,
@@ -65,16 +64,6 @@ export function formatUserRole(role: UserRole): string {
     SECURITY: "Security",
     BUSINESS_OWNER: "Business owner",
     ADMIN: "Admin",
-  };
-  return map[role] ?? role;
-}
-
-export function formatApproverRole(role: ApproverRole): string {
-  const map: Record<ApproverRole, string> = {
-    PROCUREMENT: "Procurement",
-    LEGAL: "Legal",
-    FINANCE: "Finance",
-    SECURITY: "Security",
   };
   return map[role] ?? role;
 }
@@ -206,15 +195,6 @@ export function formatNoticeMethod(method: NoticeMethod): string {
     OTHER: "Other",
   };
   return map[method] ?? method;
-}
-
-export function getInitials(fullName: string): string {
-  return fullName
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 }
 
 export function formatApiError(err: unknown, fallback: string): string {
