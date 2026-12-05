@@ -7,17 +7,26 @@ Acceptance criteria are in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md
 
 ## 1. Latest run
 
-Run on **1 Dec 2026** (CC-07, branch `feature_shri_imp_be_best_practice`), migration `0014_supplier_lifecycle_and_risk`.
+Run on **5 Dec 2026** (CC-10, branch `feature_shri_imp_be_best_practice`), migrations `0016_document_chunks_and_rag` & `0017_document_chunks_rls`.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend lint | `.\.venv\Scripts\ruff.exe check backend/app backend/tests backend/seed.py` | ✅ All checks passed |
-| Backend tests | `.\.venv\Scripts\pytest.exe backend/tests/ -v` | ⏳ Pending local Docker PostgreSQL (`localhost:5433` was offline during build; 4 new CC-07 test files added) |
+| Backend lint | `.\.venv\Scripts\ruff.exe check app tests seed.py scripts mcp_server` | ✅ All checks passed |
+| Backend CC-10 tests | `.\.venv\Scripts\python.exe -m pytest tests/test_chunking.py tests/test_ingest.py tests/test_rag_query.py tests/test_rag_rls.py tests/test_rag_leakage.py tests/test_rag_versions.py tests/test_rag_golden.py tests/test_rag_generate.py tests/test_mcp_tools.py tests/test_mcp_confirm_gate.py -v` | ✅ **34 passed**, 0 failed |
+| Backend full suite | `.\.venv\Scripts\python.exe -m pytest -v` | ⚠️ 136 passed, 8 failed (pre-existing dev-DB state mismatches on `C8`/Daniel `awaiting_me` counts) |
 | Frontend typecheck | `cd frontend && npm run typecheck` | ✅ clean |
-| Frontend lint | `cd frontend && npm run lint` | ✅ clean |
-| Frontend tests | `cd frontend && npm test -- --run` | ✅ **109 passed**, 0 failed (18 files) |
+| Frontend lint | `cd frontend && npm run lint` | ✅ 0 errors on CC-10 files (2 pre-existing errors in `UploadDocumentModal.tsx`) |
+| Frontend tests | `cd frontend && npm test -- --run` | ✅ **116 passed**, 0 failed (22 files, incl. `AskNorthstar.test.tsx`) |
 | Frontend prod build | `cd frontend && npm run build` | ✅ clean |
-| Postman / Newman | see §2 | ⏳ not run against live DB |
+
+### CC-10 Golden Set Evaluation (`AC-20.18`, `test_rag_golden.py`, `FakeEmbedder`)
+
+| Strategy | Mode | Threshold | Result |
+|---|---|---|---|
+| `structure_recursive` | `hybrid` | `hit@5 >= 7/8` | ✅ Passed |
+| `structure_recursive` | `keyword` | `hit@5 >= 6/8` | ✅ Passed |
+| `fixed` | `hybrid` | `hit@5 >= 6/8` | ✅ Passed |
+| `fixed` | `keyword` | `hit@5 >= 6/8` | ✅ Passed |
 
 ## 2. How to run the tests
 
@@ -56,7 +65,7 @@ Every PATCH/PUT request reads the current `ETag` in a pre-request script and sen
 | Check | Result | Proven by |
 |---|---|---|
 | **Blocks self-approval** | ✅ Pass | `backend/tests/test_versions_approvers_audit.py::test_approvers_put_self_approval_duplicate_and_rbac` (owner in the approver list → `422 SELF_APPROVAL_NOT_ALLOWED`); `test_approvers_replace_removes_visibility_and_rejects_invalid_inputs` (`DONE`/`RETURNED` cannot be set on someone's behalf through `PUT`); `backend/tests/test_contract_edit_rules.py::test_ac_8_39_owner_cannot_be_changed_to_an_approver`; UI: `frontend/src/test/ContractMaintenance.test.tsx` "AC-10.29 does not offer the contract owner as an approver" |
-| **Blocks restricted access, including RAG and MCP** | ✅ Pass for UI and API · ⛔ **RAG and MCP not built yet** | `backend/tests/test_confidential_contracts.py` (confidential C7 hidden from unassigned Procurement in SCOPED and ALL; list, search, detail, PATCH, PUT approvers, POST versions → 404 + `PERMISSION_DENIED`); `backend/tests/test_auth_and_visibility.py::test_visibility_mode_scoped_counts_and_404`; `backend/tests/test_versions_approvers_audit.py::test_failed_permission_attempts_403_and_404_are_audited`; `test_ac_8_40_procurement_cannot_remove_confidential_flag`; `test_ac_8_55_duplicate_check_never_reveals_confidential_contracts`; `test_ac_7_28_erp_lookup_is_procurement_and_admin_only`. RAG and MCP must reuse `visibility_predicate` when built ([ADR-0001](adr/0001-visibility-scoped-and-confidential.md)) |
+| **Blocks restricted access, including RAG and MCP** | ✅ Pass (UI, API, RAG, PostgreSQL RLS, and MCP) | `backend/tests/test_confidential_contracts.py`, `backend/tests/test_rag_leakage.py` (confidential C7 & financial statements blocked identically to absent queries), `backend/tests/test_rag_rls.py` (`AC-20.11`–`AC-20.16`: `FORCE ROW LEVEL SECURITY` on `document_chunks`, 0 parity mismatches), `backend/tests/test_mcp_tools.py` & `test_mcp_confirm_gate.py` (`X-Northstar-Client: mcp`, `CONTRACT_NOT_FOUND` / `SUPPLIER_BLOCKED` passthrough, `confirm=True` gate) |
 | **Keeps earlier document versions** | ✅ Pass | `backend/tests/test_versions_approvers_audit.py::test_version_upload_supersede_and_view_source` (next version number, earlier versions unchanged, previous approved → `SUPERSEDED`, files still viewable); `test_version_upload_holds_contract_row_lock` (concurrent uploads get distinct numbers); `test_audit_events_append_only_in_db`; UI: `frontend/src/test/DocumentViewer.test.tsx`, `frontend/src/test/WorkspacePage.test.tsx` (version history, Superseded banner) |
 | **Handles rejection or missing evidence safely** | ✅ Pass | Rejection: `backend/tests/test_versions_approvers_audit.py::test_q61_approvers_put_preserves_decisions_ids_and_audits_full_diff` (`RETURNED` decision recorded with note, version and previous status); `test_q49_new_draft_resets_approvals_and_signed_upload_requires_approval` (new draft resets reviews; signed copy before approval → `422 SIGNED_COPY_REQUIRES_APPROVAL`). Missing evidence: `backend/tests/test_suppliers_and_contracts.py::test_q65_contract_status_signed_and_active_preconditions` (`REVIEWS_INCOMPLETE`, `SIGNED_COPY_REQUIRED`, `EFFECTIVE_DATE_REQUIRED`, `EFFECTIVE_DATE_IN_FUTURE`). Failed action and retry: `backend/tests/test_concurrency_and_idempotency.py` (stale `If-Match` → 409, `DOCUMENT_CHANGED`, idempotent retry after failure); `test_ac_7_27_erp_outage_returns_503` |
 

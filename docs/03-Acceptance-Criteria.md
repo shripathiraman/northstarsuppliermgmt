@@ -2573,3 +2573,26 @@ Every notification below is written twice in one transaction: an in-app row in `
 - **AC-19.10 [API/UI] (P/S)** `GET /documents/search?q=...` (≥3 chars) searches visible active current documents and current contract agreements, returning snippets ≤240 chars with page/section and version, and audits `DOCUMENT_SEARCHED` with `query_length` and `result_count` only.
 - **AC-19.11 [API/UI] (P)** `run-reminders` sends `COMPLIANCE_EXPIRING` (60/30 days) and `COMPLIANCE_EXPIRED` (≤0 days) once per document + milestone to active Procurement users (in-app + simulated email); expired compliance sets `compliance_expired=true` on supplier list and Supplier 360 without changing supplier status or risk rating (M5).
 - **AC-19.12 [UI] (P)** Document dialogs trap focus and close on `Escape`; compliance status chips use text + icon; drag-and-drop upload includes a keyboard-accessible file button.
+
+---
+
+## US-20 Contract knowledge assistant (RAG with citations) (CC-10, ADR-0015, ADR-0016)
+
+- **AC-20.1 [API/UI] (P)** `POST /api/v1/rag/query` returns grounded answers with numbered citations (`title`, `owner_label`, `version_no`, `version_status`, `page_no`/`section`, `snippet`, `score`), mode badge (`hybrid`/`keyword`), and `answer_kind` (`extractive`/`generated`).
+- **AC-20.2 [API] (P)** K5 version rule: superseded agreement versions are excluded; signed versions take precedence over approved, which take precedence over latest draft; archived managed documents are excluded.
+- **AC-20.3 [API/UI] (S)** Non-leakage: confidential contracts/attachments and restricted `FINANCIAL_STATEMENT` documents never leak to unauthorized users; absent and unauthorized queries return identical `found: false` (`"This is not in the documents you can access."`, `citations: []`).
+- **AC-20.4 [API] (S)** Invisible `contract_id` scope returns `404 CONTRACT_NOT_FOUND` (identical body to unknown ID) and audits `PERMISSION_DENIED`.
+- **AC-20.5 [API] (S)** `RAG_QUERY` audit records `question_length`, `result_count`, `chunk_ids`, `mode`, `answer_kind`, and `client` — never the question text.
+- **AC-20.6 [API] (P)** Keyword fallback: when `embedder` or vector column is unavailable, retrieval degrades cleanly to `keyword` mode (`pg_trgm`) and returns cited answers.
+- **AC-20.7 [API] (S)** Optional Groq generation (`ANSWER_PROVIDER=groq`): rejects answers with missing or out-of-range `[n]` citations, never sends chunks from confidential contracts (`reason: "confidential_source"`), and falls back to extractive on 429/5xx/timeout.
+- **AC-20.11–AC-20.16 [DB/RLS] (S)** PostgreSQL `FORCE ROW LEVEL SECURITY` on `northstar.document_chunks` enforces `can_read_document_chunk`: blocks C7 for Meera, allows for Admin, returns 0 rows when `app.user_id` is unset/unknown, reflects step revocation/restoration, matches application predicates with 0 mismatches across all seeded users × chunks, and denies `ALTER TABLE ... DISABLE ROW LEVEL SECURITY` to `northstar_app`.
+- **AC-20.17 [Unit] (P)** Query embeddings use `query_embed`, passages `passage_embed`; wrong output dimension (≠ 384) raises a clear error.
+- **AC-20.18 [Eval] (P)** 8-question golden set achieves `hit@5 >= 7/8` for `structure_recursive` in `hybrid` mode and reports `hit@1` / `hit@5` across strategies and modes.
+
+---
+
+## US-21 MCP tools and confirmation gate (CC-10, ADR-0017)
+
+- **AC-21.1 [MCP] (S)** Stdio MCP server (`backend/mcp_server/`) exposes exactly 6 tools (`get_contract`, `list_due_renewals`, `list_my_pending_reviews`, `get_supplier`, `search_contract_documents`, `start_renewal`); none approves, signs, rejects, returns, decides, uploads, or changes supplier status.
+- **AC-21.2 [MCP] (S)** All MCP calls authenticate via `POST /auth/login`, send `X-Northstar-Client: mcp`, re-login once on 401, and pass API errors (`CONTRACT_NOT_FOUND`, `SUPPLIER_BLOCKED`, etc.) through unchanged without retry loops on bad credentials.
+- **AC-21.3 [MCP] (S)** `start_renewal` without `confirm=True` returns a preview with zero writes or audit events; with `confirm=True` and `Idempotency-Key`, creates one `OPEN` `RENEWAL` cycle and audits `REVIEW_CYCLE_CREATED` + `MCP_ACTION_CONFIRMED` with `client: "mcp"`.

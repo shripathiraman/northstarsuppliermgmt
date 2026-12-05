@@ -5,6 +5,8 @@ import os
 import sys
 from collections.abc import AsyncGenerator
 
+os.environ.setdefault("NORTHSTAR_DISABLE_FASTEMBED", "1")
+
 import httpx
 import pytest
 from freezegun import freeze_time

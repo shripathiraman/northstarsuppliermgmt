@@ -4,6 +4,16 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
+## [Unreleased] – CC-10 Contract Knowledge Assistant (RAG) & MCP Tools – 2026-12-05
+
+Spec: [docs/specs/CC-10-rag-and-mcp.md](docs/specs/CC-10-rag-and-mcp.md) · Decisions: [ADR-0015](docs/adr/0015-rag-retrieval-versions-and-citations.md), [ADR-0016](docs/adr/0016-document-chunks-row-level-security.md), [ADR-0017](docs/adr/0017-mcp-server-auth-and-confirm-gate.md).
+
+### Added
+- Migrations `0016_document_chunks_and_rag` (conditional `pgvector` extension, `document_chunks` with HNSW cosine + `pg_trgm` GIN indexes, `ingest_status`/`ingest_error`, `RAG_QUERY` & `MCP_ACTION_CONFIRMED` audit actions) and `0017_document_chunks_rls` (`FORCE ROW LEVEL SECURITY` + `can_read_document_chunk`).
+- `backend/app/knowledge/`: `structure_recursive` and `fixed` chunkers, `FastEmbedEmbedder` (`BAAI/bge-small-en-v1.5`, 384 dims) & `FakeEmbedder`, idempotent `ingest_version` hooked after extraction, `scripts/ingest_all.py`, hybrid RRF + keyword retrieval (`POST /api/v1/rag/query`) with K5 version selection and SQL visibility predicates, and optional `GroqAnswerGenerator` with confidential-source and citation guards.
+- `backend/mcp_server/`: stdio MCP server (`MCPServer`) authenticating via `POST /auth/login` with `X-Northstar-Client: mcp` audit attribution, 5 read-only tools (`get_contract`, `list_due_renewals`, `list_my_pending_reviews`, `get_supplier`, `search_contract_documents`), and confirm-gated `start_renewal`, plus `docs/mcp/` setup guide.
+- Frontend: `AskNorthstarPage` (`/ask`), contract-scoped `AskPanel` on contract detail, numbered citation chips opening `DocumentViewer` at `#page=n`, and `AskNorthstar.test.tsx`.
+
 ## [Unreleased] – CC-07 Contract Page, Findability, and Supplier 360 – 2026-12-01
 
 Spec: [docs/specs/CC-07-contract-page-and-supplier-360.md](docs/specs/CC-07-contract-page-and-supplier-360.md) · Decision: [ADR-0013](docs/adr/ADR-0013-supplier-lifecycle-and-blocking-rules.md) · Closes OD-4.

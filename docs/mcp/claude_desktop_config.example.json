@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "northstar": {
+      "command": "D:/nothstarsuppliermgmt/.venv/Scripts/python.exe",
+      "args": ["-m", "mcp_server.server"],
+      "cwd": "D:/nothstarsuppliermgmt/backend",
+      "env": {
+        "NORTHSTAR_API_URL": "http://127.0.0.1:8000/api/v1",
+        "NORTHSTAR_APP_URL": "http://127.0.0.1:5173",
+        "NORTHSTAR_EMAIL": "meera.iyer@northstar.test",
+        "NORTHSTAR_PASSWORD": "<set-in-local-config-never-commit>"
+      }
+    }
+  }
+}

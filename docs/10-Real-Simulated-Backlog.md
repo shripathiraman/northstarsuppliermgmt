@@ -52,8 +52,8 @@ State as of 29 Nov 2026 (CC-06). Update this page whenever something moves betwe
 | Item | Notes | Source |
 |---|---|---|
 | Notification preferences, mute and digests | Deferred to V2 of CC-03 | Q76 |
-| RAG – clause search with citations | Must filter by `visibility_predicate`; cite file, clause and version | Q66–Q69, Q80, Q81, learner brief §4 |
-| MCP tools (e.g. `list_due_renewals`, `get_contract`, `create_review_task`) | Same authorization layer; person confirms sensitive actions | Q71–Q73, Q81, Week 8 brief slide 7 |
+| RAG – clause search with citations (CC-10) | **Real (CC-10, ADR-0015, ADR-0016)** – hybrid `pgvector` + `pg_trgm` retrieval, PostgreSQL `FORCE RLS` + SQL `visibility_predicate`, K5 version selection, extractive & optional Groq answers | Q66–Q69, Q80, Q81, learner brief §4 | AC-20.1–20.18 |
+| MCP tools (CC-10) | **Real (CC-10, ADR-0017)** – stdio MCP server (`backend/mcp_server/`) via REST API only, 5 read tools + confirm-gated `start_renewal`, `X-Northstar-Client: mcp` audit | Q71–Q73, Q81, Week 8 brief slide 7 | AC-21.x |
 | Parallel multi-approver quorum | Deferred in V1 (sequential routing chosen in CC-06 D1) | CC-06 |
 | Obligations and SLA tracking | Supplier duties and own commitments | Q35, Q37 |
 | Certificate and insurance expiry dates | Extra tracked dates per contract | Q51, Q13 |

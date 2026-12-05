@@ -386,3 +386,12 @@ The expected tile counts per user under `SCOPED` (default) and `ALL` are in
 - `northstar.document_texts`: extracted text segments (`source_kind` `CONTRACT_VERSION`|`DOCUMENT_VERSION`, `contract_version_id` NULL FK, `document_version_id` NULL FK, `page_no`, `section`, `text`, `extracted_at`) with `pg_trgm` GIN index `ix_document_texts_text_trgm`.
 - `northstar.contract_versions`: added `extraction_status` and `extraction_error`.
 - Seed (`seed.py`): 4 Library documents, 4 Supplier documents (Northwind Cloud ISO expiring in 20d, Meridian Facilities insurance expired 10d, Apex IT DPA, Vertex Software restricted financials), and 3 Contract attachments (C1 SOW 2 versions, C4 NDA, C7 confidential memo); `extract_all.py` extracts all 22 seeded versions (`EXTRACTED`).
+
+---
+
+## CC-10 Document chunks, pgvector, and Row-Level Security (`0016` & `0017`)
+
+- `northstar.document_chunks`: chunked text segments (`id`, `document_text_id` FK → `document_texts` CASCADE, `source_kind`, `contract_version_id` NULL FK, `document_version_id` NULL FK, `chunk_strategy` `'structure_recursive'` | `'fixed'`, `chunk_index`, `page_no`, `section`, `text`, `embedding vector(384)` conditional on `pgvector`, `embedding_model`, `created_at`). Indexes: HNSW cosine `ix_document_chunks_embedding_hnsw` and `pg_trgm` GIN `ix_document_chunks_text_trgm`.
+- `northstar.contract_versions` & `northstar.document_versions`: added `ingest_status` (`PENDING` | `INDEXED` | `FAILED` | `SKIPPED`) and `ingest_error`.
+- Audit actions: `RAG_QUERY` and `MCP_ACTION_CONFIRMED`.
+- Row-Level Security (`0017_document_chunks_rls.py`): `ENABLE` + `FORCE ROW LEVEL SECURITY` on `northstar.document_chunks`; `SELECT` policy calls `northstar.can_read_document_chunk(...)` using transaction-local `app.user_id` and `app.visibility_mode`.

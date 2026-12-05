@@ -1,6 +1,6 @@
 # CC-10 – Contract knowledge assistant (RAG with citations) and MCP tools
 
-> **Status:** Draft rev 3 (5 Dec 2026) – product owner answers of 5 Dec recorded in §3; product owner to set Approved before T0. Rev 2 adopts the Hugging Face embedding model and the patterns of the Testleaf Week 7 **Chunking Lab** and **Security Lab**.
+> **Status:** Implemented (T0–T8 complete) – 5 Dec 2026. Rev 2 adopts the Hugging Face embedding model and the patterns of the Testleaf Week 7 **Chunking Lab** and **Security Lab**.
 >
 > **Supersedes:** [CC-05](CC-05-rag-and-mcp.md) (its migration/ADR numbers clash and it builds on the CC-04 renewal model replaced by CC-06).
 > **Reference labs (patterns adopted, code not copied):** Chunking Lab (`chunking_lab.py` – fixed, recursive, structure-aware, semantic) and Security Lab (`common.py`, `schema.sql`, `search.py`, `test_security.py` – fastembed + pgvector + PostgreSQL Row-Level Security with a `SECURITY DEFINER` check and per-transaction `set_config('app.user_id', …)`). The lab `.env` credentials are classroom defaults and must not be copied into this repo.
@@ -15,16 +15,16 @@
 
 | ID | Status | Commit | Notes |
 |---|---|---|---|
-| T0 | Not started | | |
-| T1 | Not started | | |
-| T2 | Not started | | |
-| T3 | Not started | | |
-| T4 | Not started | | |
-| T4b | Not started | | Optional (K4) |
-| T5 | Not started | | |
-| T6 | Not started | | |
-| T7 | Not started | | |
-| T8 | Not started | | |
+| T0 | Done | `ff0f6d4` | `0016_document_chunks_and_rag`, `DocumentChunk`, `AuditClientMiddleware`, `pgvector`/`fastembed`/`mcp` |
+| T1 | Done | `a74f69a` | `knowledge/config.py`, `chunk.py`, `embed.py`, `ingest.py`, `ingest_all.py`, seed corpus updates |
+| T2 | Done | `0a4d395` | Hybrid/keyword SQL retrieval, `POST /api/v1/rag/query`, `RAG_QUERY` audit |
+| T3 | Done | `6cf5861` | `0017_document_chunks_rls`, `can_read_document_chunk`, RLS parity & Security Lab tests |
+| T4 | Done | `7be9d9a` | Leakage, K5 version, and 8-question golden eval tests |
+| T4b | Done | `7be9d9a` | `GroqAnswerGenerator` with confidential-source & citation validation guards |
+| T5 | Done | `f941191` | Stdio MCP server (`backend/mcp_server/`) with 5 read tools + 401 re-login |
+| T6 | Done | `f941191` | Confirm-gated `start_renewal` tool + `MCP_ACTION_CONFIRMED` audit |
+| T7 | Done | `fb8d61d` | `AskNorthstarPage` (`/ask`), contract-scoped `AskPanel`, citation `DocumentViewer`, Vitest |
+| T8 | Done | | ADRs 0015–0017, regenerated `openapi.yaml`, MCP docs, test evidence, CHANGELOG |
 
 **Deviations from this spec** – none yet.
 **Verification** – to fill in.

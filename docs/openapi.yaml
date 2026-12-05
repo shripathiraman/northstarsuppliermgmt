@@ -2378,6 +2378,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rag/query:
+    post:
+      tags:
+      - Knowledge
+      summary: Rag Query
+      description: Query authorized contract and library documents with grounded citations.
+      operationId: rag_query_api_v1_rag_query_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagQueryRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagQueryResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
 components:
   schemas:
     ActivityEventOut:
@@ -2536,6 +2564,8 @@ components:
       - DOCUMENT_ARCHIVED
       - DOCUMENT_SEARCHED
       - TEXT_EXTRACTED
+      - RAG_QUERY
+      - MCP_ACTION_CONFIRMED
       title: AuditAction
     Body_create_document_api_v1_documents_post:
       properties:
@@ -3473,6 +3503,11 @@ components:
         version_no:
           type: integer
           title: Version No
+        version_status:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Version Status
         page_no:
           anyOf:
           - type: integer
@@ -4181,6 +4216,162 @@ components:
       - size
       - total
       title: PaginatedResponse[UserDetailOut]
+    RagCitation:
+      properties:
+        n:
+          type: integer
+          title: N
+        source_kind:
+          $ref: '#/components/schemas/DocumentSourceKind'
+        contract_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Id
+        contract_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Contract Ref
+        document_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Document Id
+        title:
+          type: string
+          title: Title
+        owner_label:
+          type: string
+          title: Owner Label
+        version_id:
+          type: string
+          format: uuid
+          title: Version Id
+        version_no:
+          type: integer
+          title: Version No
+        version_status:
+          type: string
+          title: Version Status
+        page_no:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Page No
+        section:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Section
+        snippet:
+          type: string
+          title: Snippet
+        score:
+          type: number
+          title: Score
+      additionalProperties: false
+      type: object
+      required:
+      - n
+      - source_kind
+      - contract_id
+      - contract_ref
+      - document_id
+      - title
+      - owner_label
+      - version_id
+      - version_no
+      - version_status
+      - page_no
+      - section
+      - snippet
+      - score
+      title: RagCitation
+      description: Single numbered source citation backing a RAG answer.
+    RagQueryRequest:
+      properties:
+        question:
+          type: string
+          maxLength: 500
+          minLength: 3
+          title: Question
+        contract_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Contract Id
+        supplier_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supplier Id
+        mode:
+          anyOf:
+          - type: string
+            enum:
+            - hybrid
+            - keyword
+          - type: 'null'
+          title: Mode
+        strategy:
+          anyOf:
+          - type: string
+            enum:
+            - structure_recursive
+            - fixed
+          - type: 'null'
+          title: Strategy
+      additionalProperties: false
+      type: object
+      required:
+      - question
+      title: RagQueryRequest
+      description: Request payload for POST /api/v1/rag/query.
+    RagQueryResponse:
+      properties:
+        found:
+          type: boolean
+          title: Found
+        mode:
+          type: string
+          enum:
+          - hybrid
+          - keyword
+          title: Mode
+        answer:
+          type: string
+          title: Answer
+        answer_kind:
+          type: string
+          enum:
+          - extractive
+          - generated
+          title: Answer Kind
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        citations:
+          items:
+            $ref: '#/components/schemas/RagCitation'
+          type: array
+          title: Citations
+      additionalProperties: false
+      type: object
+      required:
+      - found
+      - mode
+      - answer
+      - answer_kind
+      - citations
+      title: RagQueryResponse
+      description: Grounded RAG answer response with numbered citations or explicit not-found.
     ReadAllOut:
       properties:
         updated:

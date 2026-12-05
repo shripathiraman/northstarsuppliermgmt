@@ -60,7 +60,7 @@ nothstarsuppliermgmt/
 
 ## Prerequisites
 
-- **PostgreSQL 17** running in Docker on `localhost:5433` (database: `postgres`, admin user: `fde`)
+- **PostgreSQL 17 with `pgvector`** (`pgvector/pgvector:pg17`) running in Docker (`fde-pgvector`) on `localhost:5433` (database: `postgres`, admin user: `fde`)
 - **Python 3.13+**
 - **Node.js 22+** and **npm 10+**
 

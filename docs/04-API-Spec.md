@@ -348,6 +348,12 @@ pre-request script and sends `If-Match`. Run with Newman as described in [09-Tes
 | `GET` | `/api/v1/documents` | Signed-in (SQL visibility) | Filters: `owner_type`, `doc_type`, `contract_id`, `supplier_id`, `expiring_within_days`, `include_archived` (Procurement/Admin), `q`, paginated |
 | `POST` | `/api/v1/documents` | M1/M4 (`Idempotency-Key`) | Multipart upload + metadata; triggers background extraction |
 | `GET` | `/api/v1/documents/search` | Signed-in (SQL visibility) | `q` (≥3 chars) over `document_texts` of visible active current versions + agreements; audits `DOCUMENT_SEARCHED` |
+
+## 8. CC-10 Knowledge Retrieval (RAG) endpoint
+
+| Method | Path | Role / Visibility | Notes |
+|---|---|---|---|
+| `POST` | `/api/v1/rag/query` | Signed-in (SQL visibility + PostgreSQL RLS) | Body `{ question (3–500 chars), contract_id?, supplier_id?, mode?, strategy? }`. Returns `{ found, mode, answer, answer_kind, reason?, citations[] }`. Audits `RAG_QUERY` without question text; invisible `contract_id` returns `404 CONTRACT_NOT_FOUND` + `PERMISSION_DENIED`. |
 | `GET` | `/api/v1/documents/{id}` | SQL visibility | Metadata, version history, audit trail; 404 if not visible |
 | `PATCH` | `/api/v1/documents/{id}` | M1/M4 (`If-Match`) | Update `title`, `description`, `expiry_date` |
 | `POST` | `/api/v1/documents/{id}/versions` | M1/M4 (`If-Match`, `Idempotency-Key`) | Upload new version; supersedes previous; triggers extraction |

@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import math
+import os
 import re
 from functools import lru_cache
 from typing import Protocol
@@ -94,6 +95,8 @@ def _cached_fastembed(model_name: str, cache_dir: str) -> FastEmbedEmbedder:
 
 def get_embedder() -> Embedder | None:
     """FastAPI dependency returning the configured embedder, or None in keyword mode."""
+    if os.environ.get("NORTHSTAR_DISABLE_FASTEMBED") == "1":
+        return None
     settings = get_knowledge_settings()
     if settings.rag_mode == "keyword":
         return None
