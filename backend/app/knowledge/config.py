@@ -22,7 +22,7 @@ class KnowledgeSettings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     fastembed_cache_dir: str = str(BACKEND_DIR / ".cache" / "fastembed")
     rag_min_score: float = 0.015
-    rag_keyword_min_sim: float = 0.08
+    rag_keyword_min_sim: float = 0.18
 
     # T4b optional answer generation (Groq)
     answer_provider: Literal["extractive", "groq"] = "extractive"

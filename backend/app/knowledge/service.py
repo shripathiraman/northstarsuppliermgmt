@@ -11,6 +11,7 @@ from app.core.enums import AuditAction
 from app.knowledge import repository
 from app.knowledge.config import get_knowledge_settings
 from app.knowledge.embed import Embedder
+from app.knowledge.generate import AnswerGenerator, ExtractiveOnlyGenerator
 from app.knowledge.repository import RetrievedChunk
 from app.knowledge.schemas import RagCitation, RagQueryRequest, RagQueryResponse
 from app.users.models import User
@@ -48,7 +49,7 @@ def _passes_relevance_gate(
     top = hits[0]
     if mode == "keyword":
         return top.kw_score >= min_kw_sim
-    return top.vec_sim >= 0.30 or top.kw_score >= min_kw_sim
+    return top.vec_sim >= 0.50 or top.kw_score >= min_kw_sim
 
 
 async def query_knowledge(
@@ -57,6 +58,7 @@ async def query_knowledge(
     user: User,
     body: RagQueryRequest,
     embedder: Embedder | None,
+    generator: AnswerGenerator | None = None,
     path: str,
     method: str,
 ) -> RagQueryResponse:
@@ -155,7 +157,9 @@ async def query_knowledge(
         for idx, hit in enumerate(top_hits, start=1)
     ]
 
-    answer = build_extractive_answer(top_hits)
+    extractive = build_extractive_answer(top_hits)
+    active_gen = generator or ExtractiveOnlyGenerator()
+    gen_result = await active_gen.generate(body.question, top_hits, extractive)
 
     record_audit_event(
         db,
@@ -169,7 +173,7 @@ async def query_knowledge(
             "result_count": len(citations),
             "chunk_ids": [str(h.chunk_id) for h in top_hits],
             "mode": active_mode,
-            "answer_kind": "extractive",
+            "answer_kind": gen_result.answer_kind,
         },
     )
     await db.commit()
@@ -177,7 +181,8 @@ async def query_knowledge(
     return RagQueryResponse(
         found=True,
         mode=active_mode,
-        answer=answer,
-        answer_kind="extractive",
+        answer=gen_result.text,
+        answer_kind=gen_result.answer_kind,
+        reason=gen_result.reason,
         citations=citations,
     )

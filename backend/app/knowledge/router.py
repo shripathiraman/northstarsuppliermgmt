@@ -7,6 +7,7 @@ from app.auth.dependencies import get_current_user
 from app.core.database import get_db
 from app.knowledge import service
 from app.knowledge.embed import Embedder, get_embedder
+from app.knowledge.generate import AnswerGenerator, get_answer_generator
 from app.knowledge.schemas import RagQueryRequest, RagQueryResponse
 from app.users.models import User
 
@@ -20,6 +21,7 @@ async def rag_query(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     embedder: Embedder | None = Depends(get_embedder),
+    generator: AnswerGenerator = Depends(get_answer_generator),
 ) -> RagQueryResponse:
     """Query authorized contract and library documents with grounded citations."""
     return await service.query_knowledge(
@@ -27,6 +29,7 @@ async def rag_query(
         user=current_user,
         body=body,
         embedder=embedder,
+        generator=generator,
         path=request.url.path,
         method=request.method,
     )
