@@ -90,9 +90,14 @@ flowchart LR
 | | `core/audit.py` | Append-only audit events incl. `record_permission_denied` |
 | | `core/concurrency.py` | `check_expected_version`, `parse_if_match`, `run_idempotent`, `IdempotencyKey` model ([ADR-0008](adr/0008-optimistic-locking-and-idempotency.md)) |
 | | `core/storage.py` | Document storage adapter (PostgreSQL `BYTEA` now, object storage later) |
-| | `core/exceptions.py` | `AppError` and the single error envelope |
+| | `core/exceptions.py` | `AppError` (optional response headers) and the single error envelope; unhandled errors logged with the request ID (CC-14) |
+| | `core/startup.py`, `core/config.py` | CC-14: `APP_ENV`, `CORS_ORIGINS`, `LOG_*` settings; `validate_runtime_settings` refuses short/placeholder secrets and a production `*` origin ([ADR-0020](adr/0020-operational-hardening.md)) |
+| | `core/observability.py`, `core/security_headers.py`, `core/health.py` | CC-14: `RequestIdMiddleware` (`X-Request-ID`), text/JSON logging with request id, security headers (CSP, nosniff, frame, referrer, HSTS in production), `/health` + `/health/ready` |
+| | `core/rate_limit.py`, `auth/login_guard.py`, `knowledge/quota.py` | CC-14: in-memory sliding-window `RateLimiter`; sign-in 5/min per email and IP with the `app.security` log; per-user LLM budget (10/min, 200/business day) on `/assistant/turn` + `/rag/query` |
+| | `jobs/` (config, daily, scheduler) | CC-14: daily job (reminders + expired idempotency-key purge) under a Postgres advisory lock; in-process scheduler from the app lifespan (`SCHEDULER_ENABLED`), catch-up on start; CLI `python -m app.jobs.daily` |
 | **Data** | PostgreSQL | Business records and document bytes in schema `northstar` ([05](05-Data-Model.md)) |
 | **Tooling** | Swagger UI (`/docs`), Postman/Newman, Alembic, `seed.py`, `scripts/export_openapi.py` | API inspection and regression; migrations; demo data; generated `docs/openapi.yaml` |
+| **Delivery** (CC-14) | `.github/workflows/ci.yml`, `.gitleaks.toml`, `.pre-commit-config.yaml`, `backend/Dockerfile`, `frontend/Dockerfile` + `nginx.conf`, `docker-compose.yml` | CI (ruff, clean-DB migrate + seed + pytest, OpenAPI drift, typecheck, lint, vitest, build, gitleaks over full history); containers: pgvector db, one-shot migrate, api (scheduler on), nginx web serving the SPA with its CSP and proxying the API same-origin ([11](11-Environment-and-Runbook.md)) |
 | **Design system** | `design-system/northstar/MASTER.md` + `pages/*.md` | Tokens (`var(--color-*)`), typography, component rules; page rules override MASTER (ui-ux-pro-max) |
 
 ### 1.3 Key interactions
@@ -190,7 +195,7 @@ nothstarsuppliermgmt/
 ├── design-system/northstar/      # MASTER.md + pages/*.md (ui-ux-pro-max)
 ├── backend/
 │   ├── app/
-│   │   ├── main.py               # app factory, CORS, routers, error handlers
+│   │   ├── main.py               # app factory, CORS, middleware, lifespan (scheduler), routers, error handlers
 │   │   ├── auth/                 # config (VISIBILITY_MODE, JWT), security, dependencies, router
 │   │   ├── contracts/            # router, versions_router, service, version_service,
 │   │   │                         # reviews, repository, buckets, models, schemas
@@ -200,7 +205,9 @@ nothstarsuppliermgmt/
 │   │   ├── notifications/        # router (+ email-log), service (notify, reminders & escalations), repository, models, schemas
 │   │   ├── workspace/            # summary router
 │   │   ├── dashboard/            # CC-12 Portfolio overview: router, service, schemas (read-only)
-│   │   └── core/                 # audit, concurrency, config, database, enums, exceptions, schemas, storage
+│   │   ├── jobs/                 # CC-14 daily job + in-process scheduler
+│   │   └── core/                 # audit, concurrency, config, database, enums, exceptions, health, observability,
+│   │                             # rate_limit, schemas, security_headers, startup, storage
 │   ├── alembic/versions/         # 0001 … 0013 (0013 unifies contract_approvals & renewals into review_cycles)
 │   ├── data/erp_suppliers.json   # simulated ERP supplier master
 │   ├── scripts/export_openapi.py # writes docs/openapi.yaml

@@ -7,12 +7,15 @@ Acceptance criteria are in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md
 
 ## 1. Latest run
 
-Run on **5 Dec 2026** (CC-12 Phase 1 + CC-13, branch `feature_shri_imp_be_best_practice`), migrations up to `0018_assistant_turn_audit` (CC-12 adds none).
+Run on **5 Dec 2026** (CC-14 production hardening, branch `feature/cc-14-production-hardening`), migrations up to `0018_assistant_turn_audit` (CC-14 adds none). The backend suite also passed on a **clean database** (fresh pgvector container → `alembic upgrade head` → `seed.py` → pytest), the same steps CI runs.
 
 | Suite | Command | Result |
 |---|---|---|
 | Backend lint | `.\.venv\Scripts\ruff.exe check app tests seed.py scripts mcp_server` | ✅ All checks passed |
-| Backend full suite | `..\.venv\Scripts\python.exe -m pytest -v` | ✅ **186 passed**, 0 failed |
+| Backend full suite | `..\.venv\Scripts\python.exe -m pytest -v` | ✅ **235 passed**, 0 failed (186 + 49 for CC-14) |
+| Backend CC-14 suite | `..\.venv\Scripts\python.exe -m pytest tests/test_hardening_config.py tests/test_observability.py tests/test_rate_limits.py tests/test_daily_job.py tests/test_security_headers.py -v` | ✅ **49 passed** (AC-24.1–24.20) |
+| Docker stack | `docker compose up --build` (isolated project, clean volumes) | ✅ db, migrate, api, web healthy; sign-in through nginx; SPA deep link; API and SPA headers; scheduler catch-up run logged as JSON; sign-in limit keyed on the client IP behind nginx |
+| Secret scan | `gitleaks git` with `.gitleaks.toml` + `.gitleaksignore`, full history | ❌ **1 finding, expected:** Groq key in `2fe11cd` stays reported until the key is revoked and the fingerprint is accepted (ADR-0020) |
 | Backend CC-12 suite | `..\.venv\Scripts\python.exe -m pytest tests/test_dashboard_summary.py -v` | ✅ **21 passed** (AC-23.2–23.11, 23.14; leakage AC-23.4/23.5 written first and mutation-checked: removing `visibility_predicate` from the live-value or Needs action query makes them fail) |
 | Backend CC-11 suite | `.\.venv\Scripts\python.exe -m pytest tests/test_assistant_*.py -v` | ✅ **17 passed**, 0 failed (leakage, tools, rules router, Groq router incl. AC-22.17 clause override, `/assistant/turn`) |
 | Backend real-model golden eval | `.\.venv\Scripts\python.exe -m pytest tests/test_rag_golden.py -v -s` | ✅ **8 passed** (4 `FakeEmbedder` + 4 real `BAAI/bge-small-en-v1.5`) |

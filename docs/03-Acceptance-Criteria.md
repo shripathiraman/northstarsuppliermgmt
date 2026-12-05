@@ -2484,6 +2484,7 @@ Every notification below is written twice in one transaction: an in-app row in `
 | US-16 Unified ReviewCycle (CC-06) | 16.1, 16.5, 16.13, 16.24, 16.28, 16.30, 16.33–16.44 | 16.1, 16.5, 16.13, 16.33, 16.37 | 16.13, 16.24, 16.35, 16.39 | 16.5, 16.12, 16.24, 16.42 | – |
 | US-22 Northstar Assistant (CC-11, CC-13) | 22.1, 22.2, 22.4, 22.6, 22.8, 22.13–22.19 | – | 22.14 | 22.3, 22.5, 22.7, 22.9–22.12 | 22.15 |
 | US-23 Portfolio overview (CC-12) | 23.1, 23.6–23.10, 23.12, 23.13 | 23.2 | 23.14, 23.15 | 23.3, 23.4, 23.5, 23.11 | 23.16 |
+| US-24 Operational hardening (CC-14) | 24.4, 24.6, 24.10, 24.14, 24.16 | – | 24.5, 24.7, 24.15, 24.17 | 24.1–24.3, 24.8, 24.9, 24.11–24.13, 24.18–24.20 | – |
 | US-X Cross-cutting | – | X.3, X.4 | X.1, X.2, X.5 | – | X.6–X.10 |
 
 ## US-16 Unified ReviewCycle workflow (CC-06, ADR-0012)
@@ -2645,3 +2646,29 @@ Phase 1 (demo 6 Dec 2026). Every figure is computed for the signed-in user's vis
 - **AC-23.14 [API/UI] (E)** With no visible contracts the API returns zeros and empty lists, and the page shows "No contracts visible to you yet" with zeros, not an error. – `test_ac_23_14_no_visible_contracts_returns_zeros`, `it("AC-23.14 …")`
 - **AC-23.15 [UI] (E)** On API error the page shows "Overview unavailable – Retry" and Retry refetches. – `it("AC-23.15 …")`
 - **AC-23.16 [UI] (NF)** Works at 375 / 768 / 1024 / 1440 px (KPI grid 1/2/3/6 columns; Needs action rows stack below 768 px), keyboard-only (cards and row links are buttons with visible focus), dark mode via tokens, 4.5:1 contrast, `prefers-reduced-motion`. – manual check (see 09-Test-Evidence)
+
+
+## US-24 Operational hardening (CC-14, ADR-0020)
+
+Audit Phase 1 (5 Dec 2026). No change to existing response shapes, `visibility_predicate`, audit or concurrency rules; no migration. Backend tests: `test_hardening_config.py`, `test_observability.py`, `test_rate_limits.py`, `test_daily_job.py`, `test_security_headers.py`.
+
+- **AC-24.1 [API] (S)** The app refuses to start when `JWT_SECRET_KEY` is under 32 characters or any secret still holds an example placeholder (`replace-with…`, `change_me…`); the error names the setting, never its value. – `test_ac_24_1_*` (5)
+- **AC-24.2 [API] (S)** CORS allows exactly the origins in `CORS_ORIGINS` (comma-separated; default the two local Vite origins); any other origin gets no `Access-Control-Allow-Origin`. – `test_ac_24_2_*` (3)
+- **AC-24.3 [API] (S)** With `APP_ENV=production` a `*` origin is refused at startup; outside production it is allowed. – `test_ac_24_3_*` (2)
+- **AC-24.4 [API] (P)** Every response, including errors, has `X-Request-ID`; a valid incoming id (8–64 of `A-Za-z0-9._-`) is echoed, anything else is replaced by a generated one. – `test_ac_24_4_*` (4)
+- **AC-24.5 [API] (E)** An unhandled error returns the unchanged `500 INTERNAL_ERROR` envelope with `X-Request-ID` and logs one ERROR record with that id and the stack trace; `LOG_FORMAT=json` writes one JSON object per line. – `test_ac_24_5_*` (2)
+- **AC-24.6 [API] (P)** `GET /health/ready` (no session) returns `200 {"status":"ready"}` when the database answers `SELECT 1` within 2 s. – `test_ac_24_6_ready_when_database_answers`
+- **AC-24.7 [API] (E)** `GET /health/ready` returns `503 {"status":"unavailable"}` when it does not. – `test_ac_24_7_unavailable_when_database_does_not_answer`
+- **AC-24.8 [API] (S)** The 6th sign-in attempt within a minute for one email returns `429 RATE_LIMITED` with `Retry-After`, even with the right password. – `test_ac_24_8_*` (2)
+- **AC-24.9 [API] (S)** The 6th attempt within a minute from one client IP returns 429, across different emails. – `test_ac_24_9_sixth_login_from_one_ip_is_limited_across_emails`
+- **AC-24.10 [API] (P)** Once the minute has passed, sign-in works again. – `test_ac_24_10_*` (2)
+- **AC-24.11 [API] (S)** A failed sign-in writes a WARNING to the `app.security` log with email and client IP, never the password; an unknown email still runs one bcrypt check (dummy hash), so timing does not reveal accounts. – `test_ac_24_11_*` (2)
+- **AC-24.12 [API] (S)** The 11th request in a minute from one user to `POST /assistant/turn` or `POST /rag/query` (one shared budget) returns 429; other users are not affected. – `test_ac_24_12_*` (2)
+- **AC-24.13 [API] (S)** The 201st LLM request in a business day from one user returns 429 with `Retry-After` until business midnight; the cap resets the next day. – `test_ac_24_13_daily_llm_cap_resets_next_business_day`
+- **AC-24.14 [API] (P)** The daily job creates the same reminders as `POST /notifications/run-reminders` and audits `REMINDERS_RUN` as the active Procurement/Admin user in `SCHEDULER_ACTOR_EMAIL`; any other value stops the job with a config error. – `test_ac_24_14_*` (2)
+- **AC-24.15 [API] (E)** A second run on the same day creates no duplicate reminders or emails. – `test_ac_24_15_second_run_same_day_creates_no_duplicates`
+- **AC-24.16 [API] (P)** The daily job deletes expired idempotency keys and keeps live ones. – `test_ac_24_16_expired_idempotency_keys_are_purged`
+- **AC-24.17 [API] (E)** When another runner holds the advisory lock, the job does nothing and logs that it skipped; a missed run is caught up on start; a failed run is logged and the scheduler continues. – `test_ac_24_17_*`, `test_should_catch_up_*`, `test_scheduler_logs_a_failed_run_and_keeps_going`
+- **AC-24.18 [API] (S)** API responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`; `/docs` and `/redoc` get the same headers without the CSP. – `test_ac_24_18_*` (2)
+- **AC-24.19 [API] (S)** `Strict-Transport-Security` is sent only with `APP_ENV=production`. – `test_ac_24_19_*` (2)
+- **AC-24.20 [API] (S)** RAG keyword tokens never contain `LIKE` wildcards (`%`, `_`), and each token is passed through `escape_like`. – `test_ac_24_20_keyword_tokens_never_carry_like_wildcards`

@@ -1,6 +1,6 @@
 # CC-14 – Production hardening (audit Phase 1)
 
-> **Status:** Approved (5 Dec 2026) – product owner approved D1–D13 in chat: in-house limiter and scheduler (no new runtime dependencies); scheduler actor from `SCHEDULER_ACTOR_EMAIL`; failed logins to the security log; `GET /users` shape change deferred to Phase 2.
+> **Status:** Built (5 Dec 2026), except T1, which the owner does by hand. Approved (5 Dec 2026) – product owner approved D1–D13 in chat: in-house limiter and scheduler (no new runtime dependencies); scheduler actor from `SCHEDULER_ACTOR_EMAIL`; failed logins to the security log; `GET /users` shape change deferred to Phase 2.
 >
 > **Source:** `docs/Northstar CLM – Repository Audit (5 Dec 2026).md` (Security, Backend architecture, Roadmap "Critical").
 > **Follows:** `CLAUDE.md` workflow; `security-and-hardening` for T5–T8, `fastapi-best-practices` throughout.
@@ -10,9 +10,27 @@
 
 | ID | Status | Commit | Notes |
 |---|---|---|---|
+| T1 | **Open – owner** | – | Revoke the Groq key, then uncomment its line in `.gitleaksignore`. Until then the CI secret scan fails on purpose. |
+| T2 | Done | `459ccee` | `{venv}uvicorn` in `northstar.config.json`; `npm run backend/frontend` reuse `start-dev.mjs`. `httpx` stays a runtime dependency (Groq client, MCP server). |
+| T3 | Done | `db07618` | AC-24.1–24.3 red first (missing module), then `core/startup.py`. The local `backend/.env` was checked to pass (booleans only, no values printed). |
+| T4 | Done | `71a595b` | AC-24.4–24.7 red (7 failed), then green. The 500 handler reads the id from `request.state`, because it runs outside the middleware stack. |
+| T5–T6 | Done | `5ec0f76` | One commit (shared limiter and test file). |
+| T7 | Done | `0ac6a38` | AC-24.14–24.17 red (missing module), then green. The CLI was checked only on its config-error path, so that the demo database got no reminders. |
+| T8 | Done | `f877c65` | AC-24.18/24.19 red (3 failed), then green. |
+| T9 | Done | `f2013fa` | The backend job was replayed locally on a fresh pgvector container: migrate, seed (22 docs indexed) and 235 passed. |
+| T10 | Done | `ae49bda` | `docker compose up --build` on an isolated project: all services healthy; checks listed in docs/09. Torn down with volumes. |
+| T11 | Done | `docs(CC-14 T11)` commit | 03 (US-24 + matrix), 04, `openapi.yaml` (in T9), Postman, 08, 09, 10, new 11, ADR-0020, docs/ADR indexes, CLAUDE.md, README, CHANGELOG. |
 
-**Deviations from this spec** – …
-**Verification** – …
+**Deviations from this spec**
+- T0: the spec commit also carried two staged removals from T2 (`backend/uv.lock`, `frontend/tsconfig.tsbuildinfo`). History was not rewritten.
+- T5/T6: the tests were written before the code but were not run red first; they were run only once the code existed (11 passed).
+- D10 / AC-24.20: the audit's wildcard finding does not reproduce. Keyword tokens match `[a-z0-9]{3,}`, so `%` and `_` never reach `ILIKE`. `escape_like` was added as defence in depth, and AC-24.20 now pins the token property instead of "matches literally".
+- D13: gitleaks v8.30.1 default rules do **not** detect Groq keys; the history scan passed with them. `.gitleaks.toml` adds a `groq-api-key` rule, which finds the key in `2fe11cd`. A test fixture (an idempotency-key literal) is accepted in `.gitleaksignore`.
+- `docs/openapi.yaml` was regenerated in T9 instead of T11, because the CI drift check needs it.
+- Found while testing: one Postman collection run signs in exactly 5 times, the per-IP limit. A second run within a minute gets 429. This is documented in the README and the runbook.
+
+**Verification** (5 Dec 2026)
+- `ruff check app tests seed.py scripts mcp_server` ✅ · `pytest` ✅ **235 passed** (186 + 49), on the dev database and on a clean one · `npm run typecheck` ✅ · `npm run lint` ✅ · `npm test` ✅ 135 passed / 24 files · `npm run build` ✅ · `docker compose up --build` ✅ · gitleaks: 1 expected finding (T1 open).
 
 ## 1. Why
 
@@ -77,7 +95,7 @@ Out of scope (audit Phase 2 and later): docs drift beyond what this change touch
 - **AC-24.17 [API]** When the advisory lock is held, the job skips and logs that it skipped.
 - **AC-24.18 [API]** API responses carry nosniff, `X-Frame-Options: DENY`, `Referrer-Policy` and a `default-src 'none'` CSP; `/docs` has no CSP.
 - **AC-24.19 [API]** HSTS is sent only with `APP_ENV=production`.
-- **AC-24.20 [API]** A RAG question containing `%` or `_` matches those characters literally in keyword scoring.
+- **AC-24.20 [API]** RAG keyword tokens never contain `LIKE` wildcards, and each token is passed through `escape_like` (see the deviation on D10).
 
 ## 6. Tests and definition of done
 

@@ -4,6 +4,33 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
+## [Unreleased] – CC-14 Production hardening (audit Phase 1) – 2026-12-05
+
+Spec: [docs/specs/CC-14-production-hardening.md](docs/specs/CC-14-production-hardening.md) · [ADR-0020](docs/adr/0020-operational-hardening.md) · Runbook: [docs/11-Environment-and-Runbook.md](docs/11-Environment-and-Runbook.md).
+
+### Added
+- CI (`.github/workflows/ci.yml`): ruff, clean-database migrate + seed + pytest, OpenAPI drift check, typecheck, lint, vitest, build, and a gitleaks scan of the full history.
+- Docker: `backend/Dockerfile`, `frontend/Dockerfile` (nginx with the SPA CSP, same-origin API proxy), `docker-compose.yml` (db, migrate, api, web on :8080), `.env.docker.example`.
+- Daily job for reminders and expired idempotency-key purge: in-process scheduler (`SCHEDULER_ENABLED`, `SCHEDULER_RUN_AT`, `SCHEDULER_ACTOR_EMAIL`) under a Postgres advisory lock, catch-up after downtime, CLI `python -m app.jobs.daily` (`AC-24.14`–`24.17`).
+- `GET /health/ready` (database ping, 503 when down) (`AC-24.6`, `24.7`).
+- `X-Request-ID` on every response and in every log line; `LOG_FORMAT=json` (`AC-24.4`, `24.5`).
+- `429 RATE_LIMITED` with `Retry-After`: sign-in 5/min per email and per client IP; `/assistant/turn` + `/rag/query` 10/min and 200 per business day per user (`AC-24.8`–`24.13`).
+- Security headers on API responses; HSTS with `APP_ENV=production` (`AC-24.18`, `24.19`).
+- `.gitleaks.toml` (default rules + Groq, which the defaults miss), `.gitleaksignore`, `.pre-commit-config.yaml`.
+- `backend/requirements-dev.txt`; `docs/11-Environment-and-Runbook.md`; ADR-0020; US-24 (AC-24.1–24.20); Postman "Health (CC-14)" request.
+
+### Changed
+- CORS origins come from `CORS_ORIGINS`; the app refuses to start with a short or placeholder `JWT_SECRET_KEY`, placeholder passwords, or `*` origins in production (`AC-24.1`–`24.3`).
+- `requirements.txt` holds runtime packages only; test and lint tools moved to `requirements-dev.txt`.
+- `npm start` / `npm run backend` work on macOS and Linux (`{venv}` resolves to `.venv/bin` or `.venv\Scripts`).
+- RAG keyword scoring passes tokens through `escape_like` (`AC-24.20`).
+
+### Removed
+- `backend/uv.lock` (unused); `frontend/tsconfig.tsbuildinfo` is no longer tracked.
+
+### Security
+- Unhandled errors are logged with a stack trace and request ID (previously swallowed). Failed sign-ins go to the `app.security` log without the password; unknown emails cost one bcrypt check, so timing no longer reveals accounts.
+
 ## [Unreleased] – CC-13 Assistant demo fixes – 2026-12-05
 
 Spec: [docs/specs/CC-13-assistant-demo-fixes.md](docs/specs/CC-13-assistant-demo-fixes.md).

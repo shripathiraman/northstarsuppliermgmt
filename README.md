@@ -33,7 +33,7 @@ nothstarsuppliermgmt/
 │   │   └── core/           # audit, concurrency (If-Match / Idempotency-Key), currencies, database, enums, errors, storage
 │   ├── data/erp_suppliers.json # Simulated ERP supplier master
 │   ├── scripts/export_openapi.py # Generates docs/openapi.yaml from the code
-│   ├── tests/              # Pytest suite (186 tests)
+│   ├── tests/              # Pytest suite (235 tests)
 │   ├── .env.example        # Environment variable template
 │   ├── pyproject.toml      # Ruff & Pytest configuration
 │   ├── requirements.txt      # runtime packages
@@ -151,7 +151,7 @@ cd backend
 ..\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Latest run (5 Dec 2026, CC-13): **186 passed**. Details and AC traceability: [docs/09-Test-Evidence.md](docs/09-Test-Evidence.md).
+Latest run (5 Dec 2026, CC-14): **235 passed**. Details and AC traceability: [docs/09-Test-Evidence.md](docs/09-Test-Evidence.md).
 
 ---
 
@@ -177,7 +177,7 @@ npm run typecheck  # Runs tsc --noEmit
 npm run build      # Runs tsc -b && vite build
 ```
 
-Latest run (5 Dec 2026, CC-13): **135 passed** in 24 files; typecheck, lint and build clean.
+Latest run (5 Dec 2026, CC-14): **135 passed** in 24 files; typecheck, lint and build clean.
 
 ---
 
@@ -191,6 +191,21 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 4. **Versions** (multipart PDF/DOCX upload & version history)
 5. **Approvers** (`200` replace approvers, `422 SELF_APPROVAL_NOT_ALLOWED`, `422 DUPLICATE_APPROVER`, `403 FORBIDDEN` for Business Owner)
 6. **Workspace** (summary counts, bucket filters, search, visibility check)
+
+The Auth folder signs in 5 times; sign-in is limited to 5 attempts per minute per client IP (CC-14), so wait a minute before re-running the collection.
+
+---
+
+## Docker, CI and secret scanning (CC-14)
+
+```bash
+cp .env.docker.example .env      # set the passwords and a 32+ character JWT_SECRET_KEY
+docker compose up --build        # http://localhost:8080 – migrates, seeds, starts the API with the daily scheduler
+```
+
+- **CI** – [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push and pull request: ruff, migrate + seed + pytest on a clean pgvector database, OpenAPI drift, typecheck, lint, vitest, build, gitleaks over the full history.
+- **Pre-commit** – `pip install pre-commit && pre-commit install` once; gitleaks then blocks commits that contain secrets ([.gitleaks.toml](.gitleaks.toml) adds a Groq rule the defaults lack).
+- **Runbook** – environment variables, health checks, logs and common situations: [docs/11-Environment-and-Runbook.md](docs/11-Environment-and-Runbook.md).
 
 ---
 
@@ -207,7 +222,7 @@ Import [postman/Northstar-MVP1.postman_collection.json](postman/Northstar-MVP1.p
 9. **User Management (`ADMIN` only):** Sign in with `admin@northstar.test` / `Northstar#2026`, open the **Users** sidebar tab, and verify user search, role/status filters, creating a new user, editing profile/role/password, and activating/deactivating accounts (with self-deactivation and self-demotion guardrails).
 10. **Pilot Renewal Workflow (CC-04, `C8`):** Sign in as Kavya (`kavya.rao@northstar.test`) or Meera (`meera.iyer@northstar.test`), select **NS-2026-0008** (*Apex IT Services – Managed Support 2025*, At risk), click **Start renewal**, assign Finance (Sofia) + Legal (Daniel) reviewers, review via **Review contract** (try returning with a reason, then resubmit and approve), submit owner recommendation, record the final `RENEW` / `TERMINATE` decision as Procurement/Admin, and record notice proof.
 11. **Verify Tests:**
-   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`186` tests)
+   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`235` tests)
    - Frontend: `npm test` inside `frontend/` (`135` tests across `24` files)
    - Evidence and the four pass/fail checks: [docs/09-Test-Evidence.md](docs/09-Test-Evidence.md)
 

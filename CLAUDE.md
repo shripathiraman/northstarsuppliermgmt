@@ -3,16 +3,18 @@
 Read this before every task. Business context: docs/00-Discovery-and-Problem.md. Decisions: docs/adr/.
 
 ## Stack and layout
-- Backend: Python 3.13, FastAPI, SQLAlchemy async, Alembic, PostgreSQL (schema `northstar`) – `backend/app/<domain>/` (auth, contracts, suppliers, users, workspace, core).
-- Frontend: React + TypeScript + Vite + Tailwind + TanStack Query – `frontend/src/` (api, components/{common,contracts,layout,suppliers,users}, pages, utils, test).
+- Backend: Python 3.13, FastAPI, SQLAlchemy async, Alembic, PostgreSQL (schema `northstar`) – `backend/app/<domain>/` (assistant, auth, contracts, dashboard, documents, knowledge, notifications, reviews, suppliers, users, workspace, jobs, core); MCP server in `backend/mcp_server/`.
+- Frontend: React + TypeScript + Vite + Tailwind + TanStack Query – `frontend/src/` (api, components/{assistant,common,contracts,dashboard,documents,knowledge,layout,suppliers,users}, pages, utils, test).
 - Design system: `design-system/northstar/MASTER.md`; page rules in `design-system/northstar/pages/`.
 - Specs: `docs/specs/CC-<nn>-<slug>.md`. ACs: `docs/03-Acceptance-Criteria.md` (only place ACs live).
 
 ## Commands (Windows, from repo root)
-- Backend: `cd backend` → `..\.venv\Scripts\ruff.exe check app tests seed.py` · `..\.venv\Scripts\alembic.exe upgrade head` · `..\.venv\Scripts\python.exe -m pytest -v`
+- Setup: `.\.venv\Scripts\pip.exe install -r backend\requirements-dev.txt` (runtime deps only in `requirements.txt`) · `pre-commit install` (gitleaks).
+- Backend: `cd backend` → `..\.venv\Scripts\ruff.exe check app tests seed.py scripts mcp_server` · `..\.venv\Scripts\alembic.exe upgrade head` · `..\.venv\Scripts\python.exe -m pytest -v`
 - Frontend: `cd frontend` → `npm run typecheck` · `npm run lint` · `npm test`
 - OpenAPI: `cd backend` → `..\.venv\Scripts\python.exe scripts\export_openapi.py` (never edit docs/openapi.yaml by hand)
-- Run app: `npm start` (root)
+- Run app: `npm start` (root; also macOS/Linux) · full stack: `docker compose up --build` (needs root `.env` from `.env.docker.example`) · daily job by hand: `cd backend` → `..\.venv\Scripts\python.exe -m app.jobs.daily`
+- CI: `.github/workflows/ci.yml` runs all of the above on a clean database plus OpenAPI drift and gitleaks; keep it green. Settings and runbook: `docs/11-Environment-and-Runbook.md`.
 
 ## Workflow for every change
 1. **spec-driven-development** – write or update `docs/specs/CC-<nn>-*.md`; get human approval before code.
@@ -28,6 +30,8 @@ Read this before every task. Business context: docs/00-Discovery-and-Problem.md.
 - Updates require `If-Match` (428/409); creates accept `Idempotency-Key`. Use `check_expected_version` and `run_idempotent`.
 - Every write records an audit event; denials record `PERMISSION_DENIED`. Audit is append-only.
 - Validation in Pydantic schemas (`StrictSchema`, `extra="forbid"`); async all the way.
+- New settings: add to the domain's `BaseSettings`, `backend/.env.example` and `docs/11-Environment-and-Runbook.md`; secrets never get a default value. Log with `logging.getLogger(__name__)` (the request id is added automatically); never log passwords, tokens or question text.
+- Endpoints that call the LLM depend on `enforce_llm_quota`; new error codes such as `RATE_LIMITED` go in docs/04.
 - Migrations: new reversible file per change (`00NN_<slug>.py`); never edit an applied migration.
 - Tests: async client with `ASGITransport`; prefer `app.dependency_overrides` over monkeypatching; name tests `test_ac_<story>_<n>_<what>`; every write in a test sends `If-Match`.
 
@@ -49,6 +53,7 @@ Read this before every task. Business context: docs/00-Discovery-and-Problem.md.
 | Component/module added | `docs/08-Solution-Design.md` |
 | Business decision | new ADR in `docs/adr/` (documentation-and-adrs) |
 | Real/simulated/backlog shifts | `docs/10-Real-Simulated-Backlog.md` |
+| Setting, run command or log event | `docs/11-Environment-and-Runbook.md`, `.env.example` / `.env.docker.example` |
 | Any merged change | `CHANGELOG.md`; test counts in README; `docs/09-Test-Evidence.md` if ACs changed |
 
 ## Ask the human before
