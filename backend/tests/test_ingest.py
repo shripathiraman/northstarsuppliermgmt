@@ -1,6 +1,6 @@
 """Integration tests for idempotent chunk & embedding ingestion (CC-10 T1)."""
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.models import Contract, ContractVersion
@@ -9,6 +9,16 @@ from app.documents.models import Document, DocumentVersion
 from app.knowledge.embed import FakeEmbedder
 from app.knowledge.ingest import ingest_version
 from app.knowledge.models import DocumentChunk
+from app.users.models import User
+
+
+async def _set_admin_rls(db_session: AsyncSession) -> None:
+    admin = await db_session.scalar(select(User).where(User.email == "admin@northstar.test"))
+    assert admin is not None
+    await db_session.execute(
+        text("SELECT set_config('app.user_id', :u, true), set_config('app.visibility_mode', 'SCOPED', true)"),
+        {"u": str(admin.id)},
+    )
 
 
 async def test_ingest_version_is_idempotent_and_stores_embeddings(
@@ -33,6 +43,7 @@ async def test_ingest_version_is_idempotent_and_stores_embeddings(
         strategy="structure_recursive",
     )
     assert status1 == IngestStatus.INDEXED
+    await _set_admin_rls(db_session)
 
     count1 = await db_session.scalar(
         select(func.count())
@@ -82,6 +93,7 @@ async def test_ingest_version_keyword_only_without_embedder(db_session: AsyncSes
         strategy="fixed",
     )
     assert status == IngestStatus.INDEXED
+    await _set_admin_rls(db_session)
     chunk = await db_session.scalar(
         select(DocumentChunk).where(
             DocumentChunk.document_version_id == dv.id,

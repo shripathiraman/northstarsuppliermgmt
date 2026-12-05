@@ -3,7 +3,7 @@
 import logging
 import uuid
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.models import ContractVersion
@@ -76,22 +76,23 @@ async def ingest_version(
             vectors = embedder.passage_embed([c.text for c in chunks])
             model_name = embedder.model_name
 
-        for idx, chunk in enumerate(chunks):
-            db.add(
-                DocumentChunk(
-                    document_text_id=chunk.document_text_id,
-                    source_kind=chunk.source_kind,
-                    contract_version_id=chunk.contract_version_id,
-                    document_version_id=chunk.document_version_id,
-                    chunk_strategy=chunk.chunk_strategy,
-                    chunk_index=chunk.chunk_index,
-                    page_no=chunk.page_no,
-                    section=chunk.section,
-                    text=chunk.text,
-                    embedding=vectors[idx] if vectors is not None else None,
-                    embedding_model=model_name,
-                )
-            )
+        rows_to_insert = [
+            {
+                "document_text_id": chunk.document_text_id,
+                "source_kind": chunk.source_kind,
+                "contract_version_id": chunk.contract_version_id,
+                "document_version_id": chunk.document_version_id,
+                "chunk_strategy": chunk.chunk_strategy,
+                "chunk_index": chunk.chunk_index,
+                "page_no": chunk.page_no,
+                "section": chunk.section,
+                "text": chunk.text,
+                "embedding": vectors[idx] if vectors is not None else None,
+                "embedding_model": model_name,
+            }
+            for idx, chunk in enumerate(chunks)
+        ]
+        await db.execute(insert(DocumentChunk).values(rows_to_insert))
 
         version_row.ingest_status = IngestStatus.INDEXED
         version_row.ingest_error = None
