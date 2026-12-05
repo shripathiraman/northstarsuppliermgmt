@@ -1,30 +1,54 @@
 """Authentication and user lookup routes."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
+from app.auth.login_guard import enforce_login_rate_limit, log_failed_login
 from app.auth.schemas import LoginRequest, LoginResponse, UserSummary
-from app.auth.security import create_access_token, verify_password_async
+from app.auth.security import DUMMY_PASSWORD_HASH, create_access_token, verify_password_async
 from app.core.audit import record_audit_event
 from app.core.database import get_db
 from app.core.enums import AuditAction, UserRole
 from app.core.exceptions import AppError
+from app.core.rate_limit import (
+    RateLimiter,
+    RateLimitSettings,
+    get_rate_limit_settings,
+    get_rate_limiter,
+)
 from app.users.models import User
 
 router = APIRouter(tags=["Auth"])
 
 
-@router.post("/auth/login", response_model=LoginResponse)
+@router.post(
+    "/auth/login",
+    response_model=LoginResponse,
+    responses={429: {"description": "RATE_LIMITED: too many attempts for this email or client"}},
+)
 async def login(
-    payload: LoginRequest, db: AsyncSession = Depends(get_db)
+    payload: LoginRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+    limits: RateLimitSettings = Depends(get_rate_limit_settings),
 ) -> LoginResponse:
-    """Authenticate an internal user and issue an HS256 JWT."""
+    """Authenticate an internal user and issue an HS256 JWT (rate limited per email and per IP)."""
+    email = str(payload.email).lower()
+    client_ip = request.client.host if request.client else "unknown"
+    enforce_login_rate_limit(limiter, limits, email=email, client_ip=client_ip)
+
     user = await db.scalar(
-        select(User).where(func.lower(User.email) == str(payload.email).lower(), User.active.is_(True))
+        select(User).where(func.lower(User.email) == email, User.active.is_(True))
     )
-    if user is None or not await verify_password_async(payload.password, user.password_hash):
+    # D4: always run one bcrypt check so timing does not reveal whether the email exists.
+    password_ok = await verify_password_async(
+        payload.password, user.password_hash if user is not None else DUMMY_PASSWORD_HASH
+    )
+    if user is None or not password_ok:
+        log_failed_login(email=email, client_ip=client_ip, user_found=user is not None)
         raise AppError(401, "UNAUTHORIZED", "Email or password is incorrect.")
 
     token, expires_in = create_access_token(user.id, user.role.value)

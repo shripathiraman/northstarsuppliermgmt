@@ -10,6 +10,11 @@ import jwt
 from app.auth.config import get_auth_settings
 from app.core.exceptions import AppError
 
+# CC-14 D4: checked when no user matches the email, so a missing account takes as long as a
+# wrong password and response time does not reveal which emails exist. Hash of a random
+# value that is not stored anywhere; no password can be known to match it.
+DUMMY_PASSWORD_HASH = "$2b$12$RG2QxJDxeH0ibj8Y3Rf85.d6GmXUX0oiTwA7lIy6GMpQENL3Ts58K"  # noqa: S105
+
 
 def verify_password(plain_password: str, password_hash: str) -> bool:
     """Verify a plaintext password against a stored bcrypt hash."""

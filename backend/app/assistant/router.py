@@ -10,12 +10,18 @@ from app.auth.dependencies import get_current_user
 from app.core.database import get_db
 from app.knowledge.embed import Embedder, get_embedder
 from app.knowledge.generate import AnswerGenerator, get_answer_generator
+from app.knowledge.quota import enforce_llm_quota
 from app.users.models import User
 
 router = APIRouter(prefix="/assistant", tags=["Assistant"])
 
 
-@router.post("/turn", response_model=AssistantTurnResponse)
+@router.post(
+    "/turn",
+    response_model=AssistantTurnResponse,
+    dependencies=[Depends(enforce_llm_quota)],
+    responses={429: {"description": "RATE_LIMITED: per-user question limit reached"}},
+)
 async def assistant_turn(
     body: AssistantTurnRequest,
     request: Request,
