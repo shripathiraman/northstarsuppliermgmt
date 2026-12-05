@@ -2260,6 +2260,24 @@ Edit rules (decision A, 29 Nov 2026): while a contract is DRAFT or IN_REVIEW eve
 
 **Then** there is no "Users" entry
 
+### User lookup for pickers (CC-15)
+
+#### AC-11.16 [API] (S) User lookup returns no email
+
+**Given** Meera (PROCUREMENT) is signed in
+
+**When** she calls `GET /api/v1/users/lookup` (optionally `?role=LEGAL`)
+
+**Then** the API returns 200 with the active users, sorted by name, each as exactly `{id, full_name, role, department}` with no `email`; inactive users are excluded; `role` filters by role. The delegate picker shows `full_name (department)`. – `test_ac_11_16_user_lookup_returns_active_users_without_email`, `test_admin_create_search_filter_and_duplicate_email`, `it("AC-16.42 …")` (label)
+
+#### AC-11.17 [API] (S) Old path removed, lookup needs a session
+
+**Given** any signed-in user, and a caller without a token
+
+**When** they call `GET /api/v1/users` and `GET /api/v1/users/lookup` without a token
+
+**Then** the first returns 404 (the path no longer exists) and the second returns 401. – `test_ac_11_17_old_users_path_is_gone_and_lookup_needs_a_token`
+
 ---
 
 ## US-12 In-app notifications and simulated email log (CC-03)
@@ -2478,13 +2496,13 @@ Every notification below is written twice in one transaction: an in-app row in `
 | US-8 Contract creation | 8.1–8.7, 8.25–8.29, 8.31, 8.35, 8.36, 8.38, 8.41, 8.42, 8.44, 8.45, 8.47, 8.50–8.53, 8.56, 8.58–8.64 | 8.8–8.17, 8.22–8.24, 8.30, 8.37, 8.37b, 8.39, 8.49 | 8.18, 8.32, 8.36b, 8.48, 8.54 | 8.19, 8.20, 8.40, 8.43, 8.46, 8.55, 8.57 | 8.21 |
 | US-9 Versions | 9.1–9.6, 9.17–9.19 | 9.7–9.9, 9.11–9.14, 9.20 | 9.10, 9.15 | 9.16 | – |
 | US-10 Approvers & controls | 10.1–10.6, 10.14–10.16, 10.25, 10.30 | 10.7–10.10, 10.13, 10.19, 10.29 | 10.20, 10.31 | 10.11, 10.12, 10.17, 10.18, 10.21–10.24, 10.26–10.28 | – |
-| US-11 Admin users | 11.1–11.7 | 11.8, 11.9, 11.12, 11.13 | – | 11.10, 11.11, 11.14, 11.15 | – |
+| US-11 Admin users | 11.1–11.7 | 11.8, 11.9, 11.12, 11.13 | – | 11.10, 11.11, 11.14–11.17 | – |
 | US-12 Notifications & email log | 12.1–12.5, 12.7, 12.8 | – | 12.3 (dedupe), 12.4 (ISO week) | 12.6, 12.8, 12.9 | – |
 | US-13 Renewal workflow & review UI | 13.1, 13.4, 13.7, 13.8, 13.9, 13.12, 13.14, 13.15 | 13.3, 13.4, 13.5, 13.12 | 13.2, 13.5, 13.6, 13.8, 13.10, 13.13 | 13.3, 13.5, 13.6, 13.7, 13.8, 13.11 | – |
 | US-16 Unified ReviewCycle (CC-06) | 16.1, 16.5, 16.13, 16.24, 16.28, 16.30, 16.33–16.44 | 16.1, 16.5, 16.13, 16.33, 16.37 | 16.13, 16.24, 16.35, 16.39 | 16.5, 16.12, 16.24, 16.42 | – |
 | US-22 Northstar Assistant (CC-11, CC-13) | 22.1, 22.2, 22.4, 22.6, 22.8, 22.13–22.19 | – | 22.14 | 22.3, 22.5, 22.7, 22.9–22.12 | 22.15 |
 | US-23 Portfolio overview (CC-12) | 23.1, 23.6–23.10, 23.12, 23.13 | 23.2 | 23.14, 23.15 | 23.3, 23.4, 23.5, 23.11 | 23.16 |
-| US-24 Operational hardening (CC-14) | 24.4, 24.6, 24.10, 24.14, 24.16 | – | 24.5, 24.7, 24.15, 24.17 | 24.1–24.3, 24.8, 24.9, 24.11–24.13, 24.18–24.20 | – |
+| US-24 Operational hardening (CC-14, CC-15) | 24.4, 24.6, 24.10, 24.14, 24.16, 24.22 | – | 24.5, 24.7, 24.15, 24.17 | 24.1–24.3, 24.8, 24.9, 24.11–24.13, 24.18–24.20 | 24.21 |
 | US-X Cross-cutting | – | X.3, X.4 | X.1, X.2, X.5 | – | X.6–X.10 |
 
 ## US-16 Unified ReviewCycle workflow (CC-06, ADR-0012)
@@ -2582,9 +2600,9 @@ Every notification below is written twice in one transaction: an in-app row in `
 
 ## US-20 Contract knowledge assistant (RAG with citations) (CC-10, ADR-0015, ADR-0016)
 
-- **AC-20.1 [API/UI] (P)** `POST /api/v1/rag/query` returns grounded answers with numbered citations (`title`, `owner_label`, `version_no`, `version_status`, `page_no`/`section`, `snippet`, `score`), mode badge (`hybrid`/`keyword`), and `answer_kind` (`extractive`/`generated`).
+- **AC-20.1 [API/UI] (P)** `POST /api/v1/rag/query` returns grounded answers with numbered citations (`title`, `owner_label`, `version_no`, `version_status`, `page_no`/`section`, `snippet`, `score`), mode badge (`hybrid`/`keyword`), and `answer_kind` (`extractive`/`generated`). *UI part superseded by US-22 (CC-11): the Ask panel that showed it was removed in CC-15; the assistant renders the same response (AC-22.x). The API part stays covered by the backend RAG tests.*
 - **AC-20.2 [API] (P)** K5 version rule: superseded agreement versions are excluded; signed versions take precedence over approved, which take precedence over latest draft; archived managed documents are excluded.
-- **AC-20.3 [API/UI] (S)** Non-leakage: confidential contracts/attachments and restricted `FINANCIAL_STATEMENT` documents never leak to unauthorized users; absent and unauthorized queries return identical `found: false` (`"This is not in the documents you can access."`, `citations: []`).
+- **AC-20.3 [API/UI] (S)** Non-leakage: confidential contracts/attachments and restricted `FINANCIAL_STATEMENT` documents never leak to unauthorized users; absent and unauthorized queries return identical `found: false` (`"This is not in the documents you can access."`, `citations: []`). *UI part superseded by US-22 (CC-11), as for AC-20.1.*
 - **AC-20.4 [API] (S)** Invisible `contract_id` scope returns `404 CONTRACT_NOT_FOUND` (identical body to unknown ID) and audits `PERMISSION_DENIED`.
 - **AC-20.5 [API] (S)** `RAG_QUERY` audit records `question_length`, `result_count`, `chunk_ids`, `mode`, `answer_kind`, and `client` — never the question text.
 - **AC-20.6 [API] (P)** Keyword fallback: when `embedder` or vector column is unavailable, retrieval degrades cleanly to `keyword` mode (`pg_trgm`) and returns cited answers.
@@ -2672,3 +2690,8 @@ Audit Phase 1 (5 Dec 2026). No change to existing response shapes, `visibility_p
 - **AC-24.18 [API] (S)** API responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`; `/docs` and `/redoc` get the same headers without the CSP. – `test_ac_24_18_*` (2)
 - **AC-24.19 [API] (S)** `Strict-Transport-Security` is sent only with `APP_ENV=production`. – `test_ac_24_19_*` (2)
 - **AC-24.20 [API] (S)** RAG keyword tokens never contain `LIKE` wildcards (`%`, `_`), and each token is passed through `escape_like`. – `test_ac_24_20_keyword_tokens_never_carry_like_wildcards`
+
+CC-15 (5 Dec 2026) adds two criteria to this story. Backend tests: `test_schema_indexes.py`, `test_openapi_errors.py`.
+
+- **AC-24.21 [DB] (NF)** After `alembic upgrade head`, `ix_contracts_supplier_id` (`supplier_id`) and `ix_audit_events_entity` (`entity_type, entity_id, occurred_at DESC`) exist in schema `northstar`, and the models declare both; one step down removes them. – `test_ac_24_21_*` (3)
+- **AC-24.22 [API] (P)** The generated OpenAPI document declares the error envelope `ErrorResponse` on each operation for the statuses it can return: 401/403 when signed in, 404 with path parameters, 409/428 with `If-Match`, 422 with input, 429 on login and the LLM endpoints; reads declare no 428. Response bodies are unchanged. – `test_ac_24_22_*` (5)

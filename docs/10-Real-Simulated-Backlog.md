@@ -35,7 +35,7 @@ State as of 5 Dec 2026 (CC-12 and demo fixes). Update this page whenever somethi
 | Contract page, filters, sort, CSV export, amendment register (CC-07) | `/contracts/:id` with stepper and tabs; header **Start renewal** for At risk / Due soon contracts | Q74, Q75, Q80 | AC-17.1–17.9 |
 | Portfolio overview dashboard (CC-12 Phase 1) | `/overview`: live value per currency, Active, Notice ≤ 90 days, At risk, Awaiting me, In review, top-8 Needs action; all through `visibility_predicate` | Q32, Q73, Q74 | AC-23.1–23.16, ADR-0019 |
 | Document management and text extraction (CC-08) | Contract attachments, supplier compliance, library, versioning, archive, PDF/DOCX text extraction | Q13, Q22, Q23, Q34, Q51, Q61, Q67 | AC-19.x, ADR-0014 |
-| Tests | 184 backend + 132 frontend automated tests, Postman collection | Q81 | [09](09-Test-Evidence.md) |
+| Tests | 245 backend + 133 frontend automated tests (5 Dec 2026, CC-15), Postman collection | Q81 | [09](09-Test-Evidence.md) |
 
 ## Simulated – stands in for a real system
 

@@ -7,12 +7,16 @@ Acceptance criteria are in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md
 
 ## 1. Latest run
 
-Run on **5 Dec 2026** (CC-14 production hardening, branch `feature/cc-14-production-hardening`), migrations up to `0018_assistant_turn_audit` (CC-14 adds none). The backend suite also passed on a **clean database** (fresh pgvector container → `alembic upgrade head` → `seed.py` → pytest), the same steps CI runs.
+Run on **5 Dec 2026** (CC-15 audit Phase 2 cleanup, branch `feature/cc-15-audit-phase2-cleanup`), migrations up to `0019_contract_supplier_and_audit_entity_indexes` (upgrade → downgrade -1 → upgrade checked). The CC-15 run used the local development database; the clean-database run below is from CC-14 and is repeated by CI on every push.
+
+Previous run (CC-14): **5 Dec 2026** (CC-14 production hardening, branch `feature/cc-14-production-hardening`), migrations up to `0018_assistant_turn_audit` (CC-14 adds none). The backend suite also passed on a **clean database** (fresh pgvector container → `alembic upgrade head` → `seed.py` → pytest), the same steps CI runs.
 
 | Suite | Command | Result |
 |---|---|---|
 | Backend lint | `.\.venv\Scripts\ruff.exe check app tests seed.py scripts mcp_server` | ✅ All checks passed |
-| Backend full suite | `..\.venv\Scripts\python.exe -m pytest -v` | ✅ **235 passed**, 0 failed (186 + 49 for CC-14) |
+| Backend full suite | `..\.venv\Scripts\python.exe -m pytest -v` | ✅ **245 passed**, 0 failed (235 + 10 for CC-15) |
+| Backend CC-15 suite | `..\.venv\Scripts\python.exe -m pytest tests/test_schema_indexes.py tests/test_openapi_errors.py tests/test_users_admin.py -v` | ✅ **14 passed** (AC-24.21 ×3, AC-24.22 ×5, AC-11.16, AC-11.17 and 4 existing user-admin tests; all new ones red first) |
+| OpenAPI drift | `scripts\export_openapi.py` to a temp file, compared with `docs/openapi.yaml` | ✅ no drift |
 | Backend CC-14 suite | `..\.venv\Scripts\python.exe -m pytest tests/test_hardening_config.py tests/test_observability.py tests/test_rate_limits.py tests/test_daily_job.py tests/test_security_headers.py -v` | ✅ **49 passed** (AC-24.1–24.20) |
 | Docker stack | `docker compose up --build` (isolated project, clean volumes) | ✅ db, migrate, api, web healthy; sign-in through nginx; SPA deep link; API and SPA headers; scheduler catch-up run logged as JSON; sign-in limit keyed on the client IP behind nginx |
 | Secret scan | `gitleaks git` with `.gitleaks.toml` + `.gitleaksignore`, full history | ❌ **1 finding, expected:** Groq key in `2fe11cd` stays reported until the key is revoked and the fingerprint is accepted (ADR-0020) |
@@ -21,8 +25,8 @@ Run on **5 Dec 2026** (CC-14 production hardening, branch `feature/cc-14-product
 | Backend real-model golden eval | `.\.venv\Scripts\python.exe -m pytest tests/test_rag_golden.py -v -s` | ✅ **8 passed** (4 `FakeEmbedder` + 4 real `BAAI/bge-small-en-v1.5`) |
 | Frontend typecheck | `cd frontend && npm run typecheck` | ✅ clean |
 | Frontend lint | `cd frontend && npm run lint` | ✅ 0 errors, 0 warnings |
-| Frontend tests | `cd frontend && npm test -- --run` | ✅ **135 passed**, 0 failed (24 files; CC-13 adds 3 to `Assistant.test.tsx` for AC-22.16, 22.18, 22.19; incl. `Dashboard.test.tsx` – 10 tests for AC-23.1, 23.12–23.15; `ContractPage.test.tsx` – 3 tests for AC-17.9) |
-| Frontend prod build | `cd frontend && npm run build` | ✅ clean |
+| Frontend tests | `cd frontend && npm test -- --run` | ✅ **133 passed**, 0 failed (23 files; CC-15 removed `AskNorthstar.test.tsx` with the retired Ask panel (2 tests, AC-20.1/20.3 UI half, superseded by US-22) and added the department label check to `it("AC-16.42 …")`) |
+| Frontend prod build | `cd frontend && npm run build` | ✅ clean (one 976 kB chunk, unchanged; CC-16 splits it) |
 
 ### CC-10 Golden Set Evaluation (`AC-20.18`, `test_rag_golden.py`, real `BAAI/bge-small-en-v1.5`)
 

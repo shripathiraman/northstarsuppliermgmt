@@ -4,6 +4,26 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
+## [Unreleased] – CC-15 Audit Phase 2 cleanup – 2026-12-05
+
+Spec: [docs/specs/CC-15-audit-phase2-cleanup.md](docs/specs/CC-15-audit-phase2-cleanup.md) · Source: [docs/Northstar CLM – Repository Audit (5 Dec 2026).md](docs/Northstar%20CLM%20%E2%80%93%20Repository%20Audit%20%285%20Dec%202026%29.md)
+
+### Added
+- Migration `0019`: indexes `ix_contracts_supplier_id` and `ix_audit_events_entity`, built `CONCURRENTLY` (`AC-24.21`).
+- OpenAPI declares the `ErrorResponse` envelope on every operation (`core/openapi_errors.py`, `AC-24.22`).
+- Spec index in `docs/specs/README.md`; flows F15–F18 (supplier lifecycle, RAG/MCP, assistant turn, daily job); US-13 to US-24 index in `02`.
+
+### Changed
+- **Breaking:** `GET /users` is now `GET /users/lookup` and returns `{id, full_name, role, department}` without email; the delegate picker shows the department (`AC-11.16`, `11.17`).
+- PRD (v2.0), data model, solution design, README intro, docs and ADR indexes describe the system at CC-15; ADR-0013 renamed to `0013-supplier-lifecycle-and-blocking-rules.md`; CC-07 status Built.
+- `docs/10`: a simulated e-signature step is planned (own spec after CC-17).
+- `FakeEmbedder` moved from `app/knowledge/embed.py` to `backend/tests/fakes.py`.
+
+### Removed
+- Frontend: `AskPanel` and `AskNorthstar.test.tsx` (replaced by the assistant in CC-11; AC-20.1/20.3 UI half now under US-22), `queryKnowledge`, `RagQueryRequest`, `fetchReviewCycle`, `validateCountryInput`, `formatApproverRole`, `getInitials`, `resolveViewFromPath`.
+- Backend: `ApprovalStatus`, `AssignableApprovalStatus`, `RenewalCaseStatus` (tables dropped in `0013`), `users.service.get_user`.
+- CC-04 moved to `docs/archive/specs/`.
+
 ## [Unreleased] – CC-14 Production hardening (audit Phase 1) – 2026-12-05
 
 Spec: [docs/specs/CC-14-production-hardening.md](docs/specs/CC-14-production-hardening.md) · [ADR-0020](docs/adr/0020-operational-hardening.md) · Runbook: [docs/11-Environment-and-Runbook.md](docs/11-Environment-and-Runbook.md).

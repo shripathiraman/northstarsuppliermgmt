@@ -35,7 +35,7 @@ nothstarsuppliermgmt/
 │   │   └── core/           # audit, concurrency (If-Match / Idempotency-Key), currencies, database, enums, errors, storage
 │   ├── data/erp_suppliers.json # Simulated ERP supplier master
 │   ├── scripts/export_openapi.py # Generates docs/openapi.yaml from the code
-│   ├── tests/              # Pytest suite (235 tests)
+│   ├── tests/              # Pytest suite (245 tests)
 │   ├── .env.example        # Environment variable template
 │   ├── pyproject.toml      # Ruff & Pytest configuration
 │   ├── requirements.txt      # runtime packages
@@ -53,7 +53,7 @@ nothstarsuppliermgmt/
 │       │   ├── suppliers/  # ErpLookupPanel, QuickSupplierModal, SuppliersView
 │       │   └── users/      # UserModal, UsersView
 │       ├── pages/          # EmailLogPage, LoginPage, WorkspacePage
-│       ├── test/           # Vitest + Testing Library (24 files, 135 tests)
+│       ├── test/           # Vitest + Testing Library (23 files, 133 tests)
 │       └── utils/          # concurrency, countries, docxPreview, format, navigation, useDebouncedValue, validation
 ├── postman/                # Northstar-MVP1.postman_collection.json (8 API test folders)
 └── docs/                   # Documentation set – index in docs/README.md
@@ -153,7 +153,7 @@ cd backend
 ..\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Latest run (5 Dec 2026, CC-14): **235 passed**. Details and AC traceability: [docs/09-Test-Evidence.md](docs/09-Test-Evidence.md).
+Latest run (5 Dec 2026, CC-15): **245 passed**. Details and AC traceability: [docs/09-Test-Evidence.md](docs/09-Test-Evidence.md).
 
 ---
 
@@ -179,7 +179,7 @@ npm run typecheck  # Runs tsc --noEmit
 npm run build      # Runs tsc -b && vite build
 ```
 
-Latest run (5 Dec 2026, CC-14): **135 passed** in 24 files; typecheck, lint and build clean.
+Latest run (5 Dec 2026, CC-15): **133 passed** in 23 files; typecheck, lint and build clean.
 
 ---
 
@@ -224,8 +224,8 @@ docker compose up --build        # http://localhost:8080 – migrates, seeds, st
 9. **User Management (`ADMIN` only):** Sign in with `admin@northstar.test` / `Northstar#2026`, open the **Users** sidebar tab, and verify user search, role/status filters, creating a new user, editing profile/role/password, and activating/deactivating accounts (with self-deactivation and self-demotion guardrails).
 10. **Pilot Renewal Workflow (CC-04, `C8`):** Sign in as Kavya (`kavya.rao@northstar.test`) or Meera (`meera.iyer@northstar.test`), select **NS-2026-0008** (*Apex IT Services – Managed Support 2025*, At risk), click **Start renewal**, assign Finance (Sofia) + Legal (Daniel) reviewers, review via **Review contract** (try returning with a reason, then resubmit and approve), submit owner recommendation, record the final `RENEW` / `TERMINATE` decision as Procurement/Admin, and record notice proof.
 11. **Verify Tests:**
-   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`235` tests)
-   - Frontend: `npm test` inside `frontend/` (`135` tests across `24` files)
+   - Backend: `..\.venv\Scripts\python.exe -m pytest -v` inside `backend/` (`245` tests)
+   - Frontend: `npm test` inside `frontend/` (`133` tests across `23` files)
    - Evidence and the four pass/fail checks: [docs/09-Test-Evidence.md](docs/09-Test-Evidence.md)
 
 ---

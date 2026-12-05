@@ -1,6 +1,6 @@
 # CC-15 – Audit Phase 2 cleanup: docs, indexes, dead code, user lookup
 
-> **Status:** Approved (5 Dec 2026) – product owner approved D1–D8 in chat, including migration 0019 (D1), the `/users/lookup` shape change (D3) and deleting `AskNorthstar.test.tsx` (D4); Q1–Q3 answered (§8).
+> **Status:** Built (5 Dec 2026). Approved (5 Dec 2026) – product owner approved D1–D8 in chat, including migration 0019 (D1), the `/users/lookup` shape change (D3) and deleting `AskNorthstar.test.tsx` (D4); Q1–Q3 answered (§8).
 >
 > **Source:** `docs/Northstar CLM – Repository Audit (5 Dec 2026).md` (Documentation cleanup, Dead code, API audit, Database, Roadmap "High priority"), plus the `GET /users` change deferred from CC-14.
 > **Follows:** [CC-14](CC-14-production-hardening.md) (audit Phase 1). Phase 2 has three specs, approved on 5 Dec 2026: **CC-15** (this one, cleanup), **CC-16** (split `WorkspacePage` and adopt React Router; split `reviews/service.py`), **CC-17** (in-house Postgres job queue for extraction and embedding).
@@ -10,10 +10,24 @@
 
 | ID | Status | Commit | Notes |
 |---|---|---|---|
-| T0–T7 | Not started | – | – |
+| T0 | Done | `b2e7c39` | Spec approved; audit report committed (its quoted key prefix `gsk_1hBx…` is too short for the gitleaks Groq rule) |
+| T1 | Done | `567e909` | AC-24.21 red (3 failed), then green; `upgrade` → `downgrade -1` → `upgrade` checked |
+| T2 | Done | `4b3e72a` | AC-11.16/11.17 and the AC-16.42 label red first; Postman never called `/users`, so no change there |
+| T3 | Done | `04b9f33` | No migration imports the removed enums; `FakeEmbedder` now in `tests/fakes.py` (only tests used it) |
+| T4 | Done | `30aeddd` | AC-24.22 red (5 failed), then green. See deviations |
+| T5 | Done | `7106908` | Also removed `RagQueryRequest` (unused once `queryKnowledge` went). Bundle unchanged at 976 kB |
+| T6 | Done | `b30f301` | Link check: no broken relative links except a pre-existing `img/screens/<file>` placeholder in 07 |
+| T7 | Done | `docs(CC-15 T7)` commit | 03, 09, 10, CHANGELOG, README counts, CLAUDE.md layout, this status |
 
-**Deviations from this spec** – none yet.
-**Verification** – to fill in at the end.
+**Deviations from this spec**
+- D5 / T4: the error statuses are added to the **generated OpenAPI document**, not passed as `responses=` per router. FastAPI 0.165 keeps included routers as `_IncludedRouter` objects and turns `responses=` into schemas when a route is created, so per-route changes after mounting do not reach the document. Deriving the statuses from the document (security, path parameters, `If-Match` / `Idempotency-Key` headers, input) avoids FastAPI internals and is more precise than one map per router. Login declares its own 401. FastAPI's `HTTPValidationError`, which the API never returns, is removed from the components.
+- T2: `fetchUsers` was renamed `fetchUserLookup` with a new `UserLookup` type; components that only use the lookup (`ContractListFilters`, `Step3ApproversReview`) take `UserLookup` now.
+- T6: priority and size of US-13 to US-24 in `02` are left as "–", because they were never set and are the product owner's call.
+- The CC-15 runs used the local development database. A clean-database run happens in CI.
+
+**Verification** (5 Dec 2026)
+- `ruff check app tests seed.py scripts mcp_server` ✅ · `pytest` ✅ **245 passed** (235 + 10) · OpenAPI drift ✅ none · `npm run typecheck` ✅ · `npm run lint` ✅ · `npm test` ✅ **133 passed** / 23 files (−2 deleted with `AskPanel`) · `npm run build` ✅.
+- gitleaks was not run locally (not on PATH); the CI job still fails on the one expected finding until CC-14 T1 (key revocation) is done.
 
 ## 1. Why
 
