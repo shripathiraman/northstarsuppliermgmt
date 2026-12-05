@@ -131,6 +131,8 @@ class AuditAction(StrEnum):
     # CC-10 RAG & MCP
     RAG_QUERY = "RAG_QUERY"
     MCP_ACTION_CONFIRMED = "MCP_ACTION_CONFIRMED"
+    # CC-11 Assistant
+    ASSISTANT_TURN = "ASSISTANT_TURN"
 
 
 class RenewalCaseStatus(StrEnum):

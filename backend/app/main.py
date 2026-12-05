@@ -6,6 +6,7 @@ import sys
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.assistant.router import router as assistant_router
 from app.auth.router import router as auth_router
 from app.contracts.router import router as contracts_router
 from app.contracts.versions_router import router as versions_router
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     app.include_router(email_log_router, prefix=prefix)
     app.include_router(documents_router, prefix=prefix)
     app.include_router(knowledge_router, prefix=prefix)
+    app.include_router(assistant_router, prefix=prefix)
 
     return app
 

@@ -336,6 +336,9 @@ _ACTIVITY_FORMATTERS: dict[AuditAction, Any] = {
     AuditAction.MCP_ACTION_CONFIRMED: lambda d: _format_with_key(
         "MCP action confirmed ({val})", "tool", "MCP action confirmed", d
     ),
+    AuditAction.ASSISTANT_TURN: lambda d: _format_with_key(
+        "Assistant turn ({val})", "tool", "Assistant turn", d
+    ),
 }
 
 
