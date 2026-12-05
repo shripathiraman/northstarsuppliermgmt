@@ -57,14 +57,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LoginResponse'
-        '429':
-          description: 'RATE_LIMITED: too many attempts for this email or client'
-        '422':
-          description: Validation Error
-          content:
+        '401':
+          description: 'UNAUTHORIZED: email or password is incorrect'
+          content: &id001
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: 'RATE_LIMITED: too many attempts for this email or client'
+          content: *id001
+        '422':
+          description: Validation failed; `details` lists the fields
+          content: *id001
   /api/v1/auth/me:
     get:
       tags:
@@ -79,6 +83,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserSummary'
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
       security:
       - HTTPBearer: []
   /api/v1/users/lookup:
@@ -110,11 +120,14 @@ paths:
                   $ref: '#/components/schemas/UserLookupOut'
                 title: Response Lookup Users Api V1 Users Lookup Get
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
   /api/v1/admin/users:
     get:
       tags:
@@ -174,11 +187,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedResponse_UserDetailOut_'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
     post:
       tags:
       - Admin Users
@@ -210,11 +226,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserDetailOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
   /api/v1/admin/users/{user_id}:
     get:
       tags:
@@ -240,11 +262,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserDetailOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
     patch:
       tags:
       - Admin Users
@@ -291,11 +319,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserDetailOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/workspace/summary:
     get:
       tags:
@@ -310,6 +350,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/WorkspaceSummaryOut'
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
       security:
       - HTTPBearer: []
   /api/v1/dashboard/summary:
@@ -326,6 +372,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DashboardSummaryOut'
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
       security:
       - HTTPBearer: []
   /api/v1/suppliers:
@@ -387,11 +439,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedResponse_SupplierOut_'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
     post:
       tags:
       - Suppliers
@@ -423,11 +478,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/SupplierOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
   /api/v1/suppliers/{supplier_id}:
     get:
       tags:
@@ -453,11 +514,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/SupplierOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
     patch:
       tags:
       - Suppliers
@@ -504,11 +571,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/SupplierOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/suppliers/{supplier_id}/overview:
     get:
       tags:
@@ -534,11 +613,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/SupplierOverviewOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
   /api/v1/suppliers/{supplier_id}/activity:
     get:
       tags:
@@ -581,11 +666,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedResponse_ActivityEventOut_'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
   /api/v1/suppliers/{supplier_id}/status:
     post:
       tags:
@@ -633,11 +724,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/SupplierOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/erp/suppliers:
     get:
       tags:
@@ -667,11 +770,14 @@ paths:
                   $ref: '#/components/schemas/ErpSupplierOut'
                 title: Response Search Erp Suppliers Api V1 Erp Suppliers Get
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
   /api/v1/erp/suppliers/{erp_reference}:
     get:
       tags:
@@ -696,11 +802,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErpSupplierOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
   /api/v1/contracts:
     get:
       tags:
@@ -837,11 +949,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedResponse_ContractListItemOut_'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
     post:
       tags:
       - Contracts
@@ -874,11 +989,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/ContractDetailOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
   /api/v1/contracts/export.csv:
     get:
       tags:
@@ -997,11 +1118,14 @@ paths:
             application/json:
               schema: {}
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
   /api/v1/contracts/duplicate-check:
     get:
       tags:
@@ -1048,11 +1172,14 @@ paths:
                   $ref: '#/components/schemas/DuplicateCandidateOut'
                 title: Response Duplicate Check Api V1 Contracts Duplicate Check Get
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
   /api/v1/contracts/{contract_id}:
     get:
       tags:
@@ -1079,11 +1206,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/ContractDetailOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
     patch:
       tags:
       - Contracts
@@ -1131,11 +1264,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/ContractDetailOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/contracts/{contract_id}/activity:
     get:
       tags:
@@ -1174,11 +1319,17 @@ paths:
                   $ref: '#/components/schemas/ActivityEventOut'
                 title: Response Get Contract Activity Api V1 Contracts  Contract Id  Activity Get
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
   /api/v1/contracts/{contract_id}/amendments:
     get:
       tags:
@@ -1208,11 +1359,17 @@ paths:
                   $ref: '#/components/schemas/AmendmentRegisterItemOut'
                 title: Response Get Contract Amendments Api V1 Contracts  Contract Id  Amendments Get
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
   /api/v1/contracts/{contract_id}/versions:
     get:
       tags:
@@ -1242,11 +1399,17 @@ paths:
                   $ref: '#/components/schemas/ContractVersionOut'
                 title: Response List Contract Versions Api V1 Contracts  Contract Id  Versions Get
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
     post:
       tags:
       - Versions
@@ -1294,11 +1457,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/ContractVersionOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/contracts/{contract_id}/versions/{version_id}/file:
     get:
       tags:
@@ -1331,11 +1506,17 @@ paths:
             application/json:
               schema: {}
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
   /api/v1/contracts/{contract_id}/review-cycles/current:
     get:
       tags:
@@ -1361,11 +1542,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReadinessOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
   /api/v1/review-cycles/due:
     get:
       tags:
@@ -1396,11 +1583,14 @@ paths:
                   $ref: '#/components/schemas/DueReviewItemOut'
                 title: Response Get Due Reviews Api V1 Review Cycles Due Get
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
   /api/v1/review-cycles:
     post:
       tags:
@@ -1433,11 +1623,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReviewCycleOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
   /api/v1/review-cycles/{cycle_id}:
     get:
       tags:
@@ -1463,11 +1659,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReviewCycleOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
   /api/v1/review-cycles/{cycle_id}/steps:
     put:
       tags:
@@ -1515,11 +1717,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReviewCycleOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/review-cycles/{cycle_id}/submit:
     post:
       tags:
@@ -1561,11 +1775,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReviewCycleOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/review-cycles/{cycle_id}/review-view:
     get:
       tags:
@@ -1591,11 +1817,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReviewViewOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
   /api/v1/review-cycles/{cycle_id}/steps/{step_id}/decision:
     post:
       tags:
@@ -1650,11 +1882,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReviewCycleOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/review-cycles/{cycle_id}/steps/{step_id}/delegate:
     post:
       tags:
@@ -1709,11 +1953,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReviewCycleOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/review-cycles/{cycle_id}/resubmit:
     post:
       tags:
@@ -1761,11 +2017,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReviewCycleOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/review-cycles/{cycle_id}/renewal-decision:
     post:
       tags:
@@ -1813,11 +2081,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReviewCycleOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/review-cycles/{cycle_id}/notice:
     post:
       tags:
@@ -1865,11 +2145,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReviewCycleOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/notifications:
     get:
       tags:
@@ -1912,11 +2204,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/NotificationListOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
   /api/v1/notifications/read-all:
     post:
       tags:
@@ -1931,6 +2226,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReadAllOut'
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
       security:
       - HTTPBearer: []
   /api/v1/notifications/run-reminders:
@@ -1947,6 +2248,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReminderRunOut'
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
       security:
       - HTTPBearer: []
   /api/v1/notifications/{notification_id}/read:
@@ -1982,11 +2289,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/NotificationOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/email-log:
     get:
       tags:
@@ -2022,11 +2341,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedResponse_EmailLogOut_'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
   /api/v1/documents:
     get:
       tags:
@@ -2123,11 +2445,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedResponse_DocumentListItemOut_'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
     post:
       tags:
       - Documents
@@ -2159,11 +2484,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/DocumentDetailOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
   /api/v1/documents/search:
     get:
       tags:
@@ -2202,11 +2533,14 @@ paths:
                   $ref: '#/components/schemas/DocumentSearchHitOut'
                 title: Response Search Documents Api V1 Documents Search Get
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
   /api/v1/documents/{document_id}:
     get:
       tags:
@@ -2232,11 +2566,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/DocumentDetailOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
     patch:
       tags:
       - Documents
@@ -2275,11 +2615,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/DocumentDetailOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/documents/{document_id}/versions:
     post:
       tags:
@@ -2327,11 +2679,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/DocumentVersionOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/documents/{document_id}/archive:
     post:
       tags:
@@ -2371,11 +2735,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/DocumentDetailOut'
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
+        '409':
+          description: Version conflict, or an Idempotency-Key reused with a different request
+          content: *id001
+        '428':
+          description: If-Match header required
+          content: *id001
   /api/v1/documents/{document_id}/versions/{version_id}/file:
     get:
       tags:
@@ -2407,11 +2783,17 @@ paths:
             application/json:
               schema: {}
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
+        '404':
+          description: Not found, or not visible to the signed-in user
+          content: *id001
   /api/v1/rag/query:
     post:
       tags:
@@ -2434,12 +2816,16 @@ paths:
                 $ref: '#/components/schemas/RagQueryResponse'
         '429':
           description: 'RATE_LIMITED: per-user question limit reached'
+          content: *id001
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
       security:
       - HTTPBearer: []
   /api/v1/assistant/turn:
@@ -2464,12 +2850,16 @@ paths:
                 $ref: '#/components/schemas/AssistantTurnResponse'
         '429':
           description: 'RATE_LIMITED: per-user question limit reached'
+          content: *id001
         '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation failed; `details` lists the fields
+          content: *id001
+        '401':
+          description: Not signed in, or the token is invalid or expired
+          content: *id001
+        '403':
+          description: The signed-in user's role may not do this
+          content: *id001
       security:
       - HTTPBearer: []
 components:
@@ -4151,15 +4541,6 @@ components:
       - FAILED
       title: ExtractionStatus
       description: Text extraction state for a document or contract version.
-    HTTPValidationError:
-      properties:
-        detail:
-          items:
-            $ref: '#/components/schemas/ValidationError'
-          type: array
-          title: Detail
-      type: object
-      title: HTTPValidationError
     KeyTermsCardOut:
       properties:
         value:
@@ -6074,32 +6455,6 @@ components:
       additionalProperties: false
       type: object
       title: UserUpdate
-    ValidationError:
-      properties:
-        loc:
-          items:
-            anyOf:
-            - type: string
-            - type: integer
-          type: array
-          title: Location
-        msg:
-          type: string
-          title: Message
-        type:
-          type: string
-          title: Error Type
-        input:
-          title: Input
-        ctx:
-          type: object
-          title: Context
-      type: object
-      required:
-      - loc
-      - msg
-      - type
-      title: ValidationError
     VersionStatus:
       type: string
       enum:
@@ -6129,6 +6484,46 @@ components:
       - awaiting_me
       - at_risk
       title: WorkspaceSummaryOut
+    ErrorBody:
+      properties:
+        code:
+          title: Code
+          type: string
+        message:
+          title: Message
+          type: string
+        details:
+          default: []
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+          title: Details
+          type: array
+      required:
+      - code
+      - message
+      title: ErrorBody
+      type: object
+    ErrorDetail:
+      properties:
+        field:
+          title: Field
+          type: string
+        issue:
+          title: Issue
+          type: string
+      required:
+      - field
+      - issue
+      title: ErrorDetail
+      type: object
+    ErrorResponse:
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+      required:
+      - error
+      title: ErrorResponse
+      type: object
   securitySchemes:
     HTTPBearer:
       type: http

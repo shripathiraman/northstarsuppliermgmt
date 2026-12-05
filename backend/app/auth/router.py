@@ -26,7 +26,10 @@ router = APIRouter(tags=["Auth"])
 @router.post(
     "/auth/login",
     response_model=LoginResponse,
-    responses={429: {"description": "RATE_LIMITED: too many attempts for this email or client"}},
+    responses={
+        401: {"description": "UNAUTHORIZED: email or password is incorrect"},
+        429: {"description": "RATE_LIMITED: too many attempts for this email or client"},
+    },
 )
 async def login(
     payload: LoginRequest,

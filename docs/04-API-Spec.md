@@ -11,7 +11,7 @@ this page covers what the schema cannot say: roles, visibility, error codes and 
 | **Auth** | `Authorization: Bearer <JWT>` on everything except `POST /auth/login` and `GET /health`. Tokens last 15 minutes (`expires_in: 900`) |
 | **Write roles** | `PROCUREMENT`, `ADMIN` (dependency `require_role`); `/admin/users` is `ADMIN` only |
 | **Visibility** | `VISIBILITY_MODE` = `SCOPED` (default) or `ALL`, applied by `visibility_predicate` to every contract route ([ADR-0001](adr/0001-visibility-scoped-and-confidential.md)). A contract the caller cannot see returns **404 `CONTRACT_NOT_FOUND`**, never 403, and is audited as `PERMISSION_DENIED` |
-| **Error shape** | `{ "error": { "code": "UPPER_SNAKE", "message": "…", "details": [ { "field": "…", "issue": "…" } ] } }` for every 4xx/5xx |
+| **Error shape** | `{ "error": { "code": "UPPER_SNAKE", "message": "…", "details": [ { "field": "…", "issue": "…" } ] } }` for every 4xx/5xx. `openapi.yaml` declares it as `ErrorResponse` on each operation: 401/403 when signed in, 404 with path parameters, 409/428 with `If-Match`, 409 with `Idempotency-Key`, 422 with input, 429 on rate-limited routes (CC-15, `core/openapi_errors.py`) |
 
 ## 1. Endpoints
 
