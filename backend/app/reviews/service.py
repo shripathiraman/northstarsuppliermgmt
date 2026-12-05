@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.buckets import business_today
 from app.contracts.models import Contract, ContractVersion
-from app.core.audit import record_audit_event, record_permission_denied
+from app.core.audit import audit_client_var, record_audit_event, record_permission_denied
 from app.core.concurrency import check_expected_version
 from app.core.enums import (
     ApproverRole,
@@ -441,6 +441,20 @@ async def create_cycle(
             "contract_version_id": str(bound_version_id) if bound_version_id else None,
         },
     )
+    if audit_client_var.get() == "mcp":
+        record_audit_event(
+            db,
+            entity_type="REVIEW_CYCLE",
+            entity_id=cycle.id,
+            contract_id=contract.id,
+            action=AuditAction.MCP_ACTION_CONFIRMED,
+            actor_user_id=actor.id,
+            details={
+                "tool": "start_renewal",
+                "purpose": cycle.purpose.value,
+                "round_no": cycle.round_no,
+            },
+        )
 
     if commit:
         await db.commit()
