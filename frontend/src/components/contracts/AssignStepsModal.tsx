@@ -263,7 +263,7 @@ export function AssignStepsModal({
                   <input
                     id={`step-due-${row.key}`}
                     type="date"
-                    min={todayIso}
+                    min={row.due_date && row.due_date < todayIso ? row.due_date : todayIso}
                     value={row.due_date}
                     onChange={(e) => updateRow(row.key, { due_date: e.target.value })}
                     className="mt-1 h-9 w-full rounded-sm border border-(--color-border) bg-(--color-card) px-2 text-xs text-(--color-foreground)"
@@ -313,3 +313,4 @@ export function AssignStepsModal({
     </ModalShell>
   );
 }
+
