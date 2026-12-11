@@ -295,6 +295,7 @@ describe("Duplicate warning", () => {
     expect(screen.getByText(/Confirm it is not a duplicate/)).toBeInTheDocument();
 
     await user.click(screen.getByLabelText(/This is not a duplicate/));
+    await waitFor(() => expect(screen.getByLabelText(/This is not a duplicate/)).toBeChecked());
     await user.click(screen.getByRole("button", { name: "Save & Continue to Document" }));
     await waitFor(() =>
       expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({ duplicate_acknowledged: true })),
@@ -376,3 +377,4 @@ describe("Simulated ERP supplier lookup", () => {
     expect(await screen.findByText("Unverified")).toBeInTheDocument();
   });
 });
+
