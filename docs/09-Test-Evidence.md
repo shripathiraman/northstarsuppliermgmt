@@ -7,6 +7,8 @@ Acceptance criteria are in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md
 
 ## 1. Latest run
 
+This recorded run predates CC-18 (supplier value alignment, My reviews queue and layout changes). CC-18 regression tests and responsive UI checks remain pending; do not treat the counts below as verification of CC-18.
+
 Run on **5 Dec 2026** (CC-15 audit Phase 2 cleanup, branch `feature/cc-15-audit-phase2-cleanup`), migrations up to `0019_contract_supplier_and_audit_entity_indexes` (upgrade → downgrade -1 → upgrade checked). The CC-15 run used the local development database; the clean-database run below is from CC-14 and is repeated by CI on every push.
 
 Previous run (CC-14): **5 Dec 2026** (CC-14 production hardening, branch `feature/cc-14-production-hardening`), migrations up to `0018_assistant_turn_audit` (CC-14 adds none). The backend suite also passed on a **clean database** (fresh pgvector container → `alembic upgrade head` → `seed.py` → pytest), the same steps CI runs.

@@ -9,7 +9,7 @@ Uses existing tokens only – no new colours or fonts.
 - **Header:** `h1` "Portfolio overview" (`text-lg font-bold`) with Lucide `Gauge`; sub-line `text-xs`
   `--color-muted-foreground`: "As of <business date> · contracts visible to you".
 - **KPI titles:** short labels – Live value, Active, Notice ≤ 90 days, At risk, Awaiting me, In review (5 Dec 2026).
-- **KPI grid:** `grid-cols-1` → `md:grid-cols-2` → `lg:grid-cols-3` → `xl:grid-cols-6`.
+- **KPI grid:** `grid-cols-1` → `md:grid-cols-2` → `lg:grid-cols-3` → `2xl:grid-cols-6`; titles may wrap and must never truncate.
 - **Needs action:** card below the KPI grid (`--color-card`, `1px --color-border`, `rounded-md`).
 
 ## Components

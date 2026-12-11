@@ -104,6 +104,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
         .supplierId ?? null,
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const returnToMyReviewsRef = useRef(false);
 
   useEffect(() => {
     const syncFromLocation = () => {
@@ -114,7 +115,10 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
       setActiveView(resolved.view);
       setRouteContractId(resolved.contractId ?? null);
       setRouteSupplierId(resolved.supplierId ?? null);
-      if (resolved.view === "workspace") {
+      if (resolved.view === "my-reviews") {
+        setActiveBucket("AWAITING_ME");
+      } else if (resolved.view === "workspace") {
+        setActiveBucket(null);
         setFilters(parseContractFiltersFromSearch(window.location.search));
       }
       if (normalizePathname(window.location.pathname) !== resolved.canonicalPath) {
@@ -139,12 +143,19 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
     setActiveView(resolved.view);
     setRouteContractId(null);
     setRouteSupplierId(null);
+    returnToMyReviewsRef.current = false;
+    if (nextView === "my-reviews") {
+      setActiveBucket("AWAITING_ME");
+    } else if (nextView === "workspace") {
+      setActiveBucket(null);
+    }
     if (normalizePathname(window.location.pathname) !== resolved.canonicalPath) {
       window.history.pushState({ view: resolved.view }, "", resolved.canonicalPath);
     }
   }
 
   function handleNavigateToContract(contractId: string) {
+    returnToMyReviewsRef.current = activeView === "my-reviews";
     const nextPath = `/contracts/${encodeURIComponent(contractId)}`;
     setActiveView("contract-detail");
     setRouteContractId(contractId);
@@ -166,7 +177,9 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
 
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [activeBucket, setActiveBucket] = useState<BucketFilter | null>(null);
+  const [activeBucket, setActiveBucket] = useState<BucketFilter | null>(() =>
+    window.location.pathname === VIEW_PATHS["my-reviews"] ? "AWAITING_ME" : null,
+  );
   const [filters, setFilters] = useState<ContractFilterState>(() =>
     parseContractFiltersFromSearch(window.location.search),
   );
@@ -178,6 +191,17 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   );
   const [viewerVersionId, setViewerVersionId] = useState<string | null>(null);
   const [askCitation, setAskCitation] = useState<RagCitation | null>(null);
+
+  useEffect(() => {
+    if (activeView !== "my-reviews") return;
+    setActiveBucket("AWAITING_ME");
+    setFilters(DEFAULT_CONTRACT_FILTERS);
+    setSearchInput("");
+    setDebouncedQuery("");
+    setPage(1);
+    setExtraPages([]);
+    setSelectedContractId(null);
+  }, [activeView]);
 
   // CC-11: browser-memory-only Northstar Assistant state (cleared on New chat, reload, or sign-out)
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -299,13 +323,13 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   const filterSuppliersQuery = useQuery({
     queryKey: ["filter-suppliers"],
     queryFn: () => fetchSuppliers({ size: 100 }),
-    enabled: activeView === "workspace",
+    enabled: activeView === "workspace" || activeView === "my-reviews",
   });
 
   const filterUsersQuery = useQuery({
     queryKey: ["filter-owners"],
     queryFn: () => fetchUserLookup(),
-    enabled: activeView === "workspace",
+    enabled: activeView === "workspace" || activeView === "my-reviews",
   });
 
   function handleFiltersChange(next: ContractFilterState) {
@@ -563,20 +587,23 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
   // CC-12 §4.3: Overview cards open the Workspace list with the matching bucket/filters.
   function handleOpenWorkspace({ bucket, filters: nextFilters }: OpenWorkspaceTarget) {
     const merged: ContractFilterState = { ...DEFAULT_CONTRACT_FILTERS, ...nextFilters };
+    const opensMyReviews = bucket === "AWAITING_ME" && !nextFilters;
     setActiveBucket(bucket ?? null);
     setFilters(merged);
     setSearchInput("");
     setDebouncedQuery("");
     setPage(1);
     setExtraPages([]);
-    setActiveView("workspace");
+    setActiveView(opensMyReviews ? "my-reviews" : "workspace");
     setRouteContractId(null);
     setRouteSupplierId(null);
+    returnToMyReviewsRef.current = false;
     const qs = serializeContractFiltersToSearch(merged);
+    const nextPath = opensMyReviews ? VIEW_PATHS["my-reviews"] : VIEW_PATHS.workspace;
     window.history.pushState(
-      { view: "workspace" },
+      { view: opensMyReviews ? "my-reviews" : "workspace" },
       "",
-      qs ? `${VIEW_PATHS.workspace}?${qs}` : VIEW_PATHS.workspace,
+      !opensMyReviews && qs ? `${nextPath}?${qs}` : nextPath,
     );
   }
 
@@ -626,7 +653,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
         </div>
 
         <div className="flex w-full justify-center">
-          {activeView === "workspace" && (
+          {(activeView === "workspace" || activeView === "my-reviews") && (
             <SearchBar
               value={searchInput}
               onChange={setSearchInput}
@@ -702,7 +729,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
               currentUser={user}
               readiness={readinessQuery.data}
               submittingCycle={submittingCycle}
-              onBack={() => handleSelectView("workspace")}
+              onBack={() => handleSelectView(returnToMyReviewsRef.current ? "my-reviews" : "workspace")}
               onOpenSupplier={handleNavigateToSupplier}
               onViewSource={(versionId) => setViewerVersionId(versionId)}
               onEdit={canWrite ? () => setMaintenanceDialog("edit") : undefined}
@@ -830,14 +857,21 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           <UsersView currentUserId={user.id} />
         ) : (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <StatusTiles
-              summary={summaryQuery.data}
-              isLoading={summaryQuery.isLoading}
-              isError={summaryQuery.isError}
-              activeBucket={activeBucket}
-              onToggleBucket={handleToggleBucket}
-              onRetry={() => void summaryQuery.refetch()}
-            />
+            {activeView === "my-reviews" ? (
+              <div className="px-4 pt-4 sm:px-6">
+                <h1 className="text-lg font-bold tracking-tight text-(--color-foreground)">My reviews</h1>
+                <p className="text-xs text-(--color-muted-foreground)">Review steps currently assigned to you</p>
+              </div>
+            ) : (
+              <StatusTiles
+                summary={summaryQuery.data}
+                isLoading={summaryQuery.isLoading}
+                isError={summaryQuery.isError}
+                activeBucket={activeBucket}
+                onToggleBucket={handleToggleBucket}
+                onRetry={() => void summaryQuery.refetch()}
+              />
+            )}
 
             <div className="px-4 pt-3 sm:px-6">
               <ContractListFilters
@@ -861,6 +895,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                 selectedId={selectedContractId}
                 activeSearch={searchInput}
                 activeBucket={activeBucket}
+                emptyMessage={activeView === "my-reviews" ? "No reviews are waiting for you." : undefined}
                 isLoading={listQuery.isLoading && page === 1}
                 isError={listQuery.isError}
                 isLoadingMore={listQuery.isFetching && page > 1}

@@ -4,7 +4,7 @@ The brief asks each team to "explain which features are real, which are simulate
 (learner brief §4). Discovery set the line: "Contract records, dates, approvals and permissions must really work";
 "Simulate ERP supplier feed, emails and signature service"; "Test users can stand in for corporate SSO" (Q81).
 
-State as of 5 Dec 2026 (CC-12 and demo fixes). Update this page whenever something moves between the tables.
+State as of 11 Dec 2026 (CC-18). Update this page whenever something moves between the tables.
 
 ## Real – built, persisted in PostgreSQL, enforced by the API and tested
 
@@ -34,8 +34,9 @@ State as of 5 Dec 2026 (CC-12 and demo fixes). Update this page whenever somethi
 | Supplier lifecycle, risk rating and Supplier 360 (CC-07) | `ONBOARDING` / `ACTIVE` / `BLOCKED` / `INACTIVE`, risk rating, Supplier 360 page; blocked suppliers stop renewals and amendments | Q06, Q20 | AC-18.x, ADR-0013 |
 | Contract page, filters, sort, CSV export, amendment register (CC-07) | `/contracts/:id` with stepper and tabs; header **Start renewal** for At risk / Due soon contracts | Q74, Q75, Q80 | AC-17.1–17.9 |
 | Portfolio overview dashboard (CC-12 Phase 1) | `/overview`: live value per currency, Active, Notice ≤ 90 days, At risk, Awaiting me, In review, top-8 Needs action; all through `visibility_predicate` | Q32, Q73, Q74 | AC-23.1–23.16, ADR-0019 |
+| My reviews queue (CC-18) | `/my-reviews` opens the signed-in user's active review steps and returns to the queue after contract detail; uses the existing visibility-safe Awaiting me bucket | US-25 | AC-25.1 |
 | Document management and text extraction (CC-08) | Contract attachments, supplier compliance, library, versioning, archive, PDF/DOCX text extraction | Q13, Q22, Q23, Q34, Q51, Q61, Q67 | AC-19.x, ADR-0014 |
-| Tests | 245 backend + 133 frontend automated tests (5 Dec 2026, CC-15), Postman collection | Q81 | [09](09-Test-Evidence.md) |
+| Test baseline | 245 backend + 133 frontend automated tests recorded 5 Dec 2026 (CC-15); CC-18 regression tests pending | Q81 | [09](09-Test-Evidence.md) |
 
 ## Simulated – stands in for a real system
 

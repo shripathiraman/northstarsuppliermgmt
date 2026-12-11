@@ -49,7 +49,7 @@ function isEmptyPortfolio(kpis: DashboardKpis, needsActionTotal: number): boolea
   );
 }
 
-const GRID = "grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6";
+const GRID = "grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6";
 
 /** CC-12 Portfolio overview: current-state KPIs and Needs action for visible contracts. */
 export function DashboardPage({ userId, onOpenWorkspace, onOpenContract }: DashboardPageProps) {

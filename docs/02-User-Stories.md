@@ -2,7 +2,7 @@
 artifact: user-story
 version: "1.3"
 created: 2026-11-28
-updated: 2026-12-05 (CC-15: index of US-13 to US-24; US-10 now review steps)
+updated: 2026-12-11 (CC-18: My reviews queue)
 status: implemented
 ---
 
@@ -11,7 +11,7 @@ status: implemented
 **Epic (from the checklist):** As a user (Procurement / Legal / Finance), I want to see all my contracts grouped by Due soon, Awaiting me and At risk, with details such as owner, deadlines and next action, so that I can act before notice deadlines are missed.
 
 The epic started as 11 MVP1 stories (US-1 to US-11): six workspace stories, four registration stories and one
-`ADMIN`-only user management story. Each later change spec added one story (US-12 to US-24). US-1 to US-12 are
+`ADMIN`-only user management story. Each later change spec added one story (US-12 to US-25). US-1 to US-12 are
 written out below. From US-13 on, the story is the user statement in the table plus its acceptance criteria in `03`;
 it is not repeated here. Priority and size were not set for US-13 onwards ("–").
 
@@ -41,6 +41,7 @@ Each story links to its section in [03-Acceptance-Criteria.md](03-Acceptance-Cri
 | US-22 | [Northstar Assistant chatbot (CC-11, CC-13)](03-Acceptance-Criteria.md#us-22-northstar-assistant-chatbot-cc-11-adr-0018) – as a user I ask follow-up questions in a chat panel and get live data answers, never actions | Any internal user | – | – | US-20 |
 | US-23 | [Portfolio overview dashboard (CC-12)](03-Acceptance-Criteria.md#us-23-portfolio-overview-dashboard-cc-12-adr-0019) – as a manager I see where the portfolio stands on one page, so that I know what needs action | Any internal user | – | – | US-2 |
 | US-24 | [Operational hardening (CC-14, CC-15)](03-Acceptance-Criteria.md#us-24-operational-hardening-cc-14-adr-0020) – as the operator I run Northstar with CI, containers, limits, logs and a daily job, so that it is safe to pilot | Engineering, operations | – | – | – |
+| US-25 | [My reviews queue (CC-18)](03-Acceptance-Criteria.md#us-25-my-reviews-queue-cc-18) – as a reviewer I open a personal queue of the decisions waiting for me, so that I can find and complete review work quickly | Any reviewer | – | – | US-16 |
 
 Build order: US-7 → US-8 → US-9 / US-10 → US-1 → US-3 → US-2 → US-4 → US-5 → US-6
 

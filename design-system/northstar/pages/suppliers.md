@@ -15,12 +15,12 @@
 
 - Sidebar entry **Suppliers**, visible to every signed-in user; write actions only for Procurement and Admin.
 - Toolbar: search "Search name or SUP code" + status filter (All statuses / Onboarding / Active / Blocked / Inactive) + risk filter (All risk / Low / Medium / High) + **New supplier** (write roles).
-- Table columns: **Code · Name · Country · Category · Status · Risk · Contracts · ERP · Actions** (Actions only for write roles; clicking a row or pressing Enter opens Supplier 360 `/suppliers/:id`). Sticky header `bg-(--color-surface-subtle)`, `text-[11px] font-bold uppercase tracking-widest`. `PaginationBar` below.
+- Table columns: **Code · Name · Country · Category · Status · Risk · Contracts · ERP · Actions** (Actions only for write roles; clicking a row or pressing Enter opens Supplier 360 `/suppliers/:id`). Use a compact 980 px fixed table within a `min-w-0 overflow-auto` region: at 1280 px the table fits the content area, and at narrower widths only the table scrolls. Sticky header `bg-(--color-surface-subtle)`, `text-[11px] font-bold uppercase tracking-widest`. `PaginationBar` below.
 - Empty / loading states: "No suppliers found." / "Loading suppliers...".
 
 ### Spacing Overrides
 
-- **Content Density:** High – table cells `px-4 py-3`.
+- **Content Density:** High – compact table cells `px-2.5 py-3`.
 
 ### Typography Overrides
 

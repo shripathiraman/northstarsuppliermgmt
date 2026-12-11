@@ -56,8 +56,8 @@ unless stated.
 | S14 | Simulated Email Log | Paged table of simulated emails (own; Admin all visible); Run reminders for Procurement/Admin | US-12 | AC-12.8 | [email-log.md](../design-system/northstar/pages/email-log.md) |
 | S15 | Unified Review Cycle panel | Purpose/round/status badges, disabled Submit gate with blocking reasons, sequential step progress, Delegation, Resubmit, Renewal outcome & notice proof, Round history | US-16 | AC-16.1, AC-16.33–16.35, AC-16.41–16.44 | [review-cycle.md](../design-system/northstar/pages/review-cycle.md) |
 | S16 | Reviewer screen (`ReviewPanelModal`) | Document link, What changed diff vs baseline, Key terms card (`uplift`, `auto_renewal`), role checklist, Approve / Return / 2-step Reject, current-round `Recorded:` state, Admin read-only | US-16 | AC-16.5, AC-16.36–16.40 | [review-cycle.md](../design-system/northstar/pages/review-cycle.md) |
-| S17 | Portfolio overview (`/overview`, CC-12) | Where the visible portfolio stands: 6 KPI cards (Live value per currency, Active, Notice ≤ 90 days, At risk, Awaiting me, In review) + top-8 Needs action; every clickable figure opens the Workspace list or contract page | US-23 | AC-23.1, AC-23.12–23.16 | [overview.md](../design-system/northstar/pages/overview.md) |
 | S18 | Northstar Assistant panel (CC-11, CC-13) | Floating panel with scope chip; suggested prompts follow the contract scope; contract card shows supplier, status, notice deadline, days to notice | US-22 | AC-22.1, AC-22.15–22.19 | [ask.md](../design-system/northstar/pages/ask.md) |
+| S19 | My reviews (`/my-reviews`, CC-18) | User-scoped list of active review steps assigned to the signed-in user; selecting a contract opens its review context and Back returns to the queue | US-25 | AC-25.1 | [review-cycle.md](../design-system/northstar/pages/review-cycle.md) |
 
 ### S2 · Workspace – layout
 
@@ -67,17 +67,17 @@ unless stated.
   **Continue setup** (Procurement/Admin), **View source**, **Review contract** (active when the user holds the active sequential step); the legacy
   SharePoint link as a small "reference only" note.
 - **Right:** Unified **Review cycle** panel (`ReviewCyclePanel` — S15) and **Recent activity**.
-- **Sidebar:** Overview (CC-12, first item), Workspace, Ask Northstar, Contract Creation (Procurement/Admin), Suppliers, Documents, Email log, Users (Admin only).
+- **Sidebar:** Overview (CC-12, first item), My reviews, Workspace, Ask Northstar, Contract Creation (Procurement/Admin), Suppliers, Documents, Email log, Users (Admin only).
 - **Header (right):** notification bell (S13) then the profile button.
 
 ### S17 · Portfolio overview (CC-12)
 
 - **Header:** `h1` "Portfolio overview" with Lucide `Gauge`; "As of <business date> · contracts visible to you".
-- **KPI row:** 1 column @375, 2 @768, 3 @1024, 6 @≥1280 (so 6 at 1440). Live value lists one line per currency (largest
+- **KPI row:** 1 column @375, 2 @768, 3 @1024 and 1440, 6 @1536+. Titles wrap instead of truncating. Live value lists one line per currency (largest
   first) plus "+ n without value"; never a combined total. **Notice ≤ 90 days is display-only** (plain card, no button)
   because no Workspace filter matches that exact set (PO amendment, 5 Dec 2026).
-- **Click targets:** Live value → Workspace `status = ACTIVE, SIGNED`; Active → `status = ACTIVE`; At risk /
-  Awaiting me → that tile bucket active; In review → `status = IN_REVIEW`; "View all" → sorted by notice
+- **Click targets:** Live value → Workspace `status = ACTIVE, SIGNED`; Active → `status = ACTIVE`; At risk → its bucket;
+  Awaiting me → My reviews; In review → `status = IN_REVIEW`; "View all" → sorted by notice
   deadline ascending; Needs action row → `/contracts/:id`.
 - **Needs action:** up to 8 rows (Contract ref + title, Supplier, Owner, Notice deadline, Days left, Reason chip);
   header shows "n of total". Below 768 px each row stacks with inline labels.

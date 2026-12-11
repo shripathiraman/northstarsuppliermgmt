@@ -4,6 +4,19 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
+## [Unreleased] – CC-18 Supplier values and review queue – 2026-12-11
+
+Spec: [docs/specs/CC-18-supplier-values-and-review-queue.md](docs/specs/CC-18-supplier-values-and-review-queue.md).
+
+### Added
+- My reviews queue at `/my-reviews`, using the existing visibility-safe Awaiting me filter and returning to the queue from contract detail.
+
+### Changed
+- Supplier 360 Active value now uses the same live-contract rule as Portfolio overview.
+- Overview KPI headings wrap instead of truncating; the six-card layout starts at 2xl.
+- Supplier register columns use compact widths and keep narrow-screen scrolling inside the table region.
+- Added CC-18 acceptance criteria and updated screen, flow, and solution design documentation. Regression tests and responsive checks remain pending.
+
 ## [Unreleased] – CC-15 Audit Phase 2 cleanup – 2026-12-05
 
 Spec: [docs/specs/CC-15-audit-phase2-cleanup.md](docs/specs/CC-15-audit-phase2-cleanup.md) · Source: [docs/Northstar CLM – Repository Audit (5 Dec 2026).md](docs/Northstar%20CLM%20%E2%80%93%20Repository%20Audit%20%285%20Dec%202026%29.md)

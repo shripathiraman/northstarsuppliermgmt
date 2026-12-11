@@ -153,6 +153,7 @@ Contract data is created through the UI or the APIs (Swagger / Postman). The dat
 19. RAG clause search with citations and an MCP server ([CC-10](specs/CC-10-rag-and-mcp.md)); the Northstar Assistant ([CC-11](specs/CC-11-assistant-chatbot.md), [CC-13](specs/CC-13-assistant-demo-fixes.md)).
 20. Portfolio overview dashboard, Phase 1 ([CC-12](specs/CC-12-portfolio-dashboard.md)).
 21. Operational hardening: CI, Docker, configuration checks, logging, rate limits, security headers ([CC-14](specs/CC-14-production-hardening.md)); indexes, user lookup without email, OpenAPI error envelope ([CC-15](specs/CC-15-audit-phase2-cleanup.md)).
+22. My reviews queue: a direct route to active review steps assigned to the signed-in user, reusing the visibility-safe Awaiting me bucket ([CC-18](specs/CC-18-supplier-values-and-review-queue.md)).
 
 ### Out of Scope
 
@@ -167,7 +168,7 @@ Contract data is created through the UI or the APIs (Swagger / Postman). The dat
 - **CC-16, CC-17 (audit Phase 2):** React Router with lazy routes, a split review service, and a durable job queue for extraction and embedding.
 - **Simulated e-signature step**, then a real signature adapter.
 - **AI-proposed contract fields on upload** (notice period, end date, auto-renewal, value) for a person to confirm (audit recommendation).
-- **Pilot readiness:** SSO, object storage for files, a business-owner request form, a "My reviews" queue.
+- **Pilot readiness:** SSO, object storage for files, a business-owner request form.
 
 ## Solution Design
 
