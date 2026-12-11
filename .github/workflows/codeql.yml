@@ -1,15 +1,10 @@
-# Code and security scanning (CodeQL). Runs on every pull request to main,
-# on every push to main, and weekly so new rules catch old code.
-# Uses the "security-and-quality" suite: security bugs plus code-quality findings.
+# Staged advanced CodeQL setup. Keep manual-only while GitHub Default setup is
+# active; enable PR, push, and scheduled triggers after switching to Advanced.
+# Uses the "security-and-quality" suite for security and code-quality findings.
 name: CodeQL
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
-  schedule:
-    - cron: "17 3 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
