@@ -405,7 +405,7 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
           )}
         </section>
       ) : activeTab === "all" ? (
-        <section className="space-y-3 rounded-md border border-(--color-border) bg-(--color-card) p-4">
+        <section className="space-y-3">
           <ManagedDocumentsTable
             ownerType={ownerType || "LIBRARY"}
             documents={allDocsQuery.data?.items ?? []}
