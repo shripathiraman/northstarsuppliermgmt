@@ -8,6 +8,7 @@ interface ContractListProps {
   selectedId: string | null;
   activeSearch: string;
   activeBucket: BucketFilter | null;
+  emptyMessage?: string;
   isLoading: boolean;
   isError: boolean;
   isLoadingMore: boolean;
@@ -52,6 +53,7 @@ export function ContractList({
   selectedId,
   activeSearch,
   activeBucket,
+  emptyMessage,
   isLoading,
   isError,
   isLoadingMore,
@@ -124,7 +126,7 @@ export function ContractList({
               </>
             ) : activeBucket ? (
               <p className="text-sm font-medium text-(--color-muted-foreground)">
-                No contracts in this group
+                {emptyMessage ?? "No contracts in this group"}
               </p>
             ) : (
               <p className="text-sm font-medium text-(--color-muted-foreground)">

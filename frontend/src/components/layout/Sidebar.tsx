@@ -4,6 +4,7 @@ import {
   FolderOpen,
   Gauge,
   LayoutDashboard,
+  ListChecks,
   Mail,
   PanelLeftClose,
   PanelLeftOpen,
@@ -14,6 +15,7 @@ import {
 export type WorkspaceView =
   | "overview"
   | "workspace"
+  | "my-reviews"
   | "ask"
   | "create-contract"
   | "suppliers"
@@ -40,6 +42,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: "overview", label: "Overview", icon: Gauge },
+  { id: "my-reviews", label: "My reviews", icon: ListChecks },
   { id: "workspace", label: "Workspace", icon: LayoutDashboard },
   { id: "ask", label: "Ask Northstar", icon: Sparkles },
   {

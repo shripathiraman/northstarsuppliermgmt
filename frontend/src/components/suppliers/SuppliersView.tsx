@@ -200,7 +200,7 @@ export function SuppliersView({
           </div>
         )}
 
-        <div className="flex-1 overflow-auto" aria-busy={suppliersQuery.isFetching}>
+        <div className="min-w-0 flex-1 overflow-auto" aria-busy={suppliersQuery.isFetching}>
           {suppliersQuery.isLoading ? (
             <p className="p-6 text-sm text-(--color-muted-foreground)">Loading suppliers...</p>
           ) : suppliersQuery.isError ? (
@@ -211,21 +211,21 @@ export function SuppliersView({
             <p className="p-6 text-sm text-(--color-muted-foreground)">No suppliers found.</p>
           ) : (
             <table
-              className={`w-full border-collapse text-left text-xs transition-opacity ${
+              className={`w-full min-w-[980px] table-fixed border-collapse text-left text-xs transition-opacity ${
                 suppliersQuery.isPlaceholderData ? "opacity-60" : ""
               }`}
             >
               <thead className="sticky top-0 bg-(--color-surface-subtle) text-[11px] font-bold uppercase tracking-widest text-(--color-muted-foreground)">
                 <tr className="border-b border-(--color-border)">
-                  <th className="px-4 py-3">Code</th>
-                  <th className="px-4 py-3">Name</th>
-                  <th className="px-4 py-3">Country</th>
-                  <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Risk</th>
-                  <th className="px-4 py-3 text-right">Contracts</th>
-                  <th className="px-4 py-3">ERP</th>
-                  {canWrite && <th className="px-4 py-3 text-right">Actions</th>}
+                  <th className="w-[72px] px-2.5 py-3">Code</th>
+                  <th className="w-[190px] px-2.5 py-3">Name</th>
+                  <th className="w-[83px] px-2.5 py-3">Country</th>
+                  <th className="w-[98px] px-2.5 py-3">Category</th>
+                  <th className="w-[84px] px-2.5 py-3">Status</th>
+                  <th className="w-[70px] px-2.5 py-3">Risk</th>
+                  <th className="w-[68px] px-2.5 py-3 text-right">Contracts</th>
+                  <th className="w-[115px] px-2.5 py-3">ERP</th>
+                  {canWrite && <th className="w-[200px] px-2.5 py-3 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-(--color-border)">
@@ -239,10 +239,10 @@ export function SuppliersView({
                     tabIndex={onOpenSupplier ? 0 : undefined}
                     className={`hover:bg-(--color-surface-subtle) ${onOpenSupplier ? "cursor-pointer focus-visible:outline-2 focus-visible:outline-(--color-ring)" : ""}`}
                   >
-                    <td className="px-4 py-3 font-semibold text-(--color-foreground)">
+                    <td className="px-2.5 py-3 font-semibold text-(--color-foreground)">
                       {sup.supplier_code}
                     </td>
-                    <td className="px-4 py-3 font-medium text-(--color-foreground)">
+                    <td className="px-2.5 py-3 font-medium text-(--color-foreground)">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span>{sup.name}</span>
                         {sup.compliance_expired && (
@@ -258,11 +258,11 @@ export function SuppliersView({
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-(--color-muted-foreground)">
+                    <td className="px-2.5 py-3 text-(--color-muted-foreground)">
                       {getCountryName(sup.country)}
                     </td>
-                    <td className="px-4 py-3 text-(--color-muted-foreground)">{sup.category}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-2.5 py-3 text-(--color-muted-foreground)">{sup.category}</td>
+                    <td className="px-2.5 py-3">
                       <span
                         className={`inline-flex rounded-sm border px-2 py-0.5 text-[11px] font-semibold ${
                           sup.status === "ACTIVE"
@@ -277,7 +277,7 @@ export function SuppliersView({
                         {sup.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-2.5 py-3">
                       {sup.risk_rating ? (
                         <span
                           className={`inline-flex rounded-sm border px-2 py-0.5 text-[11px] font-semibold ${
@@ -294,10 +294,10 @@ export function SuppliersView({
                         <span className="text-(--color-muted-foreground)">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold text-(--color-foreground)">
+                    <td className="px-2.5 py-3 text-right font-semibold text-(--color-foreground)">
                       {sup.visible_contract_count ?? 0}
                     </td>
-                    <td className="px-4 py-3 text-(--color-muted-foreground)">
+                    <td className="px-2.5 py-3 text-[11px] text-(--color-muted-foreground)">
                       {sup.erp_reference || (
                         <span
                           className="inline-flex items-center rounded-sm border border-(--color-warning-border) bg-(--color-warning-bg) px-1.5 py-0.5 text-[10px] font-semibold text-(--color-warning-fg)"
@@ -309,7 +309,7 @@ export function SuppliersView({
                     </td>
                     {canWrite && (
                       <td
-                        className="px-4 py-3 text-right"
+                        className="px-2.5 py-3 text-right"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-2">

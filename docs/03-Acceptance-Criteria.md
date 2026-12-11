@@ -2503,6 +2503,7 @@ Every notification below is written twice in one transaction: an in-app row in `
 | US-22 Northstar Assistant (CC-11, CC-13) | 22.1, 22.2, 22.4, 22.6, 22.8, 22.13–22.19 | – | 22.14 | 22.3, 22.5, 22.7, 22.9–22.12 | 22.15 |
 | US-23 Portfolio overview (CC-12) | 23.1, 23.6–23.10, 23.12, 23.13 | 23.2 | 23.14, 23.15 | 23.3, 23.4, 23.5, 23.11 | 23.16 |
 | US-24 Operational hardening (CC-14, CC-15) | 24.4, 24.6, 24.10, 24.14, 24.16, 24.22 | – | 24.5, 24.7, 24.15, 24.17 | 24.1–24.3, 24.8, 24.9, 24.11–24.13, 24.18–24.20 | 24.21 |
+| US-25 My reviews queue (CC-18) | 25.1–25.3 | – | – | – | – |
 | US-X Cross-cutting | – | X.3, X.4 | X.1, X.2, X.5 | – | X.6–X.10 |
 
 ## US-16 Unified ReviewCycle workflow (CC-06, ADR-0012)
@@ -2577,6 +2578,7 @@ Every notification below is written twice in one transaction: an in-app row in `
 - **AC-18.5 [API/UI] (S)** Non-write roles see no lifecycle or risk controls on Supplier 360; API calls return `403 FORBIDDEN` + `PERMISSION_DENIED` audit.
 - **AC-18.6 [API/UI] (S)** `GET /suppliers/{id}/overview` and `GET /suppliers` `visible_contract_count` exclude invisible confidential contracts from counts, contract lists, and per-currency totals.
 - **AC-18.7 [API/UI] (P)** `GET /suppliers/{id}/activity` returns newest-first `SUPPLIER` audit events including `SUPPLIER_STATUS_CHANGED` and `SUPPLIER_RISK_UPDATED`.
+- **AC-18.8 [API/UI] (P)** Supplier 360 **Active value** sums only visible, valued `SIGNED` and `ACTIVE` contracts that are not expired, grouped by currency, matching the Portfolio overview live-value rule.
 
 
 ---
@@ -2663,7 +2665,7 @@ Phase 1 (demo 6 Dec 2026). Every figure is computed for the signed-in user's vis
 - **AC-23.13 [UI] (P)** Live value shows one line per currency; no combined total is shown. – `it("AC-23.13 …")`
 - **AC-23.14 [API/UI] (E)** With no visible contracts the API returns zeros and empty lists, and the page shows "No contracts visible to you yet" with zeros, not an error. – `test_ac_23_14_no_visible_contracts_returns_zeros`, `it("AC-23.14 …")`
 - **AC-23.15 [UI] (E)** On API error the page shows "Overview unavailable – Retry" and Retry refetches. – `it("AC-23.15 …")`
-- **AC-23.16 [UI] (NF)** Works at 375 / 768 / 1024 / 1440 px (KPI grid 1/2/3/6 columns; Needs action rows stack below 768 px), keyboard-only (cards and row links are buttons with visible focus), dark mode via tokens, 4.5:1 contrast, `prefers-reduced-motion`. – manual check (see 09-Test-Evidence)
+- **AC-23.16 [UI] (NF)** Works at 375 / 768 / 1024 / 1440 / 1536 px (KPI grid 1/2/3/3/6 columns; titles do not truncate; Needs action rows stack below 768 px), keyboard-only (cards and row links are buttons with visible focus), dark mode via tokens, 4.5:1 contrast, `prefers-reduced-motion`. – manual check (see 09-Test-Evidence)
 
 
 ## US-24 Operational hardening (CC-14, ADR-0020)
@@ -2695,3 +2697,9 @@ CC-15 (5 Dec 2026) adds two criteria to this story. Backend tests: `test_schema_
 
 - **AC-24.21 [DB] (NF)** After `alembic upgrade head`, `ix_contracts_supplier_id` (`supplier_id`) and `ix_audit_events_entity` (`entity_type, entity_id, occurred_at DESC`) exist in schema `northstar`, and the models declare both; one step down removes them. – `test_ac_24_21_*` (3)
 - **AC-24.22 [API] (P)** The generated OpenAPI document declares the error envelope `ErrorResponse` on each operation for the statuses it can return: 401/403 when signed in, 404 with path parameters, 409/428 with `If-Match`, 422 with input, 429 on login and the LLM endpoints; reads declare no 428. Response bodies are unchanged. – `test_ac_24_22_*` (5)
+
+## US-25 My reviews queue (CC-18)
+
+- **AC-25.1 [UI/API] (P/S)** My reviews opens the signed-in user's `AWAITING_ME` contracts only; the server's existing visibility predicate remains in force. Opening a contract and returning brings the user back to My reviews.
+- **AC-25.2 [UI] (NF)** Overview KPI titles remain fully visible at 1280 px and 1440 px; titles wrap when needed instead of being clipped.
+- **AC-25.3 [UI] (NF)** The supplier register shows operational columns without horizontal scrolling at a 1280 px viewport. At narrow widths, horizontal scrolling stays within the table region and does not widen the page.

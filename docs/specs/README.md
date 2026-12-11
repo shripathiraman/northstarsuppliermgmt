@@ -20,6 +20,7 @@ Every change to behaviour, data or documentation structure starts as a spec in t
 | [CC-13](CC-13-assistant-demo-fixes.md) | Assistant demo fixes | Built | – |
 | [CC-14](CC-14-production-hardening.md) | Production hardening, audit Phase 1: CI, Docker, config, logging, rate limits, scheduler, security headers | Built (T1, key revocation, open) | 0020 |
 | [CC-15](CC-15-audit-phase2-cleanup.md) | Audit Phase 2 cleanup: docs, indexes, dead code, user lookup | Built | – |
+| [CC-18](CC-18-supplier-values-and-review-queue.md) | Supplier value accuracy, compact supplier register, readable dashboard KPIs, My reviews queue | Built; regression tests pending | – |
 | CC-16 | Audit Phase 2: split `WorkspacePage` with React Router, split `reviews/service.py` | Not written yet | – |
 | CC-17 | Audit Phase 2: in-house Postgres job queue for extraction and embedding | Not written yet | – |
 

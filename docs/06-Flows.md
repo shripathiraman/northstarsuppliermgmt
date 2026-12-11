@@ -480,3 +480,18 @@ flowchart TD
 
 `POST /notifications/run-reminders` stays available to Procurement and Admin for a re-run.
 
+## F19. My reviews queue (CC-18)
+
+```mermaid
+flowchart LR
+    S["Signed-in reviewer"] -->|Sidebar: My reviews| Q["/my-reviews"]
+    D["Overview: Awaiting me"] --> Q
+    Q --> API["GET contracts, bucket=AWAITING_ME"]
+    API --> VIS["Server applies visibility predicate"]
+    VIS --> LIST["Only active review steps assigned to this user"]
+    LIST --> C["Open contract and review cycle"]
+    C -->|Back| Q
+```
+
+The queue reuses the existing contract list and bucket. It adds no API endpoint and does not change reviewer permissions or sequential review rules.
+

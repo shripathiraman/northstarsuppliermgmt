@@ -101,7 +101,7 @@ _LIVE_STATUSES = (ContractStatus.SIGNED, ContractStatus.ACTIVE)
 _OPEN_CYCLE_STATUSES = (ReviewCycleStatus.OPEN, ReviewCycleStatus.IN_REVIEW)
 
 
-def _sql_is_live(today: date):
+def sql_is_live_contract(today: date):
     """SIGNED or ACTIVE and not expired/terminated (CC-12 D3)."""
     return and_(Contract.status.in_(_LIVE_STATUSES), not_(sql_is_expired(today)))
 
@@ -124,7 +124,7 @@ async def get_dashboard_counts(db: AsyncSession, user: User, today: date) -> dic
         func.count().filter(bucket_col.in_(("DUE_SOON", "AT_RISK"))).label("notice_90_days"),
         # A value without a currency cannot be summed safely -> "without value" (PO, 5 Dec 2026).
         func.count()
-        .filter(_sql_is_live(today), or_(Contract.value.is_(None), Contract.currency.is_(None)))
+        .filter(sql_is_live_contract(today), or_(Contract.value.is_(None), Contract.currency.is_(None)))
         .label("live_without_value"),
         func.count().filter(open_cycle).label("open_review_cycles"),
     ).where(visibility_predicate(user))
@@ -142,7 +142,7 @@ async def get_live_value_by_currency(
         select(Contract.currency, amount.label("amount"), func.count().label("contracts"))
         .where(
             visibility_predicate(user),
-            _sql_is_live(today),
+            sql_is_live_contract(today),
             Contract.value.is_not(None),
             Contract.currency.is_not(None),
         )

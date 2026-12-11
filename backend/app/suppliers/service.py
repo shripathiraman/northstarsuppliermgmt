@@ -8,9 +8,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.contracts.buckets import business_today, sql_is_expired
+from app.contracts.buckets import business_today
 from app.contracts.models import Contract
-from app.contracts.repository import list_visible_contracts, visibility_predicate
+from app.contracts.repository import (
+    list_visible_contracts,
+    sql_is_live_contract,
+    visibility_predicate,
+)
 from app.contracts.schemas import ActivityEventOut, ContractListItemOut, UserSummary
 from app.core.audit import AuditEvent, format_activity_label, record_audit_event
 from app.core.concurrency import check_expected_version
@@ -278,7 +282,7 @@ async def get_supplier_overview(
                 Contract.supplier_id == supplier.id,
                 vis,
                 Contract.value.is_not(None),
-                ~sql_is_expired(today),
+                sql_is_live_contract(today),
             )
             .group_by(Contract.currency)
             .order_by(Contract.currency.asc())

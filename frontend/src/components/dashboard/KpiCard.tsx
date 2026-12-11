@@ -35,9 +35,9 @@ export function KpiCard({
 }: KpiCardProps) {
   const body = (
     <>
-      <span className="flex items-center gap-1.5 text-sm font-semibold text-(--color-foreground)">
+      <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold leading-tight text-(--color-foreground)">
         <Icon className="h-4 w-4 shrink-0 opacity-75" aria-hidden="true" />
-        <span className="truncate">{title}</span>
+        <span className="min-w-0 whitespace-normal">{title}</span>
         {onClick && (
           <ChevronRight
             className="ml-auto h-3.5 w-3.5 shrink-0 text-(--color-muted-foreground)"
