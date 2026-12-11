@@ -436,9 +436,10 @@ describe("AssignStepsModal", () => {
         onReload={vi.fn()}
       />,
     );
+    await waitFor(() => expect(screen.getAllByLabelText("Reviewer")[0]).toHaveValue(MEERA.id));
+    await waitFor(() => expect(screen.getAllByLabelText("Reviewer")[1]).toHaveValue(DANIEL.id));
 
     await user.click(screen.getByRole("button", { name: "Save reviewers" }));
-
     await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
     expect(saveSpy).toHaveBeenCalledWith(
       "cyc-1",
@@ -468,8 +469,11 @@ describe("AssignStepsModal", () => {
         onReload={vi.fn()}
       />,
     );
+    await waitFor(() => expect(screen.getAllByLabelText("Reviewer")[0]).toHaveValue(MEERA.id));
+    await waitFor(() => expect(screen.getAllByLabelText("Reviewer")[1]).toHaveValue(DANIEL.id));
 
     await user.click(screen.getByRole("button", { name: "Save reviewers" }));
     expect(await screen.findByText("FINANCE reviewer must be assigned.")).toBeInTheDocument();
   });
 });
+
