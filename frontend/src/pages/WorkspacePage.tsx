@@ -673,7 +673,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
       </header>
 
       {/* Body: Collapsible Left Sidebar + Active View */}
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <Sidebar
           activeView={
             activeView === "contract-detail"
@@ -689,6 +689,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           onSelectView={handleSelectView}
         />
 
+        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
         {activeView === "create-contract" && canWrite ? (
           <CreateContractWizard
             key={resumeContract?.id ?? "new"}
@@ -888,7 +889,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
               />
             </div>
 
-            <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto px-4 py-4 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_320px] xl:overflow-hidden">
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto px-4 py-4 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_320px] xl:overflow-hidden">
               <ContractList
                 items={firstPageItems}
                 total={totalContracts}
@@ -1018,9 +1019,10 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                   }
                 />
               </aside>
-            </main>
+            </div>
           </div>
         )}
+        </main>
       </div>
 
       {maintenanceDialog === "edit" && detailQuery.data && (
@@ -1173,6 +1175,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
           }
         }}
         onClose={handleCloseAssistant}
+        onDismiss={() => setAssistantOpen(false)}
         onNewChat={handleAssistantNewChat}
         onSend={(q) => void handleAssistantSend(q)}
         onRetry={() => {

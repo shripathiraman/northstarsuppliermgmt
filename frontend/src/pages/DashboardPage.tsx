@@ -60,10 +60,7 @@ export function DashboardPage({ userId, onOpenWorkspace, onOpenContract }: Dashb
   const data = query.data;
 
   return (
-    <main
-      aria-labelledby="overview-heading"
-      className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6"
-    >
+    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
       <div className="mx-auto flex max-w-350 flex-col gap-5">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -202,6 +199,6 @@ export function DashboardPage({ userId, onOpenWorkspace, onOpenContract }: Dashb
           </>
         )}
       </div>
-    </main>
+    </div>
   );
 }

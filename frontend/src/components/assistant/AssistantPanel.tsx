@@ -20,6 +20,7 @@ interface AssistantPanelProps {
   activeScope: ActiveScopeChip | null;
   onClearScope: () => void;
   onClose: () => void;
+  onDismiss?: () => void;
   onNewChat: () => void;
   onSend: (question: string) => void;
   onRetry: () => void;
@@ -38,6 +39,7 @@ export function AssistantPanel({
   activeScope,
   onClearScope,
   onClose,
+  onDismiss,
   onNewChat,
   onSend,
   onRetry,
@@ -46,6 +48,7 @@ export function AssistantPanel({
   onNavigateSupplier,
   onNavigatePath,
 }: AssistantPanelProps) {
+  const panelRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -65,10 +68,25 @@ export function AssistantPanel({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
+  useEffect(() => {
+    if (!open) return;
+
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (target instanceof Node && !panelRef.current?.contains(target)) {
+        (onDismiss ?? onClose)();
+      }
+    }
+
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open, onClose, onDismiss]);
+
   if (!open) return null;
 
   return (
     <aside
+      ref={panelRef}
       aria-label="Northstar Assistant"
       className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-(--color-border) bg-(--color-card) shadow-lg md:w-[420px]"
     >
