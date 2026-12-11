@@ -10,6 +10,7 @@ Overrides `design-system/northstar/MASTER.md` where specified.
 - **Start renewal (header, 5 Dec 2026, AC-17.9):** primary button (`--color-primary`, Lucide `RefreshCw`) first in the header actions when the contract is At risk / Due soon, `APPROVED`/`SIGNED`/`ACTIVE` and has no open cycle; shown to Owner, Procurement and Admin only; disabled with a `title` reason when the supplier is `BLOCKED`. Opens the existing `OpenCycleModal` with purpose `RENEWAL`.
 - **Lifecycle stepper:** Horizontal `<ol>` with `aria-current="step"` on the active stage (`Draft → In review → Approved → Signed → Active`, plus `Terminated` / `Expired` end state). Uses icons + text labels, never colour alone.
 - **Tabs (`role="tablist"`):** Arrow-key navigable (`ArrowLeft`/`ArrowRight`/`Home`/`End`), hash-synced (`#overview`, `#documents`, `#reviews`, `#amendments`, `#activity`).
+- **Ask about this contract:** The scoped-assistant card sits below the detail content in the same centered `max-w-6xl` container. Stack its text and full-width button on narrow screens; place them side by side from `sm` upward.
 
 
 ## CC-08 Documents Tab Update

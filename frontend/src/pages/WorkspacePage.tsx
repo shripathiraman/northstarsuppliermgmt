@@ -799,9 +799,9 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
               }}
             />
             {detailQuery.data && (
-              <div className="mt-6 space-y-4">
-                <div className="flex items-center justify-between rounded-sm border border-(--color-border) bg-(--color-card) px-4 py-3">
-                  <div>
+              <div className="mx-auto mt-6 w-full max-w-6xl">
+                <div className="flex flex-col items-start gap-3 rounded-sm border border-(--color-border) bg-(--color-card) px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
                     <h3 className="text-sm font-bold text-(--color-foreground)">
                       Ask about this contract
                     </h3>
@@ -815,7 +815,7 @@ export function WorkspacePage({ user, onSignOut }: WorkspacePageProps) {
                       setClearedScopeKey(null);
                       setAssistantOpen(true);
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm bg-(--color-accent) px-3 py-1.5 text-xs font-semibold text-(--color-on-accent) hover:opacity-90"
+                    className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-sm bg-(--color-accent) px-3 py-1.5 text-xs font-semibold text-(--color-on-accent) hover:opacity-90 sm:w-auto"
                   >
                     <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
                     Ask about this contract
