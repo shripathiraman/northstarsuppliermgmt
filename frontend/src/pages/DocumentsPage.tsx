@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
   Eye,
@@ -33,6 +33,7 @@ interface DocumentsPageProps {
 
 type DocumentsTab = "all" | "library";
 type SearchMode = "titles" | "inside";
+type LibraryDocumentType = (typeof LIBRARY_DOC_TYPES)[number];
 
 function parseInitialParams() {
   const sp = new URLSearchParams(window.location.search);
@@ -87,6 +88,15 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
   const [includeArchived, setIncludeArchived] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [libraryPages, setLibraryPages] = useState<
+    Record<LibraryDocumentType, number>
+  >(
+    () =>
+      Object.fromEntries(
+        LIBRARY_DOC_TYPES.map((type) => [type, 1]),
+      ) as Record<LibraryDocumentType, number>,
+  );
+  const [libraryPageSize, setLibraryPageSize] = useState(25);
   const [addLibraryOpen, setAddLibraryOpen] = useState(false);
   const [searchViewer, setSearchViewer] = useState<DocumentSearchHit | null>(
     null,
@@ -133,6 +143,7 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
         page,
         size: pageSize,
       }),
+    placeholderData: keepPreviousData,
     enabled: activeTab === "all" && searchMode === "titles",
   });
 
@@ -142,22 +153,41 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
     enabled: searchMode === "inside" && q.trim().length >= 3,
   });
 
-  const libraryQuery = useQuery<PaginatedResponse<DocumentListItem>, ApiError>({
-    queryKey: ["documents", "library", includeArchived],
-    queryFn: () =>
-      fetchDocuments({
-        owner_type: "LIBRARY",
-        include_archived: isProcurementOrAdmin ? includeArchived : false,
-        size: 100,
-      }),
-    enabled: activeTab === "library",
+  const libraryQueries = useQueries({
+    queries: LIBRARY_DOC_TYPES.map((type) => ({
+      queryKey: [
+        "documents",
+        "library",
+        type,
+        includeArchived,
+        libraryPages[type],
+        libraryPageSize,
+      ],
+      queryFn: () =>
+        fetchDocuments({
+          owner_type: "LIBRARY",
+          doc_type: [type],
+          include_archived: isProcurementOrAdmin ? includeArchived : false,
+          page: libraryPages[type],
+          size: libraryPageSize,
+        }),
+      placeholderData: keepPreviousData,
+      enabled: activeTab === "library",
+    })),
   });
 
-  const libraryItems = libraryQuery.data?.items ?? [];
+  function resetLibraryPages() {
+    setLibraryPages(
+      Object.fromEntries(LIBRARY_DOC_TYPES.map((type) => [type, 1])) as Record<
+        LibraryDocumentType,
+        number
+      >,
+    );
+  }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 pb-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-5 pb-8">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold text-(--color-foreground)">
             <FolderOpen className="h-5 w-5 text-(--color-primary)" aria-hidden="true" />
@@ -184,7 +214,7 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
       <div
         role="tablist"
         aria-label="Document views"
-        className="flex gap-1 border-b border-(--color-border)"
+        className="flex shrink-0 gap-1 border-b border-(--color-border)"
       >
         <button
           type="button"
@@ -221,7 +251,7 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
 
       {/* Search & Filters */}
       {activeTab === "all" && (
-        <section className="space-y-3 rounded-md border border-(--color-border) bg-(--color-card) p-4">
+        <section className="shrink-0 space-y-3 rounded-md border border-(--color-border) bg-(--color-card) p-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative min-w-[220px] flex-1">
               <Search
@@ -336,6 +366,7 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
                     onChange={(e) => {
                       setIncludeArchived(e.target.checked);
                       setPage(1);
+                      resetLibraryPages();
                     }}
                   />
                   Include archived
@@ -348,7 +379,7 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
 
       {/* Content */}
       {activeTab === "all" && searchMode === "inside" ? (
-        <section className="rounded-md border border-(--color-border) bg-(--color-card) p-4">
+        <section className="min-h-0 flex-1 overflow-y-auto rounded-md border border-(--color-border) bg-(--color-card) p-4">
           {q.trim().length < 3 ? (
             <p className="py-6 text-center text-sm text-(--color-muted-foreground)">
               Enter at least 3 characters to search inside extracted document text.
@@ -414,6 +445,7 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
             canArchive={isProcurementOrAdmin}
             showExpiry
             showOwnerColumn
+            scrollMode="fill"
             emptyMessage="No documents match your filters."
             onRefresh={() => {
               void allDocsQuery.refetch();
@@ -425,6 +457,7 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
               pageSize={allDocsQuery.data.size}
               total={allDocsQuery.data.total}
               itemLabel="documents"
+              isFetching={allDocsQuery.isFetching}
               onPageChange={setPage}
               onPageSizeChange={(nextSize) => {
                 setPageSize(nextSize);
@@ -434,11 +467,9 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
           )}
         </section>
       ) : (
-        <div className="space-y-5">
-          {LIBRARY_DOC_TYPES.map((libType) => {
-            const groupDocs = libraryItems.filter(
-              (d) => d.doc_type === libType,
-            );
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto">
+          {LIBRARY_DOC_TYPES.map((libType, index) => {
+            const query = libraryQueries[index];
             return (
               <section
                 key={libType}
@@ -447,15 +478,36 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
                 <ManagedDocumentsTable
                   title={DOCUMENT_TYPE_LABELS[libType]}
                   ownerType="LIBRARY"
-                  documents={groupDocs}
-                  isLoading={libraryQuery.isLoading}
+                  documents={
+                    query.data?.items.filter((document) => document.doc_type === libType) ?? []
+                  }
+                  isLoading={query.isLoading}
                   canWrite={false}
                   canArchive={isProcurementOrAdmin}
+                  scrollMode="bounded"
                   emptyMessage={`No ${DOCUMENT_TYPE_LABELS[libType].toLowerCase()} documents yet.`}
                   onRefresh={() => {
-                    void libraryQuery.refetch();
+                    void query.refetch();
                   }}
                 />
+                {query.data && query.data.total > 0 && (
+                  <PaginationBar
+                    page={query.data.page}
+                    pageSize={query.data.size}
+                    total={query.data.total}
+                    itemLabel="documents"
+                    onPageChange={(nextPage) =>
+                      setLibraryPages((current) => ({
+                        ...current,
+                        [libType]: nextPage,
+                      }))
+                    }
+                    onPageSizeChange={(nextSize) => {
+                      setLibraryPageSize(nextSize);
+                      resetLibraryPages();
+                    }}
+                  />
+                )}
               </section>
             );
           })}
@@ -469,7 +521,7 @@ export function DocumentsPage({ currentUser }: DocumentsPageProps) {
           onClose={() => setAddLibraryOpen(false)}
           onSuccess={() => {
             setAddLibraryOpen(false);
-            void libraryQuery.refetch();
+            libraryQueries.forEach((query) => void query.refetch());
           }}
         />
       )}

@@ -24,6 +24,7 @@ interface ManagedDocumentsTableProps {
   canArchive: boolean;
   showExpiry?: boolean;
   showOwnerColumn?: boolean;
+  scrollMode?: "fill" | "bounded";
   addLabel?: string;
   emptyMessage?: string;
   onRefresh: () => void;
@@ -40,6 +41,7 @@ export function ManagedDocumentsTable({
   canArchive,
   showExpiry = false,
   showOwnerColumn = false,
+  scrollMode,
   addLabel = "Add document",
   emptyMessage = "No documents uploaded yet.",
   onRefresh,
@@ -56,9 +58,15 @@ export function ManagedDocumentsTable({
   } | null>(null);
 
   return (
-    <div className="space-y-3">
+    <div
+      className={
+        scrollMode === "fill"
+          ? "flex min-h-0 flex-1 flex-col"
+          : "space-y-3"
+      }
+    >
       {(title || canWrite) && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           {title ? (
             <h3 className="text-sm font-semibold text-(--color-foreground)">
               {title}
@@ -89,9 +97,21 @@ export function ManagedDocumentsTable({
           {emptyMessage}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-sm border border-(--color-border)">
+        <div
+          className={`overflow-x-auto rounded-sm border border-(--color-border) ${
+            scrollMode === "fill"
+              ? "min-h-0 flex-1 overflow-y-auto"
+              : scrollMode === "bounded"
+                ? "max-h-[60vh] overflow-y-auto"
+                : ""
+          }`}
+        >
           <table className="w-full border-collapse text-left text-sm">
-            <thead>
+            <thead
+              className={
+                scrollMode ? "sticky top-0 z-10" : undefined
+              }
+            >
               <tr className="border-b border-(--color-border) bg-(--color-surface-subtle) text-xs font-semibold uppercase tracking-wide text-(--color-muted-foreground)">
                 <th className="px-3 py-2.5">Type</th>
                 <th className="px-3 py-2.5">Title</th>

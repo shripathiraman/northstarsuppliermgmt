@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -11,7 +16,7 @@ import {
   ShieldCheck,
   User as UserIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ApiError,
   type ActivityEvent,
@@ -29,6 +34,7 @@ import {
   withRequestConcurrency,
 } from "../api";
 import { ModalShell } from "../components/common/ModalShell";
+import { PaginationBar } from "../components/common/PaginationBar";
 import { ActivityFeed } from "../components/contracts/ActivityFeed";
 import { ManagedDocumentsTable } from "../components/documents/ManagedDocumentsTable";
 import { isStaleVersionError } from "../utils/concurrency";
@@ -88,11 +94,23 @@ export function SupplierPage({
   const [activeTab, setActiveTab] = useState<"overview" | "documents">(() =>
     window.location.hash === "#documents" ? "documents" : "overview",
   );
+  const [supplierDocsPage, setSupplierDocsPage] = useState(1);
+  const [supplierDocsPageSize, setSupplierDocsPageSize] = useState(25);
+
+  useEffect(() => {
+    setSupplierDocsPage(1);
+  }, [supplierId]);
 
   const supplierDocsQuery = useQuery<PaginatedResponse<DocumentListItem>, ApiError>({
-    queryKey: ["supplierDocuments", supplierId],
+    queryKey: ["supplierDocuments", supplierId, supplierDocsPage, supplierDocsPageSize],
     queryFn: () =>
-      fetchDocuments({ owner_type: "SUPPLIER", supplier_id: supplierId, size: 100 }),
+      fetchDocuments({
+        owner_type: "SUPPLIER",
+        supplier_id: supplierId,
+        page: supplierDocsPage,
+        size: supplierDocsPageSize,
+      }),
+    placeholderData: keepPreviousData,
     enabled: activeTab === "documents",
   });
 
@@ -481,6 +499,7 @@ export function SupplierPage({
             canWrite={canWrite}
             canArchive={canWrite}
             showExpiry
+            scrollMode="bounded"
             addLabel="Add document"
             emptyMessage="No supplier documents uploaded yet."
             onRefresh={() => {
@@ -488,6 +507,20 @@ export function SupplierPage({
               void queryClient.invalidateQueries({ queryKey: ["supplierOverview", supplierId] });
             }}
           />
+          {supplierDocsQuery.data && supplierDocsQuery.data.total > 0 && (
+            <PaginationBar
+              page={supplierDocsQuery.data.page}
+              pageSize={supplierDocsQuery.data.size}
+              total={supplierDocsQuery.data.total}
+              itemLabel="documents"
+              isFetching={supplierDocsQuery.isFetching}
+              onPageChange={setSupplierDocsPage}
+              onPageSizeChange={(nextSize) => {
+                setSupplierDocsPageSize(nextSize);
+                setSupplierDocsPage(1);
+              }}
+            />
+          )}
         </section>
       ) : (
       <>

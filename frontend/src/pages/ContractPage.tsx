@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -40,6 +40,7 @@ import {
   fetchContractVersions,
   fetchDocuments,
 } from "../api";
+import { PaginationBar } from "../components/common/PaginationBar";
 import { ActivityFeed } from "../components/contracts/ActivityFeed";
 import { ReviewCyclePanel } from "../components/contracts/ReviewCyclePanel";
 import { ExtractionStatusBadge } from "../components/documents/ExtractionStatusBadge";
@@ -163,6 +164,8 @@ export function ContractPage({
   const [activeTab, setActiveTab] = useState<ContractTabId>(() =>
     parseTabFromHash(window.location.hash),
   );
+  const [attachmentsPage, setAttachmentsPage] = useState(1);
+  const [attachmentsPageSize, setAttachmentsPageSize] = useState(25);
   const tabRefs = useRef<Record<ContractTabId, HTMLButtonElement | null>>({
     overview: null,
     documents: null,
@@ -178,6 +181,10 @@ export function ContractPage({
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
+
+  useEffect(() => {
+    setAttachmentsPage(1);
+  }, [contractId]);
 
   function selectTab(nextTab: ContractTabId) {
     setActiveTab(nextTab);
@@ -216,9 +223,15 @@ export function ContractPage({
   });
 
   const attachmentsQuery = useQuery<PaginatedResponse<DocumentListItem>, ApiError>({
-    queryKey: ["contractAttachments", contractId],
+    queryKey: ["contractAttachments", contractId, attachmentsPage, attachmentsPageSize],
     queryFn: () =>
-      fetchDocuments({ owner_type: "CONTRACT", contract_id: contractId, size: 100 }),
+      fetchDocuments({
+        owner_type: "CONTRACT",
+        contract_id: contractId,
+        page: attachmentsPage,
+        size: attachmentsPageSize,
+      }),
+    placeholderData: keepPreviousData,
     enabled: Boolean(contract) && activeTab === "documents",
   });
 
@@ -719,12 +732,27 @@ export function ContractPage({
                   currentUser.role === "PROCUREMENT" ||
                   currentUser.role === "ADMIN"
                 }
+                scrollMode="bounded"
                 addLabel="Add attachment"
                 emptyMessage="No contract attachments uploaded yet."
                 onRefresh={() => {
                   void attachmentsQuery.refetch();
                 }}
               />
+              {attachmentsQuery.data && attachmentsQuery.data.total > 0 && (
+                <PaginationBar
+                  page={attachmentsQuery.data.page}
+                  pageSize={attachmentsQuery.data.size}
+                  total={attachmentsQuery.data.total}
+                  itemLabel="attachments"
+                  isFetching={attachmentsQuery.isFetching}
+                  onPageChange={setAttachmentsPage}
+                  onPageSizeChange={(nextSize) => {
+                    setAttachmentsPageSize(nextSize);
+                    setAttachmentsPage(1);
+                  }}
+                />
+              )}
             </div>
           )}
 
