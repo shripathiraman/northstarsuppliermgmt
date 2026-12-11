@@ -1,0 +1,18 @@
+{
+  "_note": "Synthetic ERP supplier master for the Northstar MVP. Simulated adapter only – no real ERP is called.",
+  "suppliers": [
+    {"erp_reference": "ERP-VEND-10421", "name": "Apex IT Services", "country": "LU", "category": "IT Services", "contact_name": "Marc Schmit", "contact_email": "contracts@apex-it.test"},
+    {"erp_reference": "ERP-VEND-10422", "name": "Orbit Logistics", "country": "BE", "category": "Logistics", "contact_name": "Claire Janssens", "contact_email": "legal@orbit-logistics.test"},
+    {"erp_reference": "ERP-VEND-10423", "name": "Vertex Software", "country": "DE", "category": "Software", "contact_name": "Hannah Braun", "contact_email": "licensing@vertex-soft.test"},
+    {"erp_reference": "ERP-VEND-10424", "name": "Northwind Cloud", "country": "FR", "category": "Cloud Hosting", "contact_name": "Julien Moreau", "contact_email": "contracts@northwind-cloud.test"},
+    {"erp_reference": "ERP-VEND-10425", "name": "Meridian Facilities", "country": "LU", "category": "Facilities", "contact_name": "Paul Kieffer", "contact_email": "billing@meridian-fac.test"},
+    {"erp_reference": "ERP-VEND-10426", "name": "Helix Print", "country": "LU", "category": "Printing", "contact_name": "Anne Faber", "contact_email": "support@helix-print.test"},
+    {"erp_reference": "ERP-VEND-10427", "name": "Lexis Partners LLP", "country": "LU", "category": "Legal Advisory", "contact_name": "Claire Laurent", "contact_email": "retainer@lexis-partners.test"},
+    {"erp_reference": "ERP-VEND-10501", "name": "Beta Logistics", "country": "BE", "category": "Logistics", "contact_name": "Pieter Claes", "contact_email": "ops@beta.test"},
+    {"erp_reference": "ERP-VEND-10502", "name": "Sentinel Security Services", "country": "LU", "category": "Facilities", "contact_name": "Luc Weber", "contact_email": "contracts@sentinel-sec.test"},
+    {"erp_reference": "ERP-VEND-10503", "name": "Quantis Consulting", "country": "DE", "category": "Consulting", "contact_name": "Mira Hoffmann", "contact_email": "engagements@quantis.test"},
+    {"erp_reference": "ERP-VEND-10504", "name": "Nordlicht Equipment", "country": "DE", "category": "Equipment", "contact_name": "Jonas Berg", "contact_email": "sales@nordlicht-eq.test"},
+    {"erp_reference": "ERP-VEND-10505", "name": "Cirrus Data Centre", "country": "IE", "category": "Cloud Hosting", "contact_name": "Aoife Byrne", "contact_email": "contracts@cirrus-dc.test"},
+    {"erp_reference": "ERP-VEND-10506", "name": "Pixelwerk Software", "country": "AT", "category": "Software", "contact_name": "Lena Gruber", "contact_email": "licensing@pixelwerk.test"}
+  ]
+}

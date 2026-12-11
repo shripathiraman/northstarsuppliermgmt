@@ -1,59 +1,43 @@
-import asyncio
+"""Alembic migration environment targeting the northstar schema as fde."""
+
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import pool
-from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy import engine_from_config, pool, text
 
-from backend.app.config import require_database_url, settings
-from backend.app.models.base import Base
+from app.core.config import get_core_settings
+from app.core.database import Base
+import app.models  # noqa: F401 - register all ORM models
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
+settings = get_core_settings()
+config.set_main_option("sqlalchemy.url", settings.admin_database_url)
+
 target_metadata = Base.metadata
 
 
-def include_name(
-    name: str | None,
-    type_: str,
-    _parent_names: dict[str, str],
-) -> bool:
-    if type_ == "schema":
-        return name == settings.database_schema
-    return True
-
-
-def include_object(
-    obj: object,
-    _name: str,
-    type_: str,
-    reflected: bool,
-    compare_to: object | None,
-) -> bool:
-    if (
-        type_ == "table"
-        and reflected
-        and compare_to is None
-        and getattr(obj, "schema", None) == settings.database_schema
-    ):
-        return False
+def include_object(obj, name, type_, reflected, compare_to):
+    """Restrict autogenerate comparison to the northstar schema."""
+    if hasattr(obj, "schema"):
+        return obj.schema == settings.db_schema
     return True
 
 
 def run_migrations_offline() -> None:
+    """Run migrations in 'offline' mode."""
+    url = config.get_main_option("sqlalchemy.url")
     context.configure(
-        url=require_database_url(),
+        url=url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        version_table_schema=settings.db_schema,
         include_schemas=True,
-        include_name=include_name,
         include_object=include_object,
-        version_table_schema=settings.database_schema,
-        compare_type=True,
     )
 
     with context.begin_transaction():
@@ -61,35 +45,40 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = require_database_url()
-    connectable = async_engine_from_config(
-        configuration,
+    """Run migrations in 'online' mode."""
+    connectable = engine_from_config(
+        config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
-        connect_args=settings.database_connect_args,
     )
 
-    async def run_async_migrations() -> None:
-        async with connectable.connect() as connection:
-            await connection.run_sync(do_run_migrations)
-            await connection.commit()
-        await connectable.dispose()
+    with connectable.connect() as connection:
+        connection.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{settings.db_schema}"'))
+        connection.execute(
+            text(
+                f'CREATE TABLE IF NOT EXISTS "{settings.db_schema}".alembic_version '
+                "(version_num VARCHAR(64) NOT NULL, "
+                "CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num))"
+            )
+        )
+        connection.execute(
+            text(
+                f'ALTER TABLE "{settings.db_schema}".alembic_version '
+                "ALTER COLUMN version_num TYPE VARCHAR(64)"
+            )
+        )
+        connection.commit()
 
-    def do_run_migrations(connection: object) -> None:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
+            version_table_schema=settings.db_schema,
             include_schemas=True,
-            include_name=include_name,
             include_object=include_object,
-            version_table_schema=settings.database_schema,
-            compare_type=True,
         )
+
         with context.begin_transaction():
             context.run_migrations()
-
-    asyncio.run(run_async_migrations())
 
 
 if context.is_offline_mode():

@@ -1,0 +1,12 @@
+{
+  "name": "northstar-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Root launcher for Northstar Contract Workspace (backend + frontend)",
+  "scripts": {
+    "start": "node start-dev.mjs",
+    "dev": "node start-dev.mjs",
+    "backend": "node start-dev.mjs backend",
+    "frontend": "node start-dev.mjs frontend"
+  }
+}

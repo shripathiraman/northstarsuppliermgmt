@@ -1,7 +1,26 @@
+# Python
 .venv/
-.env
 __pycache__/
 *.py[cod]
+*$py.class
 .pytest_cache/
-.coverage
-storage/
+.ruff_cache/
+
+# Environment & secrets
+.env
+backend/.env
+
+# Frontend / Node
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Agent skills
+.agents/
+.claude/settings.local.json
+
+tasks/
+backend/.cache/
+
+# Build output
+frontend/tsconfig.tsbuildinfo

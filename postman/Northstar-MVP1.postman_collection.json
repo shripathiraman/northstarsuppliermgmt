@@ -1,0 +1,1831 @@
+{
+  "info": {
+    "name": "Northstar Contract Workspace \u2013 MVP1",
+    "_postman_id": "a7b6c5d4-1122-4433-9988-northstarmvp1",
+    "description": "End-to-end functional, negative, and RBAC test collection for Northstar Contract Management MVP1 API.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000/api/v1"
+    },
+    {
+      "key": "rootUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "seedPassword",
+      "value": "Northstar#2026"
+    },
+    {
+      "key": "token_meera",
+      "value": ""
+    },
+    {
+      "key": "token_daniel",
+      "value": ""
+    },
+    {
+      "key": "token_sofia",
+      "value": ""
+    },
+    {
+      "key": "token_kavya",
+      "value": ""
+    },
+    {
+      "key": "token_nina",
+      "value": ""
+    },
+    {
+      "key": "kavya_id",
+      "value": ""
+    },
+    {
+      "key": "daniel_id",
+      "value": ""
+    },
+    {
+      "key": "sofia_id",
+      "value": ""
+    },
+    {
+      "key": "supplier_id",
+      "value": ""
+    },
+    {
+      "key": "contract_id",
+      "value": ""
+    },
+    {
+      "key": "c1_id",
+      "value": ""
+    },
+    {
+      "key": "c5_id",
+      "value": ""
+    },
+    {
+      "key": "c5_ver_id",
+      "value": ""
+    },
+    {
+      "key": "version_id",
+      "value": ""
+    },
+    {
+      "key": "current_etag",
+      "value": ""
+    },
+    {
+      "key": "notification_id",
+      "value": ""
+    },
+    {
+      "key": "notification_etag",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Login as Meera (PROCUREMENT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK with JWT (900s)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.access_token).to.be.a('string');",
+                  "  pm.expect(body.expires_in).to.eql(900);",
+                  "  pm.collectionVariables.set('token_meera', body.access_token);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"meera.iyer@northstar.test\", \"password\": \"{{seedPassword}}\"}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login as Daniel (LEGAL)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('token_daniel', body.access_token);",
+                  "  pm.collectionVariables.set('daniel_id', body.user.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"daniel.weber@northstar.test\", \"password\": \"{{seedPassword}}\"}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login as Sofia (FINANCE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('token_sofia', body.access_token);",
+                  "  pm.collectionVariables.set('sofia_id', body.user.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"sofia.marques@northstar.test\", \"password\": \"{{seedPassword}}\"}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login as Kavya (BUSINESS_OWNER)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('token_kavya', body.access_token);",
+                  "  pm.collectionVariables.set('kavya_id', body.user.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"kavya.rao@northstar.test\", \"password\": \"{{seedPassword}}\"}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login wrong password (401 UNAUTHORIZED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('401 UNAUTHORIZED', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"meera.iyer@northstar.test\", \"password\": \"wrong-password\"}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "No Bearer token (401 UNAUTHORIZED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('401 UNAUTHORIZED', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Suppliers",
+      "item": [
+        {
+          "name": "Create supplier (201 Created)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.supplier_code).to.match(/^SUP-/);",
+                  "  pm.collectionVariables.set('supplier_id', body.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Postman Cloud {{$timestamp}}\", \"country\": \"LU\", \"category\": \"Cloud\", \"contact_email\": \"ops@postman.test\"}"
+            },
+            "url": "{{baseUrl}}/suppliers"
+          }
+        },
+        {
+          "name": "Duplicate supplier name+country (409 SUPPLIER_DUPLICATE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('409 SUPPLIER_DUPLICATE', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('SUPPLIER_DUPLICATE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"apex it services\", \"country\": \"LU\", \"category\": \"IT Services\"}"
+            },
+            "url": "{{baseUrl}}/suppliers"
+          }
+        },
+        {
+          "name": "Missing required field (422 VALIDATION_ERROR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('422 VALIDATION_ERROR', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"country\": \"LU\", \"category\": \"IT\"}"
+            },
+            "url": "{{baseUrl}}/suppliers"
+          }
+        },
+        {
+          "name": "Blank country refused (422 VALIDATION_ERROR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('422 Country is mandatory', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  const err = pm.response.json().error;",
+                  "  pm.expect(err.code).to.eql('VALIDATION_ERROR');",
+                  "  pm.expect(err.message).to.eql('Country is mandatory.');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Blank Country Supplier\", \"country\": \"\", \"category\": \"IT\"}"
+            },
+            "url": "{{baseUrl}}/suppliers"
+          }
+        },
+        {
+          "name": "Invalid ISO country code refused (422 VALIDATION_ERROR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('422 Invalid ISO country', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  const err = pm.response.json().error;",
+                  "  pm.expect(err.code).to.eql('VALIDATION_ERROR');",
+                  "  pm.expect(err.details[0].field).to.eql('country');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Invalid Country Supplier\", \"country\": \"XX\", \"category\": \"IT\"}"
+            },
+            "url": "{{baseUrl}}/suppliers"
+          }
+        },
+        {
+          "name": "Legal create supplier refused (403 FORBIDDEN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403 FORBIDDEN', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_daniel}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Blocked Supplier\", \"country\": \"LU\", \"category\": \"IT\"}"
+            },
+            "url": "{{baseUrl}}/suppliers"
+          }
+        },
+        {
+          "name": "Deactivate supplier (PATCH INACTIVE)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Read the current ETag so the update carries a valid If-Match (ADR-0008).",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/suppliers/' + pm.collectionVariables.get('supplier_id'),",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token_meera') }",
+                  "}, function (err, res) {",
+                  "  pm.collectionVariables.set('current_etag', res.headers.get('ETag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 INACTIVE', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('INACTIVE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{current_etag}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"INACTIVE\"}"
+            },
+            "url": "{{baseUrl}}/suppliers/{{supplier_id}}"
+          }
+        },
+        {
+          "name": "Re-activate supplier (PATCH ACTIVE)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Read the current ETag so the update carries a valid If-Match (ADR-0008).",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/suppliers/' + pm.collectionVariables.get('supplier_id'),",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token_meera') }",
+                  "}, function (err, res) {",
+                  "  pm.collectionVariables.set('current_etag', res.headers.get('ETag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 ACTIVE', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('ACTIVE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{current_etag}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"ACTIVE\"}"
+            },
+            "url": "{{baseUrl}}/suppliers/{{supplier_id}}"
+          }
+        },
+        {
+          "name": "ERP search marks registered supplier (simulated ERP)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Apex is already registered as SUP-0001', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const apex = pm.response.json().find(r => r.erp_reference === 'ERP-VEND-10421');",
+                  "  pm.expect(apex.already_registered).to.eql(true);",
+                  "  pm.expect(apex.supplier_code).to.eql('SUP-0001');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/erp/suppliers?q=apex"
+          }
+        },
+        {
+          "name": "Supplier not matching ERP refused (422 ERP_DATA_MISMATCH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 ERP_DATA_MISMATCH', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('ERP_DATA_MISMATCH');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Quantis Advisory\", \"country\": \"FR\", \"category\": \"Consulting\", \"erp_reference\": \"ERP-VEND-10503\"}"
+            },
+            "url": "{{baseUrl}}/suppliers"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Contracts",
+      "item": [
+        {
+          "name": "Create contract (201 Created)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created with calculated notice_deadline', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.contract_ref).to.match(/^NS-/);",
+                  "  pm.expect(body.notice_deadline).to.eql('2027-01-30');",
+                  "  pm.collectionVariables.set('contract_id', body.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Postman Test SLA\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"category\": \"IT_SERVICES\", \"source_reference\": \"https://northstar.sharepoint.com/sites/procurement/contracts/postman-demo\", \"start_date\": \"2025-01-01\", \"expiry_date\": \"2027-03-31\", \"notice_period_days\": 60, \"value\": 50000, \"currency\": \"EUR\"}"
+            },
+            "url": "{{baseUrl}}/contracts"
+          }
+        },
+        {
+          "name": "Duplicate check finds the new contract (warn-only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Same supplier + type returns the contract just created', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const ids = pm.response.json().map(d => d.id);",
+                  "  pm.expect(ids).to.include(pm.collectionVariables.get('contract_id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/contracts/duplicate-check?supplier_id={{supplier_id}}&contract_type=SLA"
+          }
+        },
+        {
+          "name": "Invalid date range (422 INVALID_DATE_RANGE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('422 INVALID_DATE_RANGE', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INVALID_DATE_RANGE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Bad Dates\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"category\": \"IT_SERVICES\", \"start_date\": \"2026-11-01\", \"expiry_date\": \"2026-11-01\", \"notice_period_days\": 0}"
+            },
+            "url": "{{baseUrl}}/contracts"
+          }
+        },
+        {
+          "name": "Notice deadline before start (422 NOTICE_BEFORE_START)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('422 NOTICE_BEFORE_START', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOTICE_BEFORE_START');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Notice Before Start\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"category\": \"IT_SERVICES\", \"start_date\": \"2026-11-01\", \"expiry_date\": \"2026-11-30\", \"notice_period_days\": 60}"
+            },
+            "url": "{{baseUrl}}/contracts"
+          }
+        },
+        {
+          "name": "Read-only notice_deadline rejected (422 READ_ONLY_FIELD)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Read the current ETag so the update carries a valid If-Match (ADR-0008).",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/contracts/' + pm.collectionVariables.get('contract_id'),",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token_meera') }",
+                  "}, function (err, res) {",
+                  "  pm.collectionVariables.set('current_etag', res.headers.get('ETag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('422 READ_ONLY_FIELD', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('READ_ONLY_FIELD');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{current_etag}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"notice_deadline\": \"2027-01-01\"}"
+            },
+            "url": "{{baseUrl}}/contracts/{{contract_id}}"
+          }
+        },
+        {
+          "name": "Finance create contract refused (403 FORBIDDEN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403 FORBIDDEN', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_sofia}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Blocked\", \"supplier_id\": \"{{supplier_id}}\", \"owner_user_id\": \"{{kavya_id}}\", \"contract_type\": \"SLA\", \"category\": \"IT_SERVICES\", \"start_date\": \"2026-01-01\", \"expiry_date\": \"2027-01-01\", \"notice_period_days\": 30}"
+            },
+            "url": "{{baseUrl}}/contracts"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Versions",
+      "item": [
+        {
+          "name": "Upload document version (attach PDF or DOCX file manually in Postman)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created with sha256', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.sha256).to.have.lengthOf(64);",
+                  "  pm.collectionVariables.set('version_id', body.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                },
+                {
+                  "key": "version_status",
+                  "value": "APPROVED",
+                  "type": "text"
+                },
+                {
+                  "key": "note",
+                  "value": "Uploaded from Postman",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/contracts/{{contract_id}}/versions"
+          }
+        },
+        {
+          "name": "List contract versions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/contracts/{{contract_id}}/versions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Review Cycles – Entry Gate (CC-06)",
+      "item": [
+        {
+          "name": "Get readiness & current cycle",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/contracts/{{contract_id}}/review-cycles/current"
+          }
+        },
+        {
+          "name": "Open INITIAL_APPROVAL review cycle (201 Created)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('cycle_id', pm.response.json().id);",
+                  "  pm.collectionVariables.set('cycle_etag', pm.response.headers.get('ETag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"contract_id\": \"{{contract_id}}\", \"purpose\": \"INITIAL_APPROVAL\"}"
+            },
+            "url": "{{baseUrl}}/review-cycles"
+          }
+        },
+        {
+          "name": "Assign sequential steps (PUT If-Match)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('cycle_etag', pm.response.headers.get('ETag'));",
+                  "  if (pm.response.json().steps && pm.response.json().steps.length > 0) {",
+                  "    pm.collectionVariables.set('step_id', pm.response.json().steps[0].id);",
+                  "  }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{cycle_etag}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"steps\": [{\"reviewer_user_id\": \"{{daniel_id}}\", \"role\": \"LEGAL\", \"sequence\": 1, \"due_date\": \"2027-01-10\"}, {\"reviewer_user_id\": \"{{sofia_id}}\", \"role\": \"FINANCE\", \"sequence\": 2, \"due_date\": \"2027-01-15\"}]}"
+            },
+            "url": "{{baseUrl}}/review-cycles/{{cycle_id}}/steps"
+          }
+        },
+        {
+          "name": "Submit cycle for review (POST If-Match)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK -> IN_REVIEW', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('IN_REVIEW');",
+                  "  pm.collectionVariables.set('cycle_etag', pm.response.headers.get('ETag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{cycle_etag}}"
+              }
+            ],
+            "url": "{{baseUrl}}/review-cycles/{{cycle_id}}/submit"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Workspace",
+      "item": [
+        {
+          "name": "Workspace summary (Meera)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK with bucket counts', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('due_soon');",
+                  "  pm.expect(body).to.have.property('awaiting_me');",
+                  "  pm.expect(body).to.have.property('at_risk');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/workspace/summary"
+          }
+        },
+        {
+          "name": "Dashboard summary (Meera) (CC-12)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK with KPIs and Needs action', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('as_of');",
+                  "  ['live_value', 'live_without_value', 'active_contracts', 'notice_90_days', 'at_risk', 'awaiting_me', 'open_review_cycles'].forEach(k => pm.expect(body.kpis).to.have.property(k));",
+                  "  pm.expect(body.needs_action.length).to.be.at.most(8);",
+                  "  pm.expect(body.needs_action_total).to.be.at.least(body.needs_action.length);",
+                  "});",
+                  "pm.test('Confidential NS-2026-0007 not listed for Meera (AC-23.4)', function () {",
+                  "  const refs = pm.response.json().needs_action.map(i => i.contract_ref);",
+                  "  pm.expect(refs).to.not.include('NS-2026-0007');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/dashboard/summary"
+          }
+        },
+        {
+          "name": "Dashboard summary without token (401 UNAUTHORIZED) (CC-12)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('401 without a session (AC-23.2)', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/dashboard/summary"
+          }
+        },
+        {
+          "name": "List contracts & capture C5 ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const items = pm.response.json().items;",
+                  "  const c5 = items.find(i => i.contract_ref === 'NS-2026-0005');",
+                  "  if (c5) pm.collectionVariables.set('c5_id', c5.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/contracts?page=1&size=25"
+          }
+        },
+        {
+          "name": "Filter AT_RISK + search orbit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Returns C2 Orbit Logistics', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const items = pm.response.json().items;",
+                  "  pm.expect(items.some(i => i.contract_ref === 'NS-2026-0002')).to.be.true;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/contracts?bucket=AT_RISK&q=orbit"
+          }
+        },
+        {
+          "name": "Daniel views C5 detail (200 under ALL, 404 under SCOPED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 under ALL or 404 under SCOPED', function () {",
+                  "  pm.expect([200, 404]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_daniel}}"
+              }
+            ],
+            "url": "{{baseUrl}}/contracts/{{c5_id}}"
+          }
+        },
+        {
+          "name": "Active contract value change refused (422 AMENDMENT_REQUIRED)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Read the current ETag of C5 so the PATCH carries a valid If-Match.",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/contracts/' + pm.collectionVariables.get('c5_id'),",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token_meera') }",
+                  "}, function (err, res) {",
+                  "  pm.collectionVariables.set('c5_etag', res.headers.get('ETag'));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 AMENDMENT_REQUIRED on an ACTIVE contract', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('AMENDMENT_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{c5_etag}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"value\": 99999}"
+            },
+            "url": "{{baseUrl}}/contracts/{{c5_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Notifications (CC-03)",
+      "item": [
+        {
+          "name": "Run reminders as Meera (200, idempotent summary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK with run summary', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('milestone_notifications');",
+                  "  pm.expect(body).to.have.property('escalation_notifications');",
+                  "  pm.expect(body).to.have.property('duplicates_skipped');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications/run-reminders"
+          }
+        },
+        {
+          "name": "Business owner run reminders refused (403 FORBIDDEN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 FORBIDDEN', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_kavya}}"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications/run-reminders"
+          }
+        },
+        {
+          "name": "List Kavya's notifications & capture first unread",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK with unread_count', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('unread_count');",
+                  "  const unread = body.items.find(i => i.read_at === null);",
+                  "  if (unread) {",
+                  "    pm.collectionVariables.set('notification_id', unread.id);",
+                  "    pm.collectionVariables.set('notification_etag', '\"' + unread.version + '\"');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_kavya}}"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications?page=1&size=20"
+          }
+        },
+        {
+          "name": "Mark notification read without If-Match (428 IF_MATCH_REQUIRED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('428 IF_MATCH_REQUIRED', function () {",
+                  "  pm.response.to.have.status(428);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('IF_MATCH_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_kavya}}"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications/{{notification_id}}/read"
+          }
+        },
+        {
+          "name": "Mark notification read (200, version + 1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK and read_at set', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().read_at).to.not.eql(null);",
+                  "  pm.expect(pm.response.headers.get('ETag')).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_kavya}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{notification_etag}}"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications/{{notification_id}}/read"
+          }
+        },
+        {
+          "name": "Daniel marks Kavya's notification read (404 NOTIFICATION_NOT_FOUND)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 NOTIFICATION_NOT_FOUND', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOTIFICATION_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_daniel}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"2\""
+              }
+            ],
+            "url": "{{baseUrl}}/notifications/{{notification_id}}/read"
+          }
+        },
+        {
+          "name": "Mark all read (200 updated count)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK with updated', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.have.property('updated');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_kavya}}"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications/read-all"
+          }
+        },
+        {
+          "name": "Kavya's simulated email log (own rows only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK, SIMULATED rows', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const items = pm.response.json().items;",
+                  "  items.forEach(e => pm.expect(e.status).to.eql('SIMULATED'));",
+                  "  pm.expect(new Set(items.map(e => e.to_user_id)).size).to.be.at.most(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_kavya}}"
+              }
+            ],
+            "url": "{{baseUrl}}/email-log?page=1&size=25"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Review Cycles – Decisions, Resubmit & Renewal (CC-06)",
+      "item": [
+        {
+          "name": "List due review cycles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/review-cycles/due?days=90"
+          }
+        },
+        {
+          "name": "Get Reviewer Screen view (what changed, key terms, checklist)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_daniel}}"
+              }
+            ],
+            "url": "{{baseUrl}}/review-cycles/{{cycle_id}}/review-view"
+          }
+        },
+        {
+          "name": "Decide step (APPROVE / RETURN / REJECT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_daniel}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{cycle_etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROVE\",\n  \"checklist\": {\"liability\": true, \"termination\": true, \"data_protection\": true}\n}"
+            },
+            "url": "{{baseUrl}}/review-cycles/{{cycle_id}}/steps/{{step_id}}/decision"
+          }
+        },
+        {
+          "name": "Delegate step (same role, audited)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{cycle_etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delegatee_user_id\": \"{{nina_id}}\",\n  \"reason\": \"Primary reviewer on annual leave\"\n}"
+            },
+            "url": "{{baseUrl}}/review-cycles/{{cycle_id}}/steps/{{step_id}}/delegate"
+          }
+        },
+        {
+          "name": "Resubmit RETURNED cycle (new version and/or response)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{cycle_etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"step_responses\": [{\"step_id\": \"{{step_id}}\", \"owner_response\": \"Clarified liability cap\"}],\n  \"change_summary\": \"Updated cap in clause 11\"\n}"
+            },
+            "url": "{{baseUrl}}/review-cycles/{{cycle_id}}/resubmit"
+          }
+        },
+        {
+          "name": "Record RENEWAL outcome (RENEW / RENEGOTIATE / TERMINATE)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_kavya}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{cycle_etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"RENEW\",\n  \"reason\": \"Approved 12-month renewal\",\n  \"new_expiry_date\": \"2028-01-31\",\n  \"new_notice_period_days\": 60\n}"
+            },
+            "url": "{{baseUrl}}/review-cycles/{{cycle_id}}/renewal-decision"
+          }
+        },
+        {
+          "name": "Record notice proof",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_kavya}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{cycle_etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sent_at\": \"2026-11-30T10:00:00Z\",\n  \"method\": \"EMAIL\",\n  \"reference\": \"REN-C8-001\"\n}"
+            },
+            "url": "{{baseUrl}}/review-cycles/{{cycle_id}}/notice"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Documents (CC-08)",
+      "item": [
+        {
+          "name": "List documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/documents"
+          }
+        },
+        {
+          "name": "Search inside documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/documents/search?q=Notice"
+          }
+        },
+        {
+          "name": "Get document detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              }
+            ],
+            "url": "{{baseUrl}}/documents/{{document_id}}"
+          }
+        },
+        {
+          "name": "Archive document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_meera}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{document_etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Superseded by updated policy\"\n}"
+            },
+            "url": "{{baseUrl}}/documents/{{document_id}}/archive"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health (CC-14)",
+      "item": [
+        {
+          "name": "Readiness (database reachable)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ready with security headers and a request id', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('ready');",
+                  "  pm.expect(pm.response.headers.get('X-Request-ID')).to.be.a('string');",
+                  "  pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{rootUrl}}/health/ready"
+          }
+        }
+      ]
+    }
+  ]
+}

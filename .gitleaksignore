@@ -1,0 +1,8 @@
+# Gitleaks findings reviewed and accepted (CC-14 D13). One fingerprint per line.
+# Format: <commit>:<file>:<rule>:<line>. Add a line only after review; say why above it.
+
+# Test fixture: an Idempotency-Key literal in an MCP confirm-gate test, not a credential.
+f94119128f8deabd6a051cfdc21f123a64eb967e:backend/tests/test_mcp_confirm_gate.py:generic-api-key:66
+
+# Historical Groq API key was revoked in the Groq console; the historical commit remains in Git history.
+2fe11cdde0039fc1f4659d979960ca107313d3ee:backend/app/knowledge/config.py:groq-api-key:29
