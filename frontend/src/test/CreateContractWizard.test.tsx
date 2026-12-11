@@ -55,18 +55,16 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
       size: 100,
       total: 2,
     });
-    vi.spyOn(api, "fetchUsers").mockResolvedValue([
+    vi.spyOn(api, "fetchUserLookup").mockResolvedValue([
       {
         id: "u2",
         full_name: "Daniel Weber",
-        email: "daniel.weber@northstar.test",
         role: "LEGAL",
         department: "Legal",
       },
       {
         id: "u5",
         full_name: "Kavya Rao",
-        email: "kavya.rao@northstar.test",
         role: "BUSINESS_OWNER",
         department: "IT Operations",
       },
@@ -80,7 +78,7 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
     renderWizard();
 
     await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
-    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
 
     await user.type(screen.getByLabelText("Contract title *"), "Test Date Check");
 
@@ -159,7 +157,7 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
 
     renderWizard();
     await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
-    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
 
     await user.type(screen.getByLabelText("Contract title *"), "Orbit SLA");
 
@@ -241,7 +239,7 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
     const user = userEvent.setup();
     renderWizard();
     await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
-    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
 
     const titleInput = screen.getByLabelText("Contract title *");
     const supplierInput = screen.getByLabelText("Supplier (active) *");
@@ -345,7 +343,7 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
 
     renderWizard();
     await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
-    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
 
     await user.type(screen.getByLabelText("Contract title *"), "Drag Drop Agreement");
     const supplierInput = screen.getByLabelText("Supplier (active) *");
@@ -394,7 +392,7 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
 
     renderWizard();
     await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
-    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
 
     await user.type(screen.getByLabelText("Contract title *"), "Orbit Courier SLA");
     await user.click(screen.getByLabelText("Supplier (active) *"));
@@ -463,7 +461,7 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
 
     renderWizard({ canSetConfidential: true });
     await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
-    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
 
     const checkbox = screen.getByLabelText(/Confidential/);
     expect(checkbox).not.toBeChecked();

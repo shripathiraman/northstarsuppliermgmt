@@ -254,10 +254,6 @@ export function fetchDueReviews(days = 90): Promise<DueReviewItem[]> {
   return apiFetch<DueReviewItem[]>(`/review-cycles/due?days=${days}`);
 }
 
-export function fetchReviewCycle(cycleId: string): Promise<ReviewCycle> {
-  return apiFetch<ReviewCycle>(`/review-cycles/${cycleId}`);
-}
-
 export function fetchReviewView(cycleId: string): Promise<ReviewView> {
   return apiFetch<ReviewView>(`/review-cycles/${cycleId}/review-view`);
 }

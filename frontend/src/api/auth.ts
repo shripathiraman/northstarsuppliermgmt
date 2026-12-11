@@ -16,6 +16,9 @@ export interface UserSummary {
   department: string | null;
 }
 
+/** Picker entry from `GET /users/lookup` (no email, CC-15). */
+export type UserLookup = Pick<UserSummary, "id" | "full_name" | "role" | "department">;
+
 export interface LoginRequest {
   email: string;
   password: string;
@@ -46,7 +49,7 @@ export function fetchMe(): Promise<UserSummary> {
   return apiFetch<UserSummary>("/auth/me");
 }
 
-export function fetchUsers(role?: UserRole): Promise<UserSummary[]> {
+export function fetchUserLookup(role?: UserRole): Promise<UserLookup[]> {
   const query = role ? `?role=${encodeURIComponent(role)}` : "";
-  return apiFetch<UserSummary[]>(`/users${query}`);
+  return apiFetch<UserLookup[]>(`/users/lookup${query}`);
 }

@@ -10,9 +10,10 @@ from app.contracts.models import Contract, ContractVersion
 from app.core.audit import AuditEvent
 from app.core.enums import AuditAction, DocumentSourceKind
 from app.documents.models import Document, DocumentVersion
-from app.knowledge.embed import FakeEmbedder, get_embedder
+from app.knowledge.embed import get_embedder
 from app.knowledge.ingest import ingest_version
 from app.main import app
+from tests.fakes import FakeEmbedder
 
 
 async def _ingest_c1_and_matrix(db_session: AsyncSession, embedder: FakeEmbedder | None) -> Contract:

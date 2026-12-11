@@ -1,20 +1,19 @@
 ---
 artifact: user-story
-version: "1.2"
+version: "1.3"
 created: 2026-11-28
-updated: 2026-11-29 (CC-02: ACs moved to 03; US-7 to US-10 extended)
+updated: 2026-12-05 (CC-15: index of US-13 to US-24; US-10 now review steps)
 status: implemented
 ---
 
-# User Stories: Northstar Contract Workspace – MVP1
+# User Stories: Northstar Contract Workspace
 
 **Epic (from the checklist):** As a user (Procurement / Legal / Finance), I want to see all my contracts grouped by Due soon, Awaiting me and At risk, with details such as owner, deadlines and next action, so that I can act before notice deadlines are missed.
 
-The epic is split into 11 stories:
-
-- six workspace stories (UI + read API)
-- four registration stories (UI + write API)
-- one `ADMIN`-only user management story (UI + API)
+The epic started as 11 MVP1 stories (US-1 to US-11): six workspace stories, four registration stories and one
+`ADMIN`-only user management story. Each later change spec added one story (US-12 to US-24). US-1 to US-12 are
+written out below. From US-13 on, the story is the user statement in the table plus its acceptance criteria in `03`;
+it is not repeated here. Priority and size were not set for US-13 onwards ("–").
 
 Each story links to its section in [03-Acceptance-Criteria.md](03-Acceptance-Criteria.md), the only place acceptance criteria live ([ADR-0007](adr/0007-acceptance-criteria-single-source.md)). Business rules (BR-n) are defined in [01-PRD.md](01-PRD.md); the business context is in [00-Discovery-and-Problem.md](00-Discovery-and-Problem.md).
 
@@ -29,9 +28,19 @@ Each story links to its section in [03-Acceptance-Criteria.md](03-Acceptance-Cri
 | US-7 | Supplier Management (UI + API) | Procurement coordinator | P0 | S | – |
 | US-8 | Contract Creation (UI + API) | Procurement coordinator | P0 | M | US-7 |
 | US-9 | Document Versions (UI + API) | Procurement coordinator | P0 | M | US-8 |
-| US-10 | Approver Management (UI + API) | Procurement coordinator | P0 | S | US-8 |
+| US-10 | Approver Management (UI + API) – since CC-06 the review steps of a review cycle (US-16) | Procurement coordinator | P0 | S | US-8 |
 | US-11 | Admin User Management (UI + API) | Admin | P1 | M | US-1 |
 | US-12 | Notifications, renewal reminders and simulated email log (CC-03) | Any internal user; Procurement & Admin for escalation | P1 | M | US-10, US-2 |
+| US-13 | ~~Renewal workflow and review UI (CC-04)~~ – superseded by US-16 | Owner, Procurement | – | – | – |
+| US-16 | [Unified review cycle: initial approval, amendment and renewal (CC-06)](03-Acceptance-Criteria.md#us-16-unified-reviewcycle-workflow-cc-06-adr-0012) – as a contract owner I submit one cycle and reviewers decide in sequence, so that every approval, amendment and renewal follows the same controlled path | Owner, Procurement, Legal, Finance, Security | – | – | US-8, US-9 |
+| US-17 | [Contract page and findability (CC-07)](03-Acceptance-Criteria.md#us-17-contract-page-and-findability-cc-07) – as a stakeholder I open a contract by link, filter, sort and export the list, so that I find the right contract fast | Any internal user | – | – | US-3, US-5 |
+| US-18 | [Supplier 360 and lifecycle (CC-07)](03-Acceptance-Criteria.md#us-18-supplier-360-and-lifecycle-cc-07-adr-0013) – as Procurement I onboard, block and rate suppliers and see one supplier page, so that blocked suppliers get no new commitments | Procurement, Admin | – | – | US-7 |
+| US-19 | [Document management and text extraction (CC-08)](03-Acceptance-Criteria.md#us-19-document-management-and-text-extraction-cc-08-adr-0014) – as Procurement I keep attachments, supplier compliance documents and the library in one place with versions and expiry reminders | Procurement, owners | – | – | US-9, US-18 |
+| US-20 | [Contract knowledge assistant: RAG with citations (CC-10)](03-Acceptance-Criteria.md#us-20-contract-knowledge-assistant-rag-with-citations-cc-10-adr-0015-adr-0016) – as a stakeholder I ask a clause question and get an answer with numbered citations from documents I may see | Any internal user | – | – | US-19 |
+| US-21 | [MCP tools and confirmation gate (CC-10)](03-Acceptance-Criteria.md#us-21-mcp-tools-and-confirmation-gate-cc-10-adr-0017) – as a power user I use Northstar from Claude through read tools; a renewal starts only after I confirm | Procurement, power users | – | – | US-16, US-20 |
+| US-22 | [Northstar Assistant chatbot (CC-11, CC-13)](03-Acceptance-Criteria.md#us-22-northstar-assistant-chatbot-cc-11-adr-0018) – as a user I ask follow-up questions in a chat panel and get live data answers, never actions | Any internal user | – | – | US-20 |
+| US-23 | [Portfolio overview dashboard (CC-12)](03-Acceptance-Criteria.md#us-23-portfolio-overview-dashboard-cc-12-adr-0019) – as a manager I see where the portfolio stands on one page, so that I know what needs action | Any internal user | – | – | US-2 |
+| US-24 | [Operational hardening (CC-14, CC-15)](03-Acceptance-Criteria.md#us-24-operational-hardening-cc-14-adr-0020) – as the operator I run Northstar with CI, containers, limits, logs and a daily job, so that it is safe to pilot | Engineering, operations | – | – | – |
 
 Build order: US-7 → US-8 → US-9 / US-10 → US-1 → US-3 → US-2 → US-4 → US-5 → US-6
 

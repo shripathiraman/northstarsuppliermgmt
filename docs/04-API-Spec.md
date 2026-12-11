@@ -11,20 +11,27 @@ this page covers what the schema cannot say: roles, visibility, error codes and 
 | **Auth** | `Authorization: Bearer <JWT>` on everything except `POST /auth/login` and `GET /health`. Tokens last 15 minutes (`expires_in: 900`) |
 | **Write roles** | `PROCUREMENT`, `ADMIN` (dependency `require_role`); `/admin/users` is `ADMIN` only |
 | **Visibility** | `VISIBILITY_MODE` = `SCOPED` (default) or `ALL`, applied by `visibility_predicate` to every contract route ([ADR-0001](adr/0001-visibility-scoped-and-confidential.md)). A contract the caller cannot see returns **404 `CONTRACT_NOT_FOUND`**, never 403, and is audited as `PERMISSION_DENIED` |
-| **Error shape** | `{ "error": { "code": "UPPER_SNAKE", "message": "…", "details": [ { "field": "…", "issue": "…" } ] } }` for every 4xx/5xx |
+| **Error shape** | `{ "error": { "code": "UPPER_SNAKE", "message": "…", "details": [ { "field": "…", "issue": "…" } ] } }` for every 4xx/5xx. `openapi.yaml` declares it as `ErrorResponse` on each operation: 401/403 when signed in, 404 with path parameters, 409/428 with `If-Match`, 409 with `Idempotency-Key`, 422 with input, 429 on rate-limited routes (CC-15, `core/openapi_errors.py`) |
 
 ## 1. Endpoints
 
 Roles: **any** = any signed-in user; **write** = `PROCUREMENT`, `ADMIN`; **visible** = any user who can see the contract.
 Headers: **IM** = `If-Match` required, **IM?** = `If-Match` optional, **IK** = `Idempotency-Key` accepted.
 
+### Health (CC-14, outside `/api/v1`, no session)
+
+| Method | Path | Purpose | Roles | Headers | Story |
+|---|---|---|---|---|---|
+| GET | `/health` | Liveness: `{"status":"ok"}`; does not touch the database | public | – | US-24 |
+| GET | `/health/ready` | Readiness: `200 {"status":"ready"}` or `503 {"status":"unavailable"}` (database `SELECT 1`, 2 s timeout) | public | – | US-24 |
+
 ### Auth and users
 
 | Method | Path | Purpose | Roles | Headers | Story |
 |---|---|---|---|---|---|
-| POST | `/auth/login` | Sign in → JWT; audited `LOGIN` | public | – | US-1 |
+| POST | `/auth/login` | Sign in → JWT; audited `LOGIN`; 5 attempts/min per email and per client IP → `429 RATE_LIMITED` (CC-14) | public | – | US-1, US-24 |
 | GET | `/auth/me` | Current user | any | – | US-1 |
-| GET | `/users?role=` | Active users, to pick owners and approvers | any | – | US-8, US-10 |
+| GET | `/users/lookup?role=` | Active users as `{id, full_name, role, department}` (no email), to pick owners, steps and delegates. Replaces `GET /users` (CC-15) | any | – | US-8, US-10, US-11 |
 | GET | `/admin/users?q=&role=&active=&page=&size=` | List / search users, including inactive | ADMIN | – | US-11 |
 | POST | `/admin/users` | Create user; audited `USER_CREATED` (no password logged) | ADMIN | IK | US-11 |
 | GET | `/admin/users/{user_id}` | One user | ADMIN | – | US-11 |
@@ -197,6 +204,12 @@ new code.
 | `RENEWAL_ALREADY_DECIDED` | 409 – Final renewal decision has already been recorded |
 | `NOTICE_ALREADY_RECORDED` | 409 – Notice-sent proof has already been recorded for this renewal case |
 
+### 429 Too Many Requests (CC-14)
+
+| Code | Meaning |
+|---|---|
+| `RATE_LIMITED` | 429 – Too many sign-in attempts (5/min per email and per client IP), or the per-user question budget for `/assistant/turn` + `/rag/query` is used up (10/min, 200 per business day). `Retry-After` gives the seconds to wait. Limits are settings (`LOGIN_ATTEMPTS_PER_MINUTE`, `LLM_REQUESTS_PER_MINUTE`, `LLM_REQUESTS_PER_DAY`) and are counted per API process. |
+
 ### 5xx
 
 | HTTP | Code | Meaning |
@@ -359,6 +372,11 @@ pre-request script and sends `If-Match`. Run with Newman as described in [09-Tes
 - `get_current_user()` and `require_role(...)` guard every route; `valid_visible_contract` is the dependency for
   contract sub-resources; `visibility_predicate(user)` reads `VISIBILITY_MODE`.
 - `business_today()` uses `zoneinfo("Europe/Luxembourg")`; tests freeze it to 2026-11-28.
+- Response headers on every API response (CC-14): `X-Request-ID` (echoed when the client sends a valid one, otherwise
+  generated; also on errors), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (not on
+  `/docs` and `/redoc`), and `Strict-Transport-Security` when `APP_ENV=production`. CORS exposes `ETag`,
+  `Idempotency-Replayed`, `X-Request-ID` and `Retry-After`.
 - Uploads: size and magic-byte checks, SHA-256, then the `contract_versions` row and `contract_version_files` bytes in
   one transaction.
 - Pydantic `StrictSchema` (`extra="forbid"`) rejects read-only and unknown fields. Email fields validate syntax
@@ -378,13 +396,13 @@ pre-request script and sends `If-Match`. Run with Newman as described in [09-Tes
 
 | Method | Path | Role / Visibility | Notes |
 |---|---|---|---|
-| `POST` | `/api/v1/rag/query` | Signed-in (SQL visibility + PostgreSQL RLS) | Body `{ question (3–500 chars), contract_id?, supplier_id?, mode?, strategy? }`. Returns `{ found, mode, answer, answer_kind, reason?, citations[] }`. Audits `RAG_QUERY` without question text; invisible `contract_id` returns `404 CONTRACT_NOT_FOUND` + `PERMISSION_DENIED`. |
+| `POST` | `/api/v1/rag/query` | Signed-in (SQL visibility + PostgreSQL RLS) | Shares the per-user question budget with the other LLM endpoint (CC-14: 10/min, 200 per business day → `429 RATE_LIMITED`). Body `{ question (3–500 chars), contract_id?, supplier_id?, mode?, strategy? }`. Returns `{ found, mode, answer, answer_kind, reason?, citations[] }`. Audits `RAG_QUERY` without question text; invisible `contract_id` returns `404 CONTRACT_NOT_FOUND` + `PERMISSION_DENIED`. |
 
 ## 9. CC-11 Northstar Assistant endpoint
 
 | Method | Path | Role / Visibility | Notes |
 |---|---|---|---|
-| `POST` | `/api/v1/assistant/turn` | Signed-in (in-process services + SQL visibility + RLS) | Body `{ questions (1–6 strings, 1–500 chars), scope?: { type: "contract"|"supplier", id } }`. Routes via `GroqRouter` (with `RulesRouter` fallback) to 6 read-only tools or `refuse`. Audits `ASSISTANT_TURN` without question/answer text; invisible contract scope returns `404 CONTRACT_NOT_FOUND` + `PERMISSION_DENIED`. |
+| `POST` | `/api/v1/assistant/turn` | Signed-in (in-process services + SQL visibility + RLS) | Shares the per-user question budget with the other LLM endpoint (CC-14: 10/min, 200 per business day → `429 RATE_LIMITED`). Body `{ questions (1–6 strings, 1–500 chars), scope?: { type: "contract"|"supplier", id } }`. Routes via `GroqRouter` (with `RulesRouter` fallback) to 6 read-only tools or `refuse`. Audits `ASSISTANT_TURN` without question/answer text; invisible contract scope returns `404 CONTRACT_NOT_FOUND` + `PERMISSION_DENIED`. |
 | `GET` | `/api/v1/documents/{id}` | SQL visibility | Metadata, version history, audit trail; 404 if not visible |
 | `PATCH` | `/api/v1/documents/{id}` | M1/M4 (`If-Match`) | Update `title`, `description`, `expiry_date` |
 | `POST` | `/api/v1/documents/{id}/versions` | M1/M4 (`If-Match`, `Idempotency-Key`) | Upload new version; supersedes previous; triggers extraction |

@@ -7,9 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts.models import Contract, ContractVersion
 from app.core.enums import DocumentSourceKind, DocumentStatus, DocumentType
 from app.documents.models import Document, DocumentText, DocumentVersion
-from app.knowledge.embed import FakeEmbedder, get_embedder
+from app.knowledge.embed import get_embedder
 from app.knowledge.ingest import ingest_version
 from app.main import app
+from tests.fakes import FakeEmbedder
 
 
 async def _ingest_all_with_fake(db_session: AsyncSession) -> FakeEmbedder:

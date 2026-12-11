@@ -272,16 +272,6 @@ export const REQUIRED_COUNTRY_ERROR = "Country is mandatory.";
 export const INVALID_COUNTRY_ERROR =
   "Country must be a valid ISO 3166-1 alpha-2 code (for example, LU, DE, US).";
 
-export function validateCountryInput(rawInput: string): string | null {
-  if (!rawInput.trim()) {
-    return REQUIRED_COUNTRY_ERROR;
-  }
-  if (!resolveCountryCode(rawInput)) {
-    return INVALID_COUNTRY_ERROR;
-  }
-  return null;
-}
-
 export function formatCountryLabel(codeOrOption: string | CountryOption): string {
   if (typeof codeOrOption === "string") {
     const upper = codeOrOption.trim().toUpperCase();

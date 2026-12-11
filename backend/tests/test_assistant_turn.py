@@ -11,8 +11,9 @@ from app.assistant.router_groq import GroqRouter, get_assistant_router
 from app.contracts.models import Contract
 from app.core.audit import AuditEvent
 from app.core.enums import AuditAction
-from app.knowledge.embed import FakeEmbedder, get_embedder
+from app.knowledge.embed import get_embedder
 from app.main import app
+from tests.fakes import FakeEmbedder
 
 
 async def test_ac_22_11_turn_audits_without_question_or_answer_text(

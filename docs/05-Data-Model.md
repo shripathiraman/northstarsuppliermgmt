@@ -1,25 +1,35 @@
-# Data Model – Northstar Contract Workspace MVP1
+# Data Model – Northstar Contract Workspace
 
 PostgreSQL, schema `northstar`. All IDs are UUID (`gen_random_uuid()`). Timestamps are `timestamptz` (UTC); dates are
-`date`. Source of truth: the SQLAlchemy models in `backend/app/*/models.py` and `backend/app/core/concurrency.py`
-(`IdempotencyKey`), created by the Alembic migrations `0001`–`0008` in `backend/alembic/versions/`.
+`date`. Source of truth: the SQLAlchemy models in `backend/app/*/models.py`, `backend/app/core/audit.py`
+(`AuditEvent`) and `backend/app/core/concurrency.py` (`IdempotencyKey`), created by the Alembic migrations
+`0001`–`0019` in `backend/alembic/versions/`.
 
 ## Entity–relationship diagram
 
-Generated from `Base.metadata` (CC-02, 29 Nov 2026). Column types are SQLAlchemy type names; `"nullable"` marks
-optional columns. Regenerate it when a table or column changes.
+Drawn from `Base.metadata` at migration `0019` (CC-15, 5 Dec 2026). Column types are simplified; `"nullable"` marks
+optional columns. Long column lists are shortened to the keys and the columns that carry rules; the full lists are
+in the models. Regenerate it when a table or column changes.
 
 ```mermaid
 erDiagram
     users ||--o{ contracts : "owner_user_id"
-    users |o--o{ contracts : "next_action_owner_id"
-    users |o--o{ contracts : "created_by_user_id"
+    users |o--o{ contracts : "next_action_owner_id, created_by_user_id"
     suppliers ||--o{ contracts : "supplier_id"
     contracts ||--o{ contract_versions : "contract_id"
-    users ||--o{ contract_versions : "uploaded_by"
     contract_versions ||--|| contract_version_files : "version_id"
-    contracts ||--o{ contract_approvals : "contract_id"
-    users ||--o{ contract_approvals : "approver_user_id"
+    contracts ||--o{ review_cycles : "contract_id"
+    contract_versions |o--o{ review_cycles : "contract_version_id, baseline_version_id"
+    review_cycles ||--o{ review_steps : "cycle_id"
+    users ||--o{ review_steps : "reviewer_user_id, delegated_from_user_id"
+    review_cycles ||--o{ review_round_events : "cycle_id"
+    contracts |o--o{ documents : "contract_id (owner_type CONTRACT)"
+    suppliers |o--o{ documents : "supplier_id (owner_type SUPPLIER)"
+    documents ||--o{ document_versions : "document_id"
+    document_versions ||--|| document_files : "version_id"
+    contract_versions |o--o{ document_texts : "contract_version_id"
+    document_versions |o--o{ document_texts : "document_version_id"
+    document_texts ||--o{ document_chunks : "document_text_id"
     contracts |o--o{ audit_events : "contract_id"
     users ||--o{ audit_events : "actor_user_id"
     users ||--o{ idempotency_keys : "actor_user_id"
@@ -37,8 +47,6 @@ erDiagram
         string password_hash
         boolean active
         integer version
-        datetime created_at
-        datetime updated_at
     }
     suppliers {
         uuid id PK
@@ -47,20 +55,20 @@ erDiagram
         char country
         string category
         string erp_reference UK "nullable"
-        string contact_name "nullable"
-        string contact_email "nullable"
-        enum status
+        enum status "ONBOARDING | ACTIVE | BLOCKED | INACTIVE"
+        enum risk_rating "nullable"
+        string status_reason "nullable"
+        uuid status_changed_by FK "nullable"
         integer version
-        datetime created_at
-        datetime updated_at
     }
     contracts {
         uuid id PK
         string contract_ref UK
         string title
-        uuid supplier_id FK
+        uuid supplier_id FK "indexed (0019)"
         uuid owner_user_id FK
         enum contract_type
+        enum category
         enum status
         date start_date
         date effective_date "nullable"
@@ -69,16 +77,12 @@ erDiagram
         date notice_deadline "generated"
         numeric value "nullable"
         char currency "nullable"
-        string next_action_text "nullable"
+        string uplift "nullable"
+        boolean auto_renewal
         uuid next_action_owner_id FK "nullable"
-        date next_action_due "nullable"
-        enum category "nullable"
-        string source_reference "nullable"
         boolean confidential
         uuid created_by_user_id FK "nullable"
         integer version
-        datetime created_at
-        datetime updated_at
     }
     contract_versions {
         uuid id PK
@@ -87,32 +91,97 @@ erDiagram
         enum version_status
         boolean is_signed
         string file_name
-        string mime_type
-        biginteger size_bytes
         char sha256
-        string note "nullable"
         uuid uploaded_by FK
-        datetime uploaded_at
+        enum extraction_status
+        enum ingest_status
     }
     contract_version_files {
         uuid version_id PK,FK
-        largebinary content
-        datetime created_at
+        bytea content
     }
-    contract_approvals {
+    review_cycles {
         uuid id PK
         uuid contract_id FK
-        uuid approver_user_id FK
-        enum approver_role
+        enum purpose "INITIAL_APPROVAL | AMENDMENT | RENEWAL"
+        enum status
+        integer round_no
+        uuid contract_version_id FK "nullable"
+        uuid baseline_version_id FK "nullable"
+        numeric proposed_value "nullable"
+        enum renewal_decision "nullable"
+        date new_expiry_date "nullable"
+        datetime notice_sent_at "nullable"
+        integer version
+    }
+    review_steps {
+        uuid id PK
+        uuid cycle_id FK
+        enum role
         integer sequence
         enum status
+        uuid reviewer_user_id FK
         date due_date "nullable"
-        datetime created_at
-        datetime updated_at
+        jsonb checklist
+        enum decision "nullable"
+        uuid delegated_from_user_id FK "nullable"
+    }
+    review_round_events {
+        uuid id PK
+        uuid cycle_id FK
+        integer round_no
+        string event_type
+        uuid actor_user_id FK "nullable"
+        jsonb payload
+    }
+    documents {
+        uuid id PK
+        enum owner_type "CONTRACT | SUPPLIER | LIBRARY"
+        uuid contract_id FK "nullable"
+        uuid supplier_id FK "nullable"
+        enum doc_type
+        string title
+        date expiry_date "nullable"
+        enum status "ACTIVE | ARCHIVED"
+        integer current_version_no
+        integer version
+    }
+    document_versions {
+        uuid id PK
+        uuid document_id FK
+        integer version_no
+        string file_name
+        char sha256
+        uuid uploaded_by FK
+        enum extraction_status
+        enum ingest_status
+    }
+    document_files {
+        uuid version_id PK,FK
+        bytea content
+    }
+    document_texts {
+        uuid id PK
+        enum source_kind "CONTRACT_VERSION | DOCUMENT_VERSION"
+        uuid contract_version_id FK "nullable"
+        uuid document_version_id FK "nullable"
+        integer page_no "nullable"
+        string section "nullable"
+        text text
+    }
+    document_chunks {
+        uuid id PK
+        uuid document_text_id FK
+        enum source_kind
+        string chunk_strategy
+        integer chunk_index
+        text text
+        vector embedding "384 dims, nullable"
+        string embedding_model "nullable"
     }
     audit_events {
         uuid id PK
-        string entity_type
+        string entity_type "indexed with entity_id (0019)"
         uuid entity_id
         uuid contract_id FK "nullable"
         enum action
@@ -127,70 +196,29 @@ erDiagram
         string path
         string idempotency_key
         char request_hash
-        integer status_code
-        jsonb response_body
-        datetime created_at
-        datetime expires_at
+        datetime expires_at "purged daily (CC-14)"
     }
     notifications {
         uuid id PK
         uuid user_id FK
         uuid contract_id FK "nullable"
         string event_type
-        string title
-        string body
         string dedupe_key
         datetime read_at "nullable"
-        integer version
-        datetime created_at
     }
     email_log {
         uuid id PK
         uuid to_user_id FK
-        string to_email
         string subject
-        string body_preview
         uuid contract_id FK "nullable"
         string event_type
-        string status
+        string status "SIMULATED"
         string dedupe_key
-        datetime created_at
-    }
-    renewal_cases {
-        uuid id PK
-        uuid contract_id FK
-        string status "OPEN | IN_REVIEW | DECIDED | CANCELLED"
-        uuid started_by FK
-        datetime started_at
-        text reason
-        string recommendation "nullable"
-        text recommendation_reason "nullable"
-        uuid recommended_by FK "nullable"
-        datetime recommended_at "nullable"
-        string decision "nullable"
-        text decision_reason "nullable"
-        uuid decided_by FK "nullable"
-        datetime decided_at "nullable"
-        date new_expiry_date "nullable"
-        integer new_notice_period_days "nullable"
-        datetime notice_sent_at "nullable"
-        string notice_method "nullable"
-        string notice_reference "nullable"
-        boolean notice_on_time "nullable"
-        integer version
-    }
-    renewal_reviews {
-        uuid id PK
-        uuid renewal_case_id FK
-        uuid reviewer_user_id FK
-        approver_role reviewer_role
-        integer sequence
-        approval_status status
-        text decision_reason "nullable"
-        uuid contract_version_id FK "nullable"
-        datetime decided_at "nullable"
     }
 ```
+
+`contract_ref_counters` (migration `0012`, no ORM model) holds one row per year and gives gapless `NS-YYYY-nnnn`
+references.
 
 ### Columns added after the initial schema
 
@@ -205,24 +233,39 @@ erDiagram
 | `renewal_cases.resubmit_note`, `proposed_value`, `proposed_currency`, `proposed_expiry_date`, `proposed_notice_period_days`, `returned_at_version_no` | `0011_renewal_amendment_terms` | Proposed amendment terms & version tracking on renewal resubmit (CC-04) |
 | `renewal_reviews.due_date`, `renewal_cases.resubmit_count`, `last_return_reasons`; table `contract_ref_counters`; `RENEWAL_ESCALATED` | `0012_renewal_controls_and_ref_counter` | Reviewer due dates, resubmit controls, escalation event/audit, and gapless `NS-YYYY-nnnn` ref counter |
 | Tables `review_cycles`, `review_steps`, `review_round_events`; `contracts.uplift`, `contracts.auto_renewal`; backfill `contract_approvals` & `renewal_cases`/`renewal_reviews`; drop legacy tables | `0013_unified_review_cycles` | Unified `ReviewCycle` workflow across initial approval, amendment, and renewal ([ADR-0012](adr/0012-unified-review-cycle.md), CC-06) |
+| Supplier `status` values `ONBOARDING`, `BLOCKED`; `suppliers.risk_rating`, `risk_note`, `status_reason`, `status_changed_at`, `status_changed_by`; `CONTRACTS_EXPORTED` | `0014_supplier_lifecycle_and_risk` | Supplier lifecycle and risk ([ADR-0013](adr/0013-supplier-lifecycle-and-blocking-rules.md), CC-07) |
+| Tables `documents`, `document_versions`, `document_files`, `document_texts`; `contract_versions.extraction_status`, `extraction_error` | `0015_documents_and_text_extraction` | Document management and text extraction ([ADR-0014](adr/0014-document-model-visibility-and-archive.md), CC-08) |
+| Table `document_chunks` (`vector(384)` when `pgvector` is installed); `ingest_status`, `ingest_error` on both version tables | `0016_document_chunks_and_rag` | RAG chunks and embeddings ([ADR-0015](adr/0015-rag-retrieval-versions-and-citations.md), CC-10) |
+| `FORCE ROW LEVEL SECURITY` on `document_chunks`, function `can_read_document_chunk` | `0017_document_chunks_rls` | Database-level visibility for RAG ([ADR-0016](adr/0016-document-chunks-row-level-security.md)) |
+| Audit action `ASSISTANT_TURN` | `0018_assistant_turn_audit` | Assistant turns are audited ([ADR-0018](adr/0018-in-app-assistant-read-only-tools-and-routing.md), CC-11) |
+| Indexes `ix_contracts_supplier_id`, `ix_audit_events_entity` (`entity_type, entity_id, occurred_at DESC`), built `CONCURRENTLY` | `0019_contract_supplier_and_audit_entity_indexes` | Supplier filters, Supplier 360, visibility joins and entity activity feeds (CC-15) |
 
 ## Enumerations
 
 | Enum (Python) | Values |
 |---|---|
 | `UserRole` | PROCUREMENT, LEGAL, FINANCE, SECURITY, BUSINESS_OWNER, ADMIN |
-| `SupplierStatus` | ACTIVE, INACTIVE |
+| `ApproverRole` (review step role) | PROCUREMENT, LEGAL, FINANCE, SECURITY |
+| `SupplierStatus` | ONBOARDING, ACTIVE, BLOCKED, INACTIVE ([ADR-0013](adr/0013-supplier-lifecycle-and-blocking-rules.md)) |
+| `SupplierRisk` | LOW, MEDIUM, HIGH |
 | `ContractStatus` | DRAFT, IN_REVIEW, APPROVED, SIGNED, ACTIVE, TERMINATED (Expired is **derived**: `expiry_date < today`) |
 | `ContractType` | SERVICES, LICENCE, SLA, SUPPLY, OTHER |
 | `ContractCategory` | IT_SERVICES, SOFTWARE, CLOUD_HOSTING, FACILITIES, CONSULTING, LOGISTICS, PRINTING, EQUIPMENT, OTHER (required on create; cannot be cleared) |
 | `VersionStatus` | DRAFT, APPROVED, SUPERSEDED |
-| `ApproverRole` | PROCUREMENT, LEGAL, FINANCE, SECURITY |
 | `ReviewCyclePurpose` | INITIAL_APPROVAL, AMENDMENT, RENEWAL |
 | `ReviewCycleStatus` | OPEN, IN_REVIEW, APPROVED, RETURNED, REJECTED |
 | `ReviewStepStatus` | PENDING, IN_REVIEW, APPROVED, RETURNED, REJECTED, SKIPPED |
 | `ReviewStepDecision` | APPROVE, RETURN, REJECT |
 | `ReviewDecisionCategory` | PRICING, LEGAL_TERMS, SECURITY_COMPLIANCE, MISSING_INFORMATION, OTHER |
-| `AuditAction` | SUPPLIER_CREATED, SUPPLIER_UPDATED, CONTRACT_CREATED, CONTRACT_UPDATED, VERSION_UPLOADED, APPROVERS_ASSIGNED, DOCUMENT_VIEWED, LOGIN, USER_CREATED, USER_UPDATED, PERMISSION_DENIED, APPROVAL_DECIDED, VERSION_APPROVED, SIGNED_COPY_UPLOADED, REMINDERS_RUN, NOTIFICATION_READ, REVIEW_CYCLE_CREATED, REVIEW_CYCLE_SUBMITTED, REVIEW_STEP_DECIDED, REVIEW_STEP_DELEGATED, REVIEW_CYCLE_RESUBMITTED, REVIEW_RENEWAL_DECIDED, REVIEW_NOTICE_RECORDED |
+| `RenewalDecision` | RENEW, RENEGOTIATE, TERMINATE |
+| `NoticeMethod` | EMAIL, LETTER, PORTAL |
+| `DocumentOwnerType` | CONTRACT, SUPPLIER, LIBRARY |
+| `DocumentType` | Contract: SOW, NDA, ANNEX, AMENDMENT_LETTER, CORRESPONDENCE, OTHER_CONTRACT · Supplier: ISO_CERTIFICATE, INSURANCE_CERTIFICATE, DATA_PROCESSING_AGREEMENT, FINANCIAL_STATEMENT, COMPANY_REGISTRATION, OTHER_SUPPLIER · Library: POLICY, CLAUSE_TEMPLATE, CONTRACT_TEMPLATE, DELEGATION_MATRIX |
+| `DocumentStatus` | ACTIVE, ARCHIVED |
+| `ExtractionStatus` | PENDING, EXTRACTED, NO_TEXT, FAILED |
+| `DocumentSourceKind` | CONTRACT_VERSION, DOCUMENT_VERSION |
+| `IngestStatus` | PENDING, INDEXED, FAILED, SKIPPED |
+| `AuditAction` | Suppliers: SUPPLIER_CREATED, SUPPLIER_UPDATED, SUPPLIER_STATUS_CHANGED, SUPPLIER_RISK_UPDATED · Contracts: CONTRACT_CREATED, CONTRACT_UPDATED, CONTRACTS_EXPORTED, VERSION_UPLOADED, VERSION_APPROVED, SIGNED_COPY_UPLOADED, DOCUMENT_VIEWED · Reviews: REVIEW_CYCLE_CREATED, REVIEW_CYCLE_SUBMITTED, REVIEW_STEP_DECIDED, REVIEW_STEP_DELEGATED, REVIEW_CYCLE_RESUBMITTED, REVIEW_RENEWAL_DECIDED, REVIEW_NOTICE_RECORDED · Documents: DOCUMENT_CREATED, DOCUMENT_VERSION_UPLOADED, DOCUMENT_UPDATED, DOCUMENT_ARCHIVED, DOCUMENT_SEARCHED, TEXT_EXTRACTED · AI: RAG_QUERY, MCP_ACTION_CONFIRMED, ASSISTANT_TURN · Users and system: LOGIN, USER_CREATED, USER_UPDATED, PERMISSION_DENIED, REMINDERS_RUN, NOTIFICATION_READ · Legacy, kept in the database enum for old rows (no longer written): APPROVERS_ASSIGNED, APPROVAL_DECIDED, RENEWAL_STARTED, RENEWAL_REVIEWERS_ASSIGNED, RENEWAL_REVIEW_DECIDED, RENEWAL_RESUBMITTED, RENEWAL_RECOMMENDED, RENEWAL_DECIDED, RENEWAL_NOTICE_RECORDED, RENEWAL_ESCALATED, RENEWAL_CANCELLED |
 | Notification `event_type` (VARCHAR + CHECK) | APPROVAL_ASSIGNED, CONTRACT_RETURNED, NOTICE_REMINDER_90, NOTICE_REMINDER_60, NOTICE_REMINDER_30, ESCALATION, RENEWAL_STARTED, RENEWAL_REVIEWERS_ASSIGNED, RENEWAL_RETURNED, RENEWAL_RESUBMITTED, RENEWAL_DECIDED, RENEWAL_NOTICE_RECORDED, RENEWAL_ESCALATED, REVIEW_CYCLE_SUBMITTED, REVIEW_DUE_SOON, REVIEW_STEP_DECIDED, REVIEW_STEP_DELEGATED, REVIEW_ESCALATED |
 | `email_log.status` (VARCHAR + CHECK) | SIMULATED (only value in V1; real delivery statuses arrive with SMTP in V2) |
 
@@ -237,7 +280,8 @@ erDiagram
 - `review_steps`: `UNIQUE (cycle_id, reviewer_user_id)` and `UNIQUE (cycle_id, sequence)`; stores `due_date`, `checklist` (`JSONB`), `decision_category`, `decision_reason`, `owner_response`, `delegated_from_user_id`, `delegated_at`. Self-approval (BR-11) and Admin decisions (`403 ADMIN_CANNOT_APPROVE`) are enforced in `backend/app/reviews/service.py`.
 - `review_round_events`: immutable round-by-round history (`cycle_id`, `round_no`, `event_type`, `actor_user_id`, `step_id`, `role`, `decision`, `decision_category`, `reason`, `owner_response`, `version_no`, `payload`).
 - `suppliers`: `UNIQUE (lower(name), country)` and `UNIQUE (erp_reference)`.
-- `idempotency_keys`: `UNIQUE (actor_user_id, method, path, idempotency_key)`; index on `expires_at` (24 h TTL).
+- `idempotency_keys`: `UNIQUE (actor_user_id, method, path, idempotency_key)`; index on `expires_at` (24 h TTL); expired rows are deleted by the daily job (CC-14).
+- `contracts.supplier_id` and `audit_events (entity_type, entity_id, occurred_at DESC)` are indexed since `0019` (PostgreSQL does not index foreign keys by itself).
 - `audit_events`: append-only via trigger `trg_audit_events_append_only` (`BEFORE UPDATE OR DELETE`) and `northstar_app` role grants (`INSERT`/`SELECT` only).
 - `notifications`: `UNIQUE (user_id, dedupe_key)`; index `(user_id, created_at DESC)`; `northstar_app` has `SELECT`/`INSERT`/`UPDATE` (mark read). `email_log`: `UNIQUE (to_user_id, dedupe_key)`; indexes `(created_at DESC)` and `(to_user_id, created_at DESC)`; append-only for `northstar_app` (`SELECT`/`INSERT`). Inserts use `ON CONFLICT DO NOTHING`, so reminder runs are idempotent.
 
@@ -304,18 +348,20 @@ All seed users share the password set in `SEED_USER_PASSWORD` in `backend/.env` 
 
 ### Suppliers
 
-All seed suppliers have an ERP reference that exists in `backend/data/erp_suppliers.json`, so all are verified.
-The next generated code is `SUP-0008`.
+All seed suppliers except SUP-0009 have an ERP reference that exists in `backend/data/erp_suppliers.json`.
+SUP-0008 is added by the C8 step of the seed. The next generated code is `SUP-0010`.
 
-| Code | Name | Country | Category | ERP reference |
-|---|---|---|---|---|
-| SUP-0001 | Apex IT Services | LU | IT Services | ERP-VEND-10421 |
-| SUP-0002 | Orbit Logistics | BE | Logistics | ERP-VEND-10422 |
-| SUP-0003 | Vertex Software | DE | Software | ERP-VEND-10423 |
-| SUP-0004 | Northwind Cloud | FR | Cloud Hosting | ERP-VEND-10424 |
-| SUP-0005 | Meridian Facilities | LU | Facilities | ERP-VEND-10425 |
-| SUP-0006 | Helix Print | LU | Printing | ERP-VEND-10426 |
-| SUP-0007 | Lexis Partners LLP | LU | Legal Advisory | ERP-VEND-10427 |
+| Code | Name | Country | Category | ERP reference | Status | Risk |
+|---|---|---|---|---|---|---|
+| SUP-0001 | Apex IT Services | LU | IT Services | ERP-VEND-10421 | ACTIVE | LOW |
+| SUP-0002 | Orbit Logistics | BE | Logistics | ERP-VEND-10422 | ACTIVE | MEDIUM |
+| SUP-0003 | Vertex Software | DE | Software | ERP-VEND-10423 | ACTIVE | LOW |
+| SUP-0004 | Northwind Cloud | FR | Cloud Hosting | ERP-VEND-10424 | ACTIVE | MEDIUM |
+| SUP-0005 | Meridian Facilities | LU | Facilities | ERP-VEND-10425 | **BLOCKED** | HIGH |
+| SUP-0006 | Helix Print | LU | Printing | ERP-VEND-10426 | ACTIVE | LOW |
+| SUP-0007 | Lexis Partners LLP | LU | Legal Advisory | ERP-VEND-10427 | ACTIVE | – |
+| SUP-0008 | Apex IT Services Ltd | IE | IT Services | ERP-VEND-10428 | ACTIVE | – |
+| SUP-0009 | Vanguard Consulting | LU | Consulting | – (unverified) | **ONBOARDING** | – |
 
 ### Contracts
 
@@ -345,17 +391,21 @@ The next generated reference is `NS-2026-0008`.
 | C7 | Legal partner review of advisory scope | Nina Patel | 15 Dec 2026 |
 | C8 | Renewal decision due before notice deadline | Kavya Rao | 2 Dec 2026 |
 
-### Approvals
+### Review cycles
 
-| Contract | Procurement (Meera) | Legal | Finance (Sofia) | Security (Lucas) |
-|---|---|---|---|---|
-| C1 | DONE | IN_REVIEW (Daniel) | PENDING | – |
-| C2 | PENDING | PENDING (Daniel) | – | – |
-| C3 | PENDING | – | – | PENDING |
-| C4 | DONE | – | PENDING | – |
-| C5 | DONE | – | DONE | – |
-| C6 | – | – | – | – |
-| C7 | – | PENDING (Nina) | – | – |
+One cycle per contract, submitted 19 Nov 2026. Steps run in sequence; the reviewer is named in brackets, with the
+due date for open steps.
+
+| Contract | Purpose | Cycle | Step 1 | Step 2 | Step 3 | Step 4 |
+|---|---|---|---|---|---|---|
+| C1 | INITIAL_APPROVAL | IN_REVIEW | Procurement (Meera) APPROVED | Legal (Daniel) IN_REVIEW, 10 Dec | Finance (Sofia) PENDING, 15 Dec | – |
+| C2 | AMENDMENT | IN_REVIEW | Procurement (Meera) IN_REVIEW, 3 Dec | Legal (Daniel) PENDING, 8 Dec | – | – |
+| C3 | INITIAL_APPROVAL | IN_REVIEW | Procurement (Meera) IN_REVIEW, 18 Dec | Security (Lucas) PENDING, 10 Jan | – | – |
+| C4 | INITIAL_APPROVAL | IN_REVIEW | Procurement (Meera) APPROVED | Finance (Sofia) IN_REVIEW, 20 Dec | – | – |
+| C5 | INITIAL_APPROVAL | APPROVED | Procurement (Meera) APPROVED | Legal (Nina) APPROVED | Finance (Sofia) APPROVED | – |
+| C6 | – | – | – | – | – | – |
+| C7 | INITIAL_APPROVAL | IN_REVIEW | Legal (Nina) IN_REVIEW, 15 Dec | – | – | – |
+| C8 | INITIAL_APPROVAL | APPROVED | Procurement (Meera) APPROVED | Legal (Daniel) APPROVED | Finance (Sofia) APPROVED | Security (Lucas) APPROVED |
 
 ### Versions
 

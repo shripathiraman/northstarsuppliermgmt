@@ -16,7 +16,7 @@
 > **fastapi-best-practices** for every backend change, and **ui-ux-pro-max** for every UI change.
 > Do **not** run `/ship` – deployment is out of scope.
 
-> **Status:** Draft – awaiting product owner approval (decisions S1–S8 in §3; S1–S4 confirmed 1 Dec 2026, S5–S8 proposed)
+> **Status:** Built (1 Dec 2026) – all tasks T0–T8 committed (§0). Decisions S1–S4 confirmed 1 Dec 2026; S5–S8 were built as proposed and recorded in [ADR-0013](../adr/0013-supplier-lifecycle-and-blocking-rules.md). Status corrected from "Draft" in CC-15.
 >
 > **Follows:** `CLAUDE.md` workflow (`spec-driven-development` → `planning-and-task-breakdown` → `incremental-implementation` + `test-driven-development`; `api-and-interface-design` and `fastapi-best-practices` for backend; `security-and-hardening` for visibility of supplier aggregates and CSV export; `frontend-ui-engineering`, `ui-ux-pro-max`, and `accessibility-engineering` for UI).
 > **First commit:** commit this approved spec file before starting T0.

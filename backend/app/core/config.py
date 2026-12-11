@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -27,6 +28,17 @@ class CoreSettings(BaseSettings):
     northstar_app_password: str = ""
     db_schema: str = "northstar"
     seed_user_password: str = ""
+
+    # Runtime (CC-14)
+    app_env: Literal["development", "test", "production"] = "development"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    log_level: str = "INFO"
+    log_format: Literal["text", "json"] = "text"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """CORS_ORIGINS as a list (comma-separated, blanks ignored)."""
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
 
 @lru_cache

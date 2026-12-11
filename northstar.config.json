@@ -3,7 +3,7 @@
     "backend": {
       "name": "backend",
       "cwd": "backend",
-      "command": "..\\.venv\\Scripts\\uvicorn.exe",
+      "command": "{venv}uvicorn",
       "args": [
         "app.main:app",
         "--reload",

@@ -55,7 +55,7 @@ async def test_admin_users_requires_auth_and_admin_role(client, db_session, auth
         assert r_patch.status_code == 403
 
     # Existing active-user lookup endpoint remains accessible to non-admins
-    r_lookup = await client.get("/api/v1/users", headers=auth_headers("meera.iyer@northstar.test"))
+    r_lookup = await client.get("/api/v1/users/lookup", headers=auth_headers("meera.iyer@northstar.test"))
     assert r_lookup.status_code == 200
 
 
@@ -132,7 +132,7 @@ async def test_admin_create_search_filter_and_duplicate_email(client, db_session
     assert inactive_user["active"] is False
     assert inactive_user["department"] is None
 
-    # Inactive user cannot sign in and is excluded from GET /api/v1/users lookup
+    # Inactive user cannot sign in and is excluded from GET /api/v1/users/lookup
     assert (
         (await client.post(
             "/api/v1/auth/login",
@@ -140,11 +140,12 @@ async def test_admin_create_search_filter_and_duplicate_email(client, db_session
         )).status_code
         == 401
     )
-    lookup_emails = {
-        u["email"] for u in (await client.get("/api/v1/users", headers=admin_hdr)).json()
+    lookup_names = {
+        u["full_name"]
+        for u in (await client.get("/api/v1/users/lookup", headers=admin_hdr)).json()
     }
-    assert "priya.nair@northstar.test" in lookup_emails
-    assert "liam.carter@northstar.test" not in lookup_emails
+    assert "Priya Nair" in lookup_names
+    assert "Liam Carter" not in lookup_names
 
     # Search by name / department / email + filters
     r_q = await client.get("/api/v1/admin/users?q=FP%26A&role=FINANCE&active=true", headers=admin_hdr)
@@ -418,3 +419,26 @@ async def test_email_format_validation_across_endpoints(client, auth_headers):
     )
     assert r_user_patch_bad.status_code == 422
     assert r_user_patch_bad.json()["error"]["details"][0]["field"] == "email"
+
+
+async def test_ac_11_16_user_lookup_returns_active_users_without_email(client, auth_headers):
+    hdr = auth_headers("meera.iyer@northstar.test")
+    r = await client.get("/api/v1/users/lookup", headers=hdr)
+    assert r.status_code == 200
+    users = r.json()
+    assert users, "seeded active users expected"
+    for u in users:
+        assert set(u) == {"id", "full_name", "role", "department"}
+    names = [u["full_name"] for u in users]
+    assert names == sorted(names)
+
+    r_legal = await client.get("/api/v1/users/lookup?role=LEGAL", headers=hdr)
+    assert r_legal.status_code == 200
+    assert r_legal.json()
+    assert {u["role"] for u in r_legal.json()} == {UserRole.LEGAL.value}
+
+
+async def test_ac_11_17_old_users_path_is_gone_and_lookup_needs_a_token(client, auth_headers):
+    hdr = auth_headers("meera.iyer@northstar.test")
+    assert (await client.get("/api/v1/users", headers=hdr)).status_code == 404
+    assert (await client.get("/api/v1/users/lookup")).status_code == 401

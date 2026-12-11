@@ -21,3 +21,6 @@ frontend/.vite/
 
 tasks/
 backend/.cache/
+
+# Build output
+frontend/tsconfig.tsbuildinfo

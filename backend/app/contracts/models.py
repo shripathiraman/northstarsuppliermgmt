@@ -57,6 +57,7 @@ class Contract(Base):
         Index("ix_contracts_notice_deadline", "notice_deadline"),
         Index("ix_contracts_owner_user_id", "owner_user_id"),
         Index("ix_contracts_created_by_user_id", "created_by_user_id"),
+        Index("ix_contracts_supplier_id", "supplier_id"),
         Index(
             "ix_contracts_title_trgm",
             "title",

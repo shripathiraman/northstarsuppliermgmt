@@ -1,0 +1,85 @@
+# CC-14 T10: the whole stack on any machine with Docker.
+#   cp .env.docker.example .env     # then set the passwords and the JWT secret
+#   docker compose up --build       # open http://localhost:8080
+# Only the web container publishes a port; the API and database stay on the compose network.
+
+x-backend-env: &backend-env
+  ADMIN_DATABASE_URL: postgresql+psycopg://northstar_admin:${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}@db:5432/northstar
+  DATABASE_URL: postgresql+psycopg://northstar_app:${NORTHSTAR_APP_PASSWORD:?set NORTHSTAR_APP_PASSWORD in .env}@db:5432/northstar
+  NORTHSTAR_APP_PASSWORD: ${NORTHSTAR_APP_PASSWORD}
+  DB_SCHEMA: northstar
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY in .env (32+ characters)}
+  SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:-}
+  VISIBILITY_MODE: SCOPED
+  APP_ENV: ${APP_ENV:-production}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_FORMAT: json
+  ANSWER_PROVIDER: ${ANSWER_PROVIDER:-extractive}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  ERP_MOCK_FAIL: ${ERP_MOCK_FAIL:-false}
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: northstar_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      POSTGRES_DB: northstar
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U northstar_admin -d northstar"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build: ./backend
+    environment:
+      <<: *backend-env
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+    command:
+      - sh
+      - -c
+      - alembic upgrade head && if [ "$$SEED_DEMO_DATA" = "true" ]; then python seed.py; fi
+    volumes:
+      - fastembed-cache:/app/.cache/fastembed
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: ./backend
+    environment:
+      <<: *backend-env
+      SCHEDULER_ENABLED: "true"
+      SCHEDULER_RUN_AT: ${SCHEDULER_RUN_AT:-06:00}
+      SCHEDULER_ACTOR_EMAIL: ${SCHEDULER_ACTOR_EMAIL:-admin@northstar.test}
+    volumes:
+      - fastembed-cache:/app/.cache/fastembed
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  fastembed-cache:

@@ -9,9 +9,10 @@ from app.contracts.models import ContractVersion
 from app.core.enums import DocumentSourceKind
 from app.documents.models import DocumentVersion
 from app.knowledge.config import get_knowledge_settings
-from app.knowledge.embed import Embedder, FakeEmbedder, FastEmbedEmbedder, get_embedder
+from app.knowledge.embed import Embedder, FastEmbedEmbedder, get_embedder
 from app.knowledge.ingest import ingest_version
 from app.main import app
+from tests.fakes import FakeEmbedder
 
 GOLDEN_SET: list[tuple[str, str, str]] = [
     ("meera.iyer@northstar.test", "What is the notice period for Apex Support Renewal?", "NS-2026-0001"),

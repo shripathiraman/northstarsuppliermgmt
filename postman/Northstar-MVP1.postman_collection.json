@@ -11,6 +11,10 @@
       "value": "http://127.0.0.1:8000/api/v1"
     },
     {
+      "key": "rootUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
       "key": "seedPassword",
       "value": "Northstar#2026"
     },
@@ -1790,6 +1794,35 @@
               "raw": "{\n  \"reason\": \"Superseded by updated policy\"\n}"
             },
             "url": "{{baseUrl}}/documents/{{document_id}}/archive"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health (CC-14)",
+      "item": [
+        {
+          "name": "Readiness (database reachable)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ready with security headers and a request id', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('ready');",
+                  "  pm.expect(pm.response.headers.get('X-Request-ID')).to.be.a('string');",
+                  "  pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{rootUrl}}/health/ready"
           }
         }
       ]

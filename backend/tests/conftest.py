@@ -19,11 +19,20 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from app.auth.security import create_access_token
 from app.core.config import get_core_settings
 from app.core.database import get_db
+from app.core.rate_limit import get_rate_limiter
 from app.main import app
 from app.users.models import User
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limits():
+    """CC-14: rate-limit counters are process-wide; start every test with none."""
+    get_rate_limiter().reset()
+    yield
+    get_rate_limiter().reset()
 
 
 @pytest.fixture(autouse=True)

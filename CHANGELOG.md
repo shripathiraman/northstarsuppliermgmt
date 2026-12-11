@@ -4,6 +4,53 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet,
 so each entry is named after the change set (spec or review item) and dated from `git log`.
 
+## [Unreleased] – CC-15 Audit Phase 2 cleanup – 2026-12-05
+
+Spec: [docs/specs/CC-15-audit-phase2-cleanup.md](docs/specs/CC-15-audit-phase2-cleanup.md) · Source: [docs/Northstar CLM – Repository Audit (5 Dec 2026).md](docs/Northstar%20CLM%20%E2%80%93%20Repository%20Audit%20%285%20Dec%202026%29.md)
+
+### Added
+- Migration `0019`: indexes `ix_contracts_supplier_id` and `ix_audit_events_entity`, built `CONCURRENTLY` (`AC-24.21`).
+- OpenAPI declares the `ErrorResponse` envelope on every operation (`core/openapi_errors.py`, `AC-24.22`).
+- Spec index in `docs/specs/README.md`; flows F15–F18 (supplier lifecycle, RAG/MCP, assistant turn, daily job); US-13 to US-24 index in `02`.
+
+### Changed
+- **Breaking:** `GET /users` is now `GET /users/lookup` and returns `{id, full_name, role, department}` without email; the delegate picker shows the department (`AC-11.16`, `11.17`).
+- PRD (v2.0), data model, solution design, README intro, docs and ADR indexes describe the system at CC-15; ADR-0013 renamed to `0013-supplier-lifecycle-and-blocking-rules.md`; CC-07 status Built.
+- `docs/10`: a simulated e-signature step is planned (own spec after CC-17).
+- `FakeEmbedder` moved from `app/knowledge/embed.py` to `backend/tests/fakes.py`.
+
+### Removed
+- Frontend: `AskPanel` and `AskNorthstar.test.tsx` (replaced by the assistant in CC-11; AC-20.1/20.3 UI half now under US-22), `queryKnowledge`, `RagQueryRequest`, `fetchReviewCycle`, `validateCountryInput`, `formatApproverRole`, `getInitials`, `resolveViewFromPath`.
+- Backend: `ApprovalStatus`, `AssignableApprovalStatus`, `RenewalCaseStatus` (tables dropped in `0013`), `users.service.get_user`.
+- CC-04 moved to `docs/archive/specs/`.
+
+## [Unreleased] – CC-14 Production hardening (audit Phase 1) – 2026-12-05
+
+Spec: [docs/specs/CC-14-production-hardening.md](docs/specs/CC-14-production-hardening.md) · [ADR-0020](docs/adr/0020-operational-hardening.md) · Runbook: [docs/11-Environment-and-Runbook.md](docs/11-Environment-and-Runbook.md).
+
+### Added
+- CI (`.github/workflows/ci.yml`): ruff, clean-database migrate + seed + pytest, OpenAPI drift check, typecheck, lint, vitest, build, and a gitleaks scan of the full history.
+- Docker: `backend/Dockerfile`, `frontend/Dockerfile` (nginx with the SPA CSP, same-origin API proxy), `docker-compose.yml` (db, migrate, api, web on :8080), `.env.docker.example`.
+- Daily job for reminders and expired idempotency-key purge: in-process scheduler (`SCHEDULER_ENABLED`, `SCHEDULER_RUN_AT`, `SCHEDULER_ACTOR_EMAIL`) under a Postgres advisory lock, catch-up after downtime, CLI `python -m app.jobs.daily` (`AC-24.14`–`24.17`).
+- `GET /health/ready` (database ping, 503 when down) (`AC-24.6`, `24.7`).
+- `X-Request-ID` on every response and in every log line; `LOG_FORMAT=json` (`AC-24.4`, `24.5`).
+- `429 RATE_LIMITED` with `Retry-After`: sign-in 5/min per email and per client IP; `/assistant/turn` + `/rag/query` 10/min and 200 per business day per user (`AC-24.8`–`24.13`).
+- Security headers on API responses; HSTS with `APP_ENV=production` (`AC-24.18`, `24.19`).
+- `.gitleaks.toml` (default rules + Groq, which the defaults miss), `.gitleaksignore`, `.pre-commit-config.yaml`.
+- `backend/requirements-dev.txt`; `docs/11-Environment-and-Runbook.md`; ADR-0020; US-24 (AC-24.1–24.20); Postman "Health (CC-14)" request.
+
+### Changed
+- CORS origins come from `CORS_ORIGINS`; the app refuses to start with a short or placeholder `JWT_SECRET_KEY`, placeholder passwords, or `*` origins in production (`AC-24.1`–`24.3`).
+- `requirements.txt` holds runtime packages only; test and lint tools moved to `requirements-dev.txt`.
+- `npm start` / `npm run backend` work on macOS and Linux (`{venv}` resolves to `.venv/bin` or `.venv\Scripts`).
+- RAG keyword scoring passes tokens through `escape_like` (`AC-24.20`).
+
+### Removed
+- `backend/uv.lock` (unused); `frontend/tsconfig.tsbuildinfo` is no longer tracked.
+
+### Security
+- Unhandled errors are logged with a stack trace and request ID (previously swallowed). Failed sign-ins go to the `app.security` log without the password; unknown emails cost one bcrypt check, so timing no longer reveals accounts.
+
 ## [Unreleased] – CC-13 Assistant demo fixes – 2026-12-05
 
 Spec: [docs/specs/CC-13-assistant-demo-fixes.md](docs/specs/CC-13-assistant-demo-fixes.md).
@@ -63,7 +110,7 @@ Spec: [docs/specs/CC-10-rag-and-mcp.md](docs/specs/CC-10-rag-and-mcp.md) · Deci
 
 ## [Unreleased] – CC-07 Contract Page, Findability, and Supplier 360 – 2026-12-01
 
-Spec: [docs/specs/CC-07-contract-page-and-supplier-360.md](docs/specs/CC-07-contract-page-and-supplier-360.md) · Decision: [ADR-0013](docs/adr/ADR-0013-supplier-lifecycle-and-blocking-rules.md) · Closes OD-4.
+Spec: [docs/specs/CC-07-contract-page-and-supplier-360.md](docs/specs/CC-07-contract-page-and-supplier-360.md) · Decision: [ADR-0013](docs/adr/0013-supplier-lifecycle-and-blocking-rules.md) · Closes OD-4.
 
 ### Added
 - Migration `0014_supplier_lifecycle_and_risk`: `ONBOARDING` and `BLOCKED` values on `supplier_status`, `supplier_risk` enum (`LOW`, `MEDIUM`, `HIGH`), `suppliers` risk/status-reason columns, and `SUPPLIER_STATUS_CHANGED`, `SUPPLIER_RISK_UPDATED`, `CONTRACTS_EXPORTED` audit actions; seed updated with `SUP-0005` `BLOCKED`, `SUP-0009` `ONBOARDING`, and S1–S6 risk ratings.
@@ -107,7 +154,7 @@ Spec: [docs/specs/CC-06-unified-review-cycle.md](docs/specs/CC-06-unified-review
 
 ## [Unreleased] – CC-04 renewal workflow and review UI – 2026-11-29
 
-Spec: [docs/specs/CC-04-renewal-workflow-and-review-ui.md](docs/specs/CC-04-renewal-workflow-and-review-ui.md) · Decision:
+Spec: [docs/archive/specs/CC-04-renewal-workflow-and-review-ui.md](docs/archive/specs/CC-04-renewal-workflow-and-review-ui.md) · Decision:
 [ADR-0011](docs/adr/0011-renewal-workflow-model.md) · Closes OD-3 (mandatory return reason).
 
 ### Added

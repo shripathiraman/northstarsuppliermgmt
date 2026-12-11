@@ -37,6 +37,7 @@ class AuditEvent(Base):
     __tablename__ = "audit_events"
     __table_args__ = (
         Index("ix_audit_events_contract_occurred", "contract_id", desc("occurred_at")),
+        Index("ix_audit_events_entity", "entity_type", "entity_id", desc("occurred_at")),
         {"schema": "northstar"},
     )
 

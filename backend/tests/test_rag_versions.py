@@ -7,9 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts.models import Contract, ContractVersion
 from app.core.enums import DocumentSourceKind
 from app.documents.models import DocumentText
-from app.knowledge.embed import FakeEmbedder, get_embedder
+from app.knowledge.embed import get_embedder
 from app.knowledge.ingest import ingest_version
 from app.main import app
+from tests.fakes import FakeEmbedder
 
 
 async def test_ac_20_k5_excludes_superseded_v2_and_cites_v3(
