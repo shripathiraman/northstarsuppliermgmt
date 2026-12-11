@@ -1,10 +1,14 @@
-# Staged advanced CodeQL setup. Keep manual-only while GitHub Default setup is
-# active; enable PR, push, and scheduled triggers after switching to Advanced.
+# Scan pull requests and pushes to main, plus weekly so new rules catch old code.
 # Uses the "security-and-quality" suite for security and code-quality findings.
 name: CodeQL
 
 on:
-  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"
 
 permissions:
   contents: read
