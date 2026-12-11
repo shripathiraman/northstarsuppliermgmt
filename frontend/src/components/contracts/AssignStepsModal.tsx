@@ -3,7 +3,7 @@ import { AlertTriangle, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import {
   assignReviewSteps,
-  fetchUsers,
+  fetchUserLookup,
   withRequestConcurrency,
   type ApproverRole,
   type ContractDetail,
@@ -40,7 +40,7 @@ export function AssignStepsModal({
   onSaved,
   onReload,
 }: AssignStepsModalProps) {
-  const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => fetchUsers() });
+  const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => fetchUserLookup() });
   const suggestedDueDate = readiness?.suggested_due_date ?? "";
   const requiredRoles = readiness?.required_roles ?? ["LEGAL"];
 
@@ -263,7 +263,7 @@ export function AssignStepsModal({
                   <input
                     id={`step-due-${row.key}`}
                     type="date"
-                    min={todayIso}
+                    min={row.due_date && row.due_date < todayIso ? row.due_date : todayIso}
                     value={row.due_date}
                     onChange={(e) => updateRow(row.key, { due_date: e.target.value })}
                     className="mt-1 h-9 w-full rounded-sm border border-(--color-border) bg-(--color-card) px-2 text-xs text-(--color-foreground)"
@@ -313,3 +313,4 @@ export function AssignStepsModal({
     </ModalShell>
   );
 }
+

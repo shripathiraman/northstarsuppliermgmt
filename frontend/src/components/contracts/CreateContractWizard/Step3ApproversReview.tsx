@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import type {
   ApproverRole,
   ContractDetail,
-  UserSummary,
+  UserLookup,
 } from "../../../api";
 import { formatUserRole } from "../../../utils/format";
 import {
@@ -19,7 +19,7 @@ interface Step3ApproversReviewProps {
   createdContract: ContractDetail;
   step3Error: string | null;
   approvers: ApproverRowDraft[];
-  allUsers: UserSummary[];
+  allUsers: UserLookup[];
   step3Submitting: boolean;
   updateApproverRow: (key: string, patch: Partial<ApproverRowDraft>) => void;
   removeApproverRow: (key: string) => void;

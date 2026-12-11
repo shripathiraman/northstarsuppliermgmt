@@ -8,8 +8,8 @@ from app.assistant.schemas import AssistantScope
 from app.assistant.tools import execute_tool
 from app.contracts.models import Contract
 from app.core.audit import AuditEvent
-from app.knowledge.embed import FakeEmbedder
 from app.users.models import User
+from tests.fakes import FakeEmbedder
 
 
 async def _user(db_session: AsyncSession, email: str) -> User:

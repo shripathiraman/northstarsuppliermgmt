@@ -4,7 +4,7 @@ Read this before every task. Business context: docs/00-Discovery-and-Problem.md.
 
 ## Stack and layout
 - Backend: Python 3.13, FastAPI, SQLAlchemy async, Alembic, PostgreSQL (schema `northstar`) – `backend/app/<domain>/` (assistant, auth, contracts, dashboard, documents, knowledge, notifications, reviews, suppliers, users, workspace, jobs, core); MCP server in `backend/mcp_server/`.
-- Frontend: React + TypeScript + Vite + Tailwind + TanStack Query – `frontend/src/` (api, components/{assistant,common,contracts,dashboard,documents,knowledge,layout,suppliers,users}, pages, utils, test).
+- Frontend: React + TypeScript + Vite + Tailwind + TanStack Query – `frontend/src/` (api, components/{assistant,common,contracts,dashboard,documents,layout,suppliers,users}, pages, utils, test).
 - Design system: `design-system/northstar/MASTER.md`; page rules in `design-system/northstar/pages/`.
 - Specs: `docs/specs/CC-<nn>-<slug>.md`. ACs: `docs/03-Acceptance-Criteria.md` (only place ACs live).
 

@@ -472,7 +472,7 @@ describe("WorkspacePage (S2–S5)", () => {
       size: 25,
       total: 1,
     });
-    vi.spyOn(api, "fetchUsers").mockResolvedValue([MEERA, DANIEL]);
+    vi.spyOn(api, "fetchUserLookup").mockResolvedValue([MEERA, DANIEL]);
 
     const { unmount } = renderWorkspace(MEERA);
     await screen.findByRole("button", { name: "Workspace" });

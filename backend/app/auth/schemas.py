@@ -42,6 +42,15 @@ class UserSummary(OrmSchema):
     department: str | None = None
 
 
+class UserLookupOut(OrmSchema):
+    """Picker entry for owner, step and delegate selection. No email (CC-15 D3)."""
+
+    id: uuid.UUID
+    full_name: str
+    role: UserRole
+    department: str | None = None
+
+
 class UserDetailOut(UserSummary):
     active: bool
     version: int = 1

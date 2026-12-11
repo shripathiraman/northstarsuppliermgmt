@@ -69,20 +69,6 @@ class VersionStatus(StrEnum):
     SUPERSEDED = "SUPERSEDED"
 
 
-class ApprovalStatus(StrEnum):
-    PENDING = "PENDING"
-    IN_REVIEW = "IN_REVIEW"
-    DONE = "DONE"
-    RETURNED = "RETURNED"
-
-
-class AssignableApprovalStatus(StrEnum):
-    """Statuses allowed when assigning approvers via PUT /contracts/{id}/approvers."""
-
-    PENDING = "PENDING"
-    IN_REVIEW = "IN_REVIEW"
-
-
 class AuditAction(StrEnum):
     SUPPLIER_CREATED = "SUPPLIER_CREATED"
     SUPPLIER_UPDATED = "SUPPLIER_UPDATED"
@@ -133,13 +119,6 @@ class AuditAction(StrEnum):
     MCP_ACTION_CONFIRMED = "MCP_ACTION_CONFIRMED"
     # CC-11 Assistant
     ASSISTANT_TURN = "ASSISTANT_TURN"
-
-
-class RenewalCaseStatus(StrEnum):
-    OPEN = "OPEN"
-    IN_REVIEW = "IN_REVIEW"
-    DECIDED = "DECIDED"
-    CANCELLED = "CANCELLED"
 
 
 class RenewalDecision(StrEnum):

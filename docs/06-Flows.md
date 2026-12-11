@@ -1,4 +1,4 @@
-# Flows – Northstar Contract Workspace MVP1
+# Flows – Northstar Contract Workspace
 
 All diagrams are Mermaid and render on GitHub. Business rules (BR-n) are in [01-PRD.md](01-PRD.md); decisions in
 [adr/](adr/).
@@ -17,6 +17,13 @@ All diagrams are Mermaid and render on GitHub. Business rules (BR-n) are in [01-
 | F10 | ERP supplier lookup incl. outage |
 | F11 | Confidential access decision |
 | F12 | Notifications, reminders and escalation (CC-03) |
+| F13 | Renewal workflow (CC-04, superseded by F14) |
+| F14 | Unified ReviewCycle workflow (CC-06) |
+| – | Document upload, extraction and compliance reminders (CC-08) |
+| F15 | Supplier lifecycle and blocking (CC-07) |
+| F16 | Clause question with citations: RAG and MCP (CC-10) |
+| F17 | Northstar Assistant turn (CC-11, CC-13) |
+| F18 | Daily job: reminders and housekeeping (CC-14) |
 
 ## F1. MVP1 at a glance – how data gets in and how users see it
 
@@ -390,3 +397,86 @@ flowchart LR
     E30 --> D
     E60 --> D
 ```
+
+---
+
+## F15. Supplier lifecycle and blocking (CC-07, ADR-0013)
+
+```mermaid
+stateDiagram-v2
+    [*] --> ONBOARDING: created without verified ERP reference
+    [*] --> ACTIVE: created with verified ERP reference
+    ONBOARDING --> ACTIVE: Approve (Procurement / Admin)
+    ACTIVE --> BLOCKED: Block + reason
+    BLOCKED --> ACTIVE: Unblock + reason
+    ACTIVE --> INACTIVE: Deactivate + reason<br/>refused with 409 if it has live contracts
+    INACTIVE --> ACTIVE: Reactivate + reason
+    note right of BLOCKED
+        No new contract (422 SUPPLIER_INACTIVE)
+        No AMENDMENT or RENEWAL cycle, no RENEW (422 SUPPLIER_BLOCKED)
+        RENEGOTIATE and TERMINATE stay allowed
+    end note
+```
+
+Every transition is audited as `SUPPLIER_STATUS_CHANGED`. Only `ACTIVE` suppliers receive new contracts.
+
+## F16. Clause question with citations: RAG and MCP (CC-10, ADR-0015 to ADR-0017)
+
+```mermaid
+flowchart TD
+    Q["Question<br/>POST /rag/query (MCP: search_contract_documents)"] --> L{"enforce_llm_quota<br/>10/min, 200/day per user"}
+    L -->|over| R429["429 RATE_LIMITED + Retry-After"]
+    L -->|ok| S["validate_scope: contract / supplier visible?<br/>else 404"]
+    S --> RLS["SET LOCAL app.user_id, app.visibility_mode<br/>FORCE RLS on document_chunks"]
+    RLS --> KW["Keyword top-k (pg_trgm)"]
+    RLS --> VEC["Vector top-k (pgvector HNSW)<br/>only if pgvector + embedder"]
+    KW --> M["Merge: reciprocal rank fusion, top 5<br/>(keyword only when no vectors)"]
+    VEC --> M
+    M --> G{"Relevance gate passed?"}
+    G -->|No| NF["found=false: 'This is not in the documents you can access.'"]
+    G -->|Yes| A{"ANSWER_PROVIDER=groq<br/>and no confidential source?"}
+    A -->|Yes| GEN["Groq answer, citations validated<br/>(falls back to extractive on error)"]
+    A -->|No| EXT["Extractive answer with [1]..[n]"]
+    GEN --> OUT["Answer + numbered citations<br/>audit RAG_QUERY"]
+    EXT --> OUT
+    NF --> OUT
+```
+
+The MCP server calls this endpoint through the REST API with `X-Northstar-Client: mcp`; it has no database
+access. Its one write tool, `start_renewal`, returns a preview unless `confirm=True` (ADR-0017).
+
+## F17. Northstar Assistant turn (CC-11, CC-13, ADR-0018)
+
+```mermaid
+flowchart TD
+    U["User message + recent turns<br/>(conversation held in the browser)"] --> T["POST /assistant/turn<br/>enforce_llm_quota"]
+    T --> RT{"Router"}
+    RT -->|"GROQ_API_KEY set"| GR["GroqRouter: rewrite follow-up into a standalone question,<br/>pick one read-only tool"]
+    RT -->|"no key or Groq error"| RR["RulesRouter (deterministic)"]
+    GR --> TOOL
+    RR --> TOOL
+    TOOL{"Tool"} --> T1["get_contract / get_supplier<br/>(visibility_predicate)"]
+    TOOL --> T2["list_due_renewals / list_my_pending_reviews /<br/>list_expiring_compliance"]
+    TOOL --> T3["search_documents → F16 retrieval<br/>(clause questions about a contract go here, CC-13)"]
+    TOOL --> T4["refuse: write requests<br/>(AI never approves, signs or renews)"]
+    T1 --> ANS["Answer card + suggestions<br/>audit ASSISTANT_TURN"]
+    T2 --> ANS
+    T3 --> ANS
+    T4 --> ANS
+```
+
+## F18. Daily job: reminders and housekeeping (CC-14, ADR-0020)
+
+```mermaid
+flowchart TD
+    S["Scheduler loop in the API process<br/>(SCHEDULER_ENABLED, at SCHEDULER_RUN_AT, BUSINESS_TIMEZONE)"] --> LK{"pg_try_advisory_xact_lock"}
+    CLI["By hand or cron:<br/>python -m app.jobs.daily"] --> LK
+    LK -->|"held by another worker"| SKIP["Skip; log it"]
+    LK -->|acquired| ACT["Act as SCHEDULER_ACTOR_EMAIL (active user)"]
+    ACT --> REM["run_reminders: 90/60/30 notice reminders, step due reminders,<br/>escalations, compliance expiry (idempotent, deduplicated)"]
+    REM --> PURGE["Delete expired idempotency_keys"]
+    PURGE --> LOG["Log start, end, counts; failures logged with the exception"]
+```
+
+`POST /notifications/run-reminders` stays available to Procurement and Admin for a re-run.
+

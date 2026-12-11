@@ -156,18 +156,16 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
       size: 100,
       total: 1,
     });
-    vi.spyOn(api, "fetchUsers").mockResolvedValue([
+    vi.spyOn(api, "fetchUserLookup").mockResolvedValue([
       {
         id: "u1",
         full_name: "Meera Iyer",
-        email: "meera.iyer@northstar.test",
         role: "PROCUREMENT",
         department: "Procurement",
       },
       {
         id: "u2",
         full_name: "Daniel Weber",
-        email: "daniel.weber@northstar.test",
         role: "LEGAL",
         department: "Legal",
       },

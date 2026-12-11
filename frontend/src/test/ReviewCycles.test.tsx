@@ -429,7 +429,7 @@ describe("CC-06 Unified ReviewCycles (AC-16.33..AC-16.44)", () => {
 
   it("AC-16.42 DelegateStepModal only offers unassigned same-role colleagues and sends If-Match", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "fetchUsers").mockResolvedValue([KAVYA, MEERA, DANIEL, NINA]);
+    vi.spyOn(api, "fetchUserLookup").mockResolvedValue([KAVYA, MEERA, DANIEL, NINA]);
     const delegateSpy = vi
       .spyOn(api, "delegateReviewStep")
       .mockResolvedValue(makeCycle({ status: "IN_REVIEW" }));
@@ -448,7 +448,8 @@ describe("CC-06 Unified ReviewCycles (AC-16.33..AC-16.44)", () => {
     );
 
     const select = await screen.findByLabelText("Delegate to (Legal)");
-    expect(await screen.findByRole("option", { name: /Nina Patel/ })).toBeInTheDocument();
+    // CC-15 D3: the lookup carries no email, so colleagues are told apart by department.
+    expect(await screen.findByRole("option", { name: "Nina Patel (Legal)" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Meera Iyer/ })).not.toBeInTheDocument();
 
     await user.selectOptions(select, NINA.id);

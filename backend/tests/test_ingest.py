@@ -6,10 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts.models import Contract, ContractVersion
 from app.core.enums import DocumentSourceKind, IngestStatus
 from app.documents.models import Document, DocumentVersion
-from app.knowledge.embed import FakeEmbedder
 from app.knowledge.ingest import ingest_version
 from app.knowledge.models import DocumentChunk
 from app.users.models import User
+from tests.fakes import FakeEmbedder
 
 
 async def _set_admin_rls(db_session: AsyncSession) -> None:

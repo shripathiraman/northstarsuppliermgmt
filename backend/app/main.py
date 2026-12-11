@@ -20,6 +20,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.exceptions import register_exception_handlers
 from app.core.health import router as health_router
 from app.core.observability import RequestIdMiddleware, configure_logging
+from app.core.openapi_errors import declare_error_responses
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.startup import ConfigError, validate_runtime_settings
 from app.dashboard.router import router as dashboard_router
@@ -109,6 +110,7 @@ def create_app() -> FastAPI:
     app.include_router(documents_router, prefix=prefix)
     app.include_router(knowledge_router, prefix=prefix)
     app.include_router(assistant_router, prefix=prefix)
+    declare_error_responses(app)
 
     return app
 

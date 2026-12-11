@@ -8,7 +8,7 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
-import type { ContractCategory, ContractStatus, Supplier, UserSummary } from "../../api";
+import type { ContractCategory, ContractStatus, Supplier, UserLookup } from "../../api";
 import { formatContractCategory, formatContractStatus } from "../../utils/format";
 import {
   SearchableSelect,
@@ -119,7 +119,7 @@ export function serializeContractFiltersToSearch(
 interface ContractListFiltersProps {
   filters: ContractFilterState;
   suppliers: Supplier[];
-  owners: UserSummary[];
+  owners: UserLookup[];
   exporting: boolean;
   onChange: (next: ContractFilterState) => void;
   onExportCsv: () => void;
