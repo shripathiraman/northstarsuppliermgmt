@@ -37,15 +37,15 @@ async def test_ac_18_6_supplier_overview_and_list_counts_visibility_safe(
     assert r_list_daniel.status_code == 200
     assert r_list_daniel.json()["items"][0]["visible_contract_count"] == 0
 
-    # Admin sees C7 -> count 1, value_by_currency populated, open_review_cycles == 1
+    # Admin sees C7 -> visible contract and review-cycle counts include it, but its
+    # in-review status excludes it from the Active value total.
     r_admin = await client.get(f"/api/v1/suppliers/{s7.id}/overview", headers=admin_hdr)
     assert r_admin.status_code == 200
     a_data = r_admin.json()
     assert a_data["totals"]["visible_contract_count"] == 1
     assert len(a_data["contracts"]) == 1
     assert a_data["contracts"][0]["contract_ref"] == "NS-2026-0007"
-    assert len(a_data["totals"]["value_by_currency"]) == 1
-    assert a_data["totals"]["value_by_currency"][0]["currency"] == "EUR"
+    assert a_data["totals"]["value_by_currency"] == []
     assert a_data["totals"]["open_review_cycles"] == 1
 
     r_list_admin = await client.get("/api/v1/suppliers?q=SUP-0007", headers=admin_hdr)
