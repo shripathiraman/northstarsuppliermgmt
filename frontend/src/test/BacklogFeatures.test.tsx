@@ -273,16 +273,22 @@ describe("Resume unfinished contract", () => {
 describe("Duplicate warning", () => {
   it("AC-8.63 warns about a possible duplicate and requires an acknowledgement", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "fetchDuplicateCandidates").mockResolvedValue([
-      {
-        id: "c1",
-        contract_ref: "NS-2026-0001",
-        title: "Apex IT Services – Support Renewal",
-        contract_type: "SERVICES",
-        status: "IN_REVIEW",
-        expiry_date: "2027-03-31",
-      },
-    ]);
+    vi.spyOn(api, "fetchDuplicateCandidates").mockImplementation(({ title }) =>
+      Promise.resolve(
+        title
+          ? [
+              {
+                id: "c1",
+                contract_ref: "NS-2026-0001",
+                title: "Apex IT Services – Support Renewal",
+                contract_type: "SERVICES",
+                status: "IN_REVIEW",
+                expiry_date: "2027-03-31",
+              },
+            ]
+          : [],
+      ),
+    );
     const createSpy = vi.spyOn(api, "createContract").mockResolvedValue(buildContract());
     withQuery(<CreateContractWizard onCancel={vi.fn()} onComplete={vi.fn()} />);
 
