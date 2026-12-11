@@ -5,8 +5,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool, text
 
-from app.config import get_settings
-from app.db.base import Base
+from app.core.config import get_core_settings
+from app.core.database import Base
 import app.models  # noqa: F401 - register all ORM models
 
 config = context.config
@@ -14,7 +14,7 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-settings = get_settings()
+settings = get_core_settings()
 config.set_main_option("sqlalchemy.url", settings.admin_database_url)
 
 target_metadata = Base.metadata
@@ -54,6 +54,19 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         connection.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{settings.db_schema}"'))
+        connection.execute(
+            text(
+                f'CREATE TABLE IF NOT EXISTS "{settings.db_schema}".alembic_version '
+                "(version_num VARCHAR(64) NOT NULL, "
+                "CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num))"
+            )
+        )
+        connection.execute(
+            text(
+                f'ALTER TABLE "{settings.db_schema}".alembic_version '
+                "ALTER COLUMN version_num TYPE VARCHAR(64)"
+            )
+        )
         connection.commit()
 
         context.configure(

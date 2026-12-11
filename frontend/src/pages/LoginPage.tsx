@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { isApiError, login, type UserSummary } from "../api";
-import { FieldError } from "../components/FieldError";
+import { FieldError } from "../components/common/FieldError";
 import { formatApiError } from "../utils/format";
 import {
   getFieldInputClass,
@@ -69,17 +69,19 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-linear-to-br from-[#14213d] via-[#1f2f52] to-[#0b6e4f] p-4">
-      <div className="w-full max-w-[420px] rounded-2xl bg-white p-9 shadow-2xl">
-        <div className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#14213d]">
-          <span className="grid h-7 w-7 place-items-center rounded-md bg-[#0b6e4f] text-sm text-white">
+    <main className="grid min-h-screen place-items-center bg-(--color-background) p-4 text-(--color-foreground)">
+      <div className="w-full max-w-[420px] rounded-md border border-(--color-border) bg-(--color-card) p-8 sm:p-9">
+        <div className="flex items-center gap-2.5 text-base font-bold tracking-tight text-(--color-foreground)">
+          <span className="grid h-7 w-7 place-items-center rounded-sm bg-(--color-primary) text-sm text-(--color-on-primary)">
             ✦
           </span>
           <span>Northstar Contracts</span>
         </div>
 
-        <h1 className="mt-5 text-2xl font-bold text-[#1c2333]">Sign in</h1>
-        <p className="mt-1 text-sm text-[#667085]">
+        <h1 className="mt-6 text-2xl font-bold tracking-tight text-(--color-foreground)">
+          Sign in
+        </h1>
+        <p className="mt-1.5 text-sm text-(--color-muted-foreground)">
           Supplier contract workspace – review deadlines, owners, and approved
           versions.
         </p>
@@ -87,7 +89,7 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
         {(errorMsg || sessionNotice) && (
           <div
             role="alert"
-            className="mt-5 rounded-lg bg-[#fdecea] px-3.5 py-2.5 text-sm font-medium text-[#b42318]"
+            className="mt-5 rounded-sm border border-(--color-danger-border) bg-(--color-danger-bg) px-3.5 py-2.5 text-sm font-medium text-(--color-danger-fg)"
           >
             {errorMsg || sessionNotice}
           </div>
@@ -97,7 +99,7 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
           <div>
             <label
               htmlFor="login-email"
-              className="block text-xs font-semibold text-[#1c2333]"
+              className="block text-xs font-semibold text-(--color-foreground)"
             >
               Work email
             </label>
@@ -129,10 +131,9 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
                   }),
                 )
               }
-              placeholder="meera.iyer@northstar.test"
               className={getFieldInputClass(
                 Boolean(emailError),
-                "mt-1.5 h-10.5 w-full rounded-lg border px-3 text-sm text-[#1c2333] placeholder:text-[#98a2b3] focus:outline-2 focus:outline-offset-0",
+                "mt-1.5 h-10.5 w-full rounded-sm border bg-(--color-card) px-3 text-sm text-(--color-foreground) placeholder:text-(--color-muted-foreground) focus:outline-2 focus:outline-offset-0",
               )}
             />
             <FieldError id="login-email-error" message={emailError} />
@@ -141,7 +142,7 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
           <div>
             <label
               htmlFor="login-password"
-              className="block text-xs font-semibold text-[#1c2333]"
+              className="block text-xs font-semibold text-(--color-foreground)"
             >
               Password
             </label>
@@ -165,10 +166,9 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
               onBlur={() =>
                 setPasswordError(validateRequiredField(password, "Password"))
               }
-              placeholder="••••••••••••"
               className={getFieldInputClass(
                 Boolean(passwordError),
-                "mt-1.5 h-10.5 w-full rounded-lg border px-3 text-sm text-[#1c2333] placeholder:text-[#98a2b3] focus:outline-2 focus:outline-offset-0",
+                "mt-1.5 h-10.5 w-full rounded-sm border bg-(--color-card) px-3 text-sm text-(--color-foreground) placeholder:text-(--color-muted-foreground) focus:outline-2 focus:outline-offset-0",
               )}
             />
             <FieldError id="login-password-error" message={passwordError} />
@@ -177,13 +177,13 @@ export function LoginPage({ sessionNotice, onLoginSuccess }: LoginPageProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="h-11 w-full rounded-lg bg-[#14213d] text-sm font-semibold text-white transition hover:bg-[#1f2f52] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14213d]"
+            className="h-11 w-full cursor-pointer rounded-sm bg-(--color-primary) text-sm font-semibold text-(--color-on-primary) transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
           >
             {submitting ? "Signing in..." : "Sign in"}
           </button>
         </form>
 
-        <p className="mt-5 text-xs text-[#667085]">
+        <p className="mt-5 text-xs text-(--color-muted-foreground)">
           Demo environment · synthetic data only · session lasts 15 minutes
         </p>
       </div>

@@ -3,8 +3,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
-import { CreateContractWizard } from "../components/CreateContractWizard";
-import { QuickSupplierModal } from "../components/QuickSupplierModal";
+import { CreateContractWizard } from "../components/contracts/CreateContractWizard";
+import { QuickSupplierModal } from "../components/suppliers/QuickSupplierModal";
 
 function renderWithQuery(ui: React.ReactElement) {
   const qc = new QueryClient({
@@ -156,15 +156,23 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
       size: 100,
       total: 1,
     });
-    vi.spyOn(api, "fetchUsers").mockResolvedValue([
+    vi.spyOn(api, "fetchUserLookup").mockResolvedValue([
       {
         id: "u1",
         full_name: "Meera Iyer",
-        email: "meera.iyer@northstar.test",
         role: "PROCUREMENT",
         department: "Procurement",
       },
+      {
+        id: "u2",
+        full_name: "Daniel Weber",
+        role: "LEGAL",
+        department: "Legal",
+      },
     ]);
+
+    // The warn-only duplicate check is covered elsewhere; keep the fetch sequence for steps 1-3.
+    vi.spyOn(api, "fetchDuplicateCandidates").mockResolvedValue([]);
 
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
@@ -212,7 +220,8 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
             next_action: null,
             current_version: null,
             current_version_is_approved: false,
-            approvals: [],
+            current_cycle: null,
+            review_cycles: [],
             version: 1,
           }),
           { status: 201, headers: { "Content-Type": "application/json", ETag: '"1"' } },
@@ -242,9 +251,15 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
           { status: 201, headers: { "Content-Type": "application/json", ETag: '"2"' } },
         ),
       )
-      // Step 3 approvers
+      // Step 3 opens ReviewCycle (version 1) then assigns steps (If-Match: "1")
       .mockResolvedValueOnce(
-        new Response(JSON.stringify([]), {
+        new Response(JSON.stringify({ id: "cyc-1", contract_id: "c1", version: 1, steps: [] }), {
+          status: 201,
+          headers: { "Content-Type": "application/json", ETag: '"1"' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "cyc-1", contract_id: "c1", version: 2, steps: [] }), {
           status: 200,
           headers: { "Content-Type": "application/json", ETag: '"2"' },
         }),
@@ -259,6 +274,9 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
     await user.click(await screen.findByRole("option", { name: /Apex IT Services/ }));
     await user.click(screen.getByLabelText("Contract owner *"));
     await user.click(await screen.findByRole("option", { name: /Meera Iyer/ }));
+    // Mock supplier category "IT" is not in the fixed list, so pick the category explicitly
+    await user.click(screen.getByLabelText("Contract category *"));
+    await user.click(await screen.findByRole("option", { name: "IT Services" }));
     await user.type(screen.getByLabelText("Start date *"), "2026-11-01");
     await user.type(screen.getByLabelText("Expiry date *"), "2027-11-01");
 
@@ -296,12 +314,18 @@ describe("Frontend Idempotency-Key and If-Match concurrency protection", () => {
     expect(getHeader(fetchSpy.mock.calls[2][1], "If-Match")).toBe('"1"');
     expect(getHeader(fetchSpy.mock.calls[2][1], "Idempotency-Key")).toBeTruthy();
 
-    // Step 3 submit sends updated If-Match: "2" from Step 2 ETag
+    // Select Daniel Weber for Step 3 LEGAL reviewer
+    const approverInput = screen.getByLabelText("Approver");
+    await user.click(approverInput);
+    await user.click(await screen.findByRole("option", { name: /Daniel Weber/ }));
+
+    // Step 3 opens ReviewCycle + assigns steps with Idempotency-Key & If-Match
     await user.click(
       screen.getByRole("button", { name: /Save Approvers & Open in Workspace/i }),
     );
     await waitFor(() => expect(onComplete).toHaveBeenCalledWith("c1"));
-    expect(getHeader(fetchSpy.mock.calls[3][1], "If-Match")).toBe('"2"');
     expect(getHeader(fetchSpy.mock.calls[3][1], "Idempotency-Key")).toBeTruthy();
+    expect(getHeader(fetchSpy.mock.calls[4][1], "If-Match")).toBe('"1"');
+    expect(getHeader(fetchSpy.mock.calls[4][1], "Idempotency-Key")).toBeTruthy();
   });
 });

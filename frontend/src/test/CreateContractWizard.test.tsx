@@ -3,15 +3,19 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
-import { CreateContractWizard } from "../components/CreateContractWizard";
+import { CreateContractWizard } from "../components/contracts/CreateContractWizard";
 
-function renderWizard() {
+function renderWizard(props: { canSetConfidential?: boolean } = {}) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={qc}>
-      <CreateContractWizard onCancel={vi.fn()} onComplete={vi.fn()} />
+      <CreateContractWizard
+        onCancel={vi.fn()}
+        onComplete={vi.fn()}
+        canSetConfidential={props.canSetConfidential}
+      />
     </QueryClientProvider>,
   );
 }
@@ -19,6 +23,7 @@ function renderWizard() {
 describe("CreateContractWizard dropdown filtering and validation", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(api, "fetchDuplicateCandidates").mockResolvedValue([]);
     vi.spyOn(api, "fetchSuppliers").mockResolvedValue({
       items: [
         {
@@ -50,18 +55,16 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
       size: 100,
       total: 2,
     });
-    vi.spyOn(api, "fetchUsers").mockResolvedValue([
+    vi.spyOn(api, "fetchUserLookup").mockResolvedValue([
       {
         id: "u2",
         full_name: "Daniel Weber",
-        email: "daniel.weber@northstar.test",
         role: "LEGAL",
         department: "Legal",
       },
       {
         id: "u5",
         full_name: "Kavya Rao",
-        email: "kavya.rao@northstar.test",
         role: "BUSINESS_OWNER",
         department: "IT Operations",
       },
@@ -75,7 +78,7 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
     renderWizard();
 
     await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
-    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
 
     await user.type(screen.getByLabelText("Contract title *"), "Test Date Check");
 
@@ -148,12 +151,13 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
       next_action: null,
       current_version: null,
       current_version_is_approved: false,
-      approvals: [],
+      current_cycle: null,
+      review_cycles: [],
     });
 
     renderWizard();
     await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
-    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
 
     await user.type(screen.getByLabelText("Contract title *"), "Orbit SLA");
 
@@ -185,14 +189,9 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
     expect(within(typeListbox).queryByRole("option", { name: "Services" })).not.toBeInTheDocument();
     await user.click(within(typeListbox).getByRole("option", { name: "SLA" }));
 
-    // Initial status dropdown filters as user types
+    // Initial status defaults to Draft under CC-06 (transitions to In review via Submit for review)
     const statusInput = screen.getByLabelText("Initial status");
-    await user.clear(statusInput);
-    await user.type(statusInput, "review");
-    const statusListbox = screen.getByRole("listbox", { name: "Initial statuses" });
-    expect(within(statusListbox).getByRole("option", { name: "In review" })).toBeInTheDocument();
-    expect(within(statusListbox).queryByRole("option", { name: "Draft" })).not.toBeInTheDocument();
-    await user.click(within(statusListbox).getByRole("option", { name: "In review" }));
+    expect(statusInput).toHaveValue("Draft");
 
     // Next action owner dropdown filters as user types and displays user role like Contract owner
     const nextOwnerInput = screen.getByLabelText("Next action owner");
@@ -234,23 +233,13 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
     const approverListbox = screen.getByRole("listbox", { name: "Approver 1 users" });
     expect(within(approverListbox).getByRole("option", { name: /Daniel Weber/ })).toBeInTheDocument();
     await user.click(within(approverListbox).getByRole("option", { name: /Daniel Weber/ }));
-
-    const approverStatusInput = screen.getByLabelText("Status");
-    await user.click(approverStatusInput);
-    const approverStatusListbox = screen.getByRole("listbox", { name: "Approver 1 statuses" });
-    expect(within(approverStatusListbox).queryByRole("option", { name: "Done" })).not.toBeInTheDocument();
-    await user.clear(approverStatusInput);
-    await user.type(approverStatusInput, "review");
-    expect(within(approverStatusListbox).getByRole("option", { name: "In review" })).toBeInTheDocument();
-    expect(within(approverStatusListbox).queryByRole("option", { name: "Pending" })).not.toBeInTheDocument();
-    await user.click(within(approverStatusListbox).getByRole("option", { name: "In review" }));
   });
 
   it("displays inline errors on mandatory Contract Creation fields when entered and left blank", async () => {
     const user = userEvent.setup();
     renderWizard();
     await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
-    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
 
     const titleInput = screen.getByLabelText("Contract title *");
     const supplierInput = screen.getByLabelText("Supplier (active) *");
@@ -328,7 +317,8 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
       next_action: null,
       current_version: null,
       current_version_is_approved: false,
-      approvals: [],
+      current_cycle: null,
+      review_cycles: [],
     });
     const uploadSpy = vi
       .spyOn(api, "uploadContractVersion")
@@ -353,7 +343,7 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
 
     renderWizard();
     await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
-    await waitFor(() => expect(api.fetchUsers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
 
     await user.type(screen.getByLabelText("Contract title *"), "Drag Drop Agreement");
     const supplierInput = screen.getByLabelText("Supplier (active) *");
@@ -393,5 +383,114 @@ describe("CreateContractWizard dropdown filtering and validation", () => {
         note: undefined,
       }),
     );
+  });
+  it("pre-fills the contract category from the supplier and sends category and source location", async () => {
+    const user = userEvent.setup();
+    const createSpy = vi.spyOn(api, "createContract").mockRejectedValueOnce(
+      new Error("stop after payload check"),
+    );
+
+    renderWizard();
+    await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
+
+    await user.type(screen.getByLabelText("Contract title *"), "Orbit Courier SLA");
+    await user.click(screen.getByLabelText("Supplier (active) *"));
+    await user.click(screen.getByRole("option", { name: /Orbit Logistics/ }));
+    expect(screen.getByLabelText("Contract category *")).toHaveValue("Logistics");
+
+    await user.click(screen.getByLabelText("Contract owner *"));
+    await user.click(screen.getByRole("option", { name: /Kavya Rao/ }));
+    await user.type(screen.getByLabelText("Start date *"), "2026-01-01");
+    await user.type(screen.getByLabelText("Expiry date *"), "2027-12-31");
+
+    // An http:// or space-containing location is rejected before any request
+    const sourceInput = screen.getByLabelText("Legacy location (SharePoint, reference only)");
+    await user.type(sourceInput, "http://northstar.sharepoint.com/contracts");
+    await user.click(screen.getByRole("button", { name: "Save & Continue to Document" }));
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(sourceInput).toHaveAttribute("aria-invalid", "true");
+    expect(
+      screen.getByText("Legacy location must be an https:// link without spaces."),
+    ).toBeInTheDocument();
+
+    await user.clear(sourceInput);
+    await user.type(sourceInput, "https://northstar.sharepoint.com/contracts/orbit");
+    await user.click(screen.getByRole("button", { name: "Save & Continue to Document" }));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: "LOGISTICS",
+        source_reference: "https://northstar.sharepoint.com/contracts/orbit",
+      }),
+    );
+  });
+
+  it("keeps a manually chosen category when the supplier changes", async () => {
+    const user = userEvent.setup();
+    renderWizard();
+    await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
+
+    await user.click(screen.getByLabelText("Contract category *"));
+    await user.click(screen.getByRole("option", { name: "Consulting" }));
+
+    await user.click(screen.getByLabelText("Supplier (active) *"));
+    await user.click(screen.getByRole("option", { name: /Apex IT Services/ }));
+
+    expect(screen.getByLabelText("Contract category *")).toHaveValue("Consulting");
+  });
+
+  it("blocks submission when no category is chosen", async () => {
+    const user = userEvent.setup();
+    const createSpy = vi.spyOn(api, "createContract");
+    renderWizard();
+    await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
+
+    await user.click(screen.getByRole("button", { name: "Save & Continue to Document" }));
+
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(screen.getByText("Please select a contract category.")).toBeInTheDocument();
+  });
+
+  it("shows Confidential checkbox when allowed and sends confidential: true when checked", async () => {
+    const user = userEvent.setup();
+    const createSpy = vi.spyOn(api, "createContract").mockRejectedValue(
+      new Error("stop after payload check"),
+    );
+
+    renderWizard({ canSetConfidential: true });
+    await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
+    await waitFor(() => expect(api.fetchUserLookup).toHaveBeenCalled());
+
+    const checkbox = screen.getByLabelText(/Confidential/);
+    expect(checkbox).not.toBeChecked();
+    await user.click(checkbox);
+    expect(checkbox).toBeChecked();
+
+    await user.type(screen.getByLabelText("Contract title *"), "NDA Counsel Retainer");
+    await user.click(screen.getByLabelText("Supplier (active) *"));
+    await user.click(screen.getByRole("option", { name: /Orbit Logistics/ }));
+    await user.click(screen.getByLabelText("Contract owner *"));
+    await user.click(screen.getByRole("option", { name: /Kavya Rao/ }));
+    await user.type(screen.getByLabelText("Start date *"), "2026-01-01");
+    await user.type(screen.getByLabelText("Expiry date *"), "2027-12-31");
+
+    await user.click(screen.getByRole("button", { name: "Save & Continue to Document" }));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "NDA Counsel Retainer",
+        confidential: true,
+      }),
+    );
+  });
+
+  it("hides Confidential checkbox when canSetConfidential is false", async () => {
+    renderWizard({ canSetConfidential: false });
+    await waitFor(() => expect(api.fetchSuppliers).toHaveBeenCalled());
+
+    expect(screen.queryByLabelText(/Confidential/)).not.toBeInTheDocument();
   });
 });

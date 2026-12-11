@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
 import { ApiError } from "../api";
-import { UsersView } from "../components/UsersView";
+import { UsersView } from "../components/users/UsersView";
 import { WorkspacePage } from "../pages/WorkspacePage";
 
 const ADMIN_USER: api.AdminUser = {

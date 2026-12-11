@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
 import { ApiError } from "../api";
-import { QuickSupplierModal } from "../components/QuickSupplierModal";
+import { QuickSupplierModal } from "../components/suppliers/QuickSupplierModal";
 
 function renderModal(onSaved = vi.fn()) {
   const qc = new QueryClient({

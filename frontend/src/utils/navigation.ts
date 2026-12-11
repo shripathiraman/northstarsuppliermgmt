@@ -1,18 +1,35 @@
-import type { WorkspaceView } from "../components/Sidebar";
+import type { WorkspaceView } from "../components/layout/Sidebar";
 
 export const VIEW_PATHS: Record<WorkspaceView, string> = {
+  overview: "/overview",
   workspace: "/workspace",
+  ask: "/ask",
   "create-contract": "/contracts/new",
   suppliers: "/suppliers",
+  documents: "/documents",
+  "email-log": "/email-log",
   users: "/users",
 };
 
 const PATH_TO_VIEW: Record<string, WorkspaceView> = {
+  "/overview": "overview",
   "/workspace": "workspace",
+  "/ask": "ask",
   "/contracts/new": "create-contract",
   "/suppliers": "suppliers",
+  "/documents": "documents",
+  "/email-log": "email-log",
   "/users": "users",
 };
+
+export type AppRouteView = WorkspaceView | "contract-detail" | "supplier-detail";
+
+export interface ResolvedRoute {
+  view: AppRouteView;
+  canonicalPath: string;
+  contractId?: string;
+  supplierId?: string;
+}
 
 /** Normalize pathname by stripping trailing slashes (preserving root "/"). */
 export function normalizePathname(pathname: string): string {
@@ -21,21 +38,43 @@ export function normalizePathname(pathname: string): string {
   return trimmed || "/";
 }
 
-/** Resolve a URL pathname to an authorized WorkspaceView and canonical path. */
-export function resolveViewFromPath(
+/** Resolve a URL pathname to an authorized route (including /contracts/:id and /suppliers/:id). */
+export function resolveRouteFromPath(
   pathname: string,
   permissions: { canWrite: boolean; isAdmin: boolean },
-): { view: WorkspaceView; canonicalPath: string } {
+): ResolvedRoute {
   const normalized = normalizePathname(pathname);
   const matched = PATH_TO_VIEW[normalized];
-  if (!matched) {
-    return { view: "workspace", canonicalPath: VIEW_PATHS.workspace };
+  if (matched) {
+    if (matched === "create-contract" && !permissions.canWrite) {
+      return { view: "workspace", canonicalPath: VIEW_PATHS.workspace };
+    }
+    if (matched === "users" && !permissions.isAdmin) {
+      return { view: "workspace", canonicalPath: VIEW_PATHS.workspace };
+    }
+    return { view: matched, canonicalPath: VIEW_PATHS[matched] };
   }
-  if (matched === "create-contract" && !permissions.canWrite) {
-    return { view: "workspace", canonicalPath: VIEW_PATHS.workspace };
+
+  const contractMatch = normalized.match(/^\/contracts\/([^/]+)$/);
+  if (contractMatch && contractMatch[1] !== "new") {
+    const id = decodeURIComponent(contractMatch[1]);
+    return {
+      view: "contract-detail",
+      contractId: id,
+      canonicalPath: `/contracts/${encodeURIComponent(id)}`,
+    };
   }
-  if (matched === "users" && !permissions.isAdmin) {
-    return { view: "workspace", canonicalPath: VIEW_PATHS.workspace };
+
+  const supplierMatch = normalized.match(/^\/suppliers\/([^/]+)$/);
+  if (supplierMatch) {
+    const id = decodeURIComponent(supplierMatch[1]);
+    return {
+      view: "supplier-detail",
+      supplierId: id,
+      canonicalPath: `/suppliers/${encodeURIComponent(id)}`,
+    };
   }
-  return { view: matched, canonicalPath: VIEW_PATHS[matched] };
+
+  return { view: "workspace", canonicalPath: VIEW_PATHS.workspace };
 }
+

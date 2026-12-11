@@ -107,7 +107,8 @@ const C2_DETAIL: api.ContractDetail = {
     file_name: "Orbit_v1.pdf",
   },
   current_version_is_approved: false,
-  approvals: [],
+  current_cycle: null,
+  review_cycles: [],
 };
 
 const C1_DETAIL: api.ContractDetail = {
@@ -128,17 +129,66 @@ const C1_DETAIL: api.ContractDetail = {
   },
   current_version: C1_V3,
   current_version_is_approved: true,
-  approvals: [
-    {
-      id: "a1",
-      approver_user_id: DANIEL.id,
-      approver_role: "LEGAL",
-      sequence: 1,
-      status: "IN_REVIEW",
-      due_date: "2026-12-10",
-      approver: DANIEL,
-    },
-  ],
+  current_cycle: {
+    id: "cyc-1",
+    contract_id: "c1",
+    round_no: 1,
+    current_round: 1,
+    purpose: "INITIAL_APPROVAL",
+    status: "IN_REVIEW",
+    contract_version_id: C1_V3.id,
+    baseline_version_id: null,
+    created_by: MEERA.id,
+    submitted_by: MEERA.id,
+    submitted_at: "2026-11-28T09:00:00Z",
+    closed_at: null,
+    proposed_value: null,
+    proposed_currency: null,
+    proposed_start_date: null,
+    proposed_expiry_date: null,
+    proposed_notice_period_days: null,
+    proposed_uplift: null,
+    proposed_auto_renewal: null,
+    change_summary: null,
+    renewal_decision: null,
+    renewal_decision_reason: null,
+    renewal_decided_by: null,
+    renewal_decided_at: null,
+    new_expiry_date: null,
+    new_notice_period_days: null,
+    notice_sent_at: null,
+    notice_method: null,
+    notice_reference: null,
+    notice_on_time: null,
+    version: 1,
+    created_at: "2026-11-28T09:00:00Z",
+    updated_at: "2026-11-28T09:00:00Z",
+    round_events: [],
+    steps: [
+      {
+        id: "a1",
+        cycle_id: "cyc-1",
+        reviewer_user_id: DANIEL.id,
+        role: "LEGAL",
+        sequence: 1,
+        status: "IN_REVIEW",
+        due_date: "2026-12-10",
+        checklist: null,
+        decision: null,
+        decision_category: null,
+        decision_reason: null,
+        owner_response: null,
+        responded_at: null,
+        decided_at: null,
+        delegated_from_user_id: null,
+        delegated_at: null,
+        is_overdue: false,
+        reviewer: DANIEL,
+        delegated_from: null,
+      },
+    ],
+  },
+  review_cycles: [],
 };
 
 function renderWorkspace(user: api.UserSummary = MEERA) {
@@ -173,6 +223,15 @@ describe("WorkspacePage (S2–S5)", () => {
     vi.spyOn(api, "fetchContractDetail").mockImplementation(async (id) =>
       id === "c1" ? C1_DETAIL : C2_DETAIL,
     );
+    vi.spyOn(api, "fetchContractReviewReadiness").mockResolvedValue({
+      can_submit: false,
+      blocking_reasons: ["No review cycle open."],
+      required_roles: ["LEGAL"],
+      suggested_due_date: "2026-12-15",
+      cycle: null,
+      history: [],
+    });
+    vi.spyOn(api, "fetchDueReviews").mockResolvedValue([]);
     vi.spyOn(api, "fetchContractActivity").mockResolvedValue([
       {
         id: "ev1",
@@ -189,13 +248,13 @@ describe("WorkspacePage (S2–S5)", () => {
 
     expect(await screen.findByText("Notice deadline passed 5 days ago")).toBeInTheDocument();
     expect(screen.getByText("Next action: not set")).toBeInTheDocument();
-    expect(screen.getAllByText("No approvers assigned")).toHaveLength(2);
+    expect(screen.getByText("No active review cycle")).toBeInTheDocument();
     expect(screen.getByText(/v1 · Draft – not approved/)).toBeInTheDocument();
 
     const reviewBtn = screen.getByRole("button", { name: "Review contract" });
     expect(reviewBtn).toBeDisabled();
     expect(reviewBtn).toHaveAttribute("aria-disabled", "true");
-    expect(reviewBtn).toHaveAttribute("title", "Coming in MVP2");
+    expect(reviewBtn).toHaveAttribute("title", "No active review step assigned to you");
 
     // Tiles agree with counts
     const summaryRegion = screen.getByRole("region", { name: "Contract status summary" });
@@ -377,7 +436,7 @@ describe("WorkspacePage (S2–S5)", () => {
     expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 
-  it("renders centered search and separates Approvals and Recent Activity into equal-height cards", async () => {
+  it("renders centered search, Review cycle in the center pane, and Recent Activity in the right rail", async () => {
     renderWorkspace(MEERA);
 
     const searchInput = await screen.findByLabelText(
@@ -386,13 +445,23 @@ describe("WorkspacePage (S2–S5)", () => {
     const header = searchInput.closest("header");
     expect(header).toHaveClass("grid");
 
-    const aside = screen.getByLabelText("Approvals and activity");
-    expect(aside).toHaveClass("grid", "grid-rows-2", "gap-4");
-
-    const approvalsCard = within(aside).getByRole("region", { name: "Approvals" });
+    const aside = screen.getByRole("complementary", { name: "Recent activity" });
     const activityCard = within(aside).getByRole("region", { name: "Recent activity" });
-    expect(approvalsCard).toHaveClass("rounded-xl", "border", "bg-white");
-    expect(activityCard).toHaveClass("rounded-xl", "border", "bg-white");
+    expect(within(aside).queryByRole("region", { name: "Review cycle" })).toBeNull();
+
+    const detailCard = screen.getByRole("region", { name: "Contract detail" });
+    const reviewCycleCard = screen.getByRole("region", { name: "Review cycle" });
+    expect(detailCard.parentElement).toContainElement(reviewCycleCard);
+    expect(reviewCycleCard).toHaveClass(
+      "rounded-md",
+      "border",
+      "bg-(--color-card)",
+    );
+    expect(activityCard).toHaveClass(
+      "rounded-md",
+      "border",
+      "bg-(--color-card)",
+    );
   });
 
   it("updates URL pathname on sidebar navigation, handles browser popstate, and redirects unauthorized routes", async () => {
@@ -403,7 +472,7 @@ describe("WorkspacePage (S2–S5)", () => {
       size: 25,
       total: 1,
     });
-    vi.spyOn(api, "fetchUsers").mockResolvedValue([MEERA, DANIEL]);
+    vi.spyOn(api, "fetchUserLookup").mockResolvedValue([MEERA, DANIEL]);
 
     const { unmount } = renderWorkspace(MEERA);
     await screen.findByRole("button", { name: "Workspace" });

@@ -4,22 +4,21 @@ import uuid
 
 from sqlalchemy import select
 
-from app.models.audit_event import AuditEvent
-from app.models.enums import AuditAction, UserRole
-from app.models.user import User
-from app.services.audit_service import format_activity_label
+from app.core.audit import AuditEvent, format_activity_label
+from app.core.enums import AuditAction, UserRole
+from app.users.models import User
 
 
-def test_admin_users_requires_auth_and_admin_role(client, db_session, auth_headers):
+async def test_admin_users_requires_auth_and_admin_role(client, db_session, auth_headers):
     """Non-admin roles and unauthenticated callers are rejected from /api/v1/admin/users."""
-    target = db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
+    target = await db_session.scalar(select(User).where(User.email == "meera.iyer@northstar.test"))
     assert target is not None
 
     # Unauthenticated -> 401
-    assert client.get("/api/v1/admin/users").status_code == 401
-    assert client.post("/api/v1/admin/users", json={}).status_code == 401
-    assert client.get(f"/api/v1/admin/users/{target.id}").status_code == 401
-    assert client.patch(f"/api/v1/admin/users/{target.id}", json={}).status_code == 401
+    assert (await client.get("/api/v1/admin/users")).status_code == 401
+    assert (await client.post("/api/v1/admin/users", json={})).status_code == 401
+    assert (await client.get(f"/api/v1/admin/users/{target.id}")).status_code == 401
+    assert (await client.patch(f"/api/v1/admin/users/{target.id}", json={})).status_code == 401
 
     # Non-admin roles -> 403 FORBIDDEN
     for email in (
@@ -29,14 +28,14 @@ def test_admin_users_requires_auth_and_admin_role(client, db_session, auth_heade
         "tom.becker@northstar.test",  # BUSINESS_OWNER
     ):
         hdr = auth_headers(email)
-        r_list = client.get("/api/v1/admin/users", headers=hdr)
+        r_list = await client.get("/api/v1/admin/users", headers=hdr)
         assert r_list.status_code == 403
         assert r_list.json()["error"]["code"] == "FORBIDDEN"
 
-        r_get = client.get(f"/api/v1/admin/users/{target.id}", headers=hdr)
+        r_get = await client.get(f"/api/v1/admin/users/{target.id}", headers=hdr)
         assert r_get.status_code == 403
 
-        r_post = client.post(
+        r_post = await client.post(
             "/api/v1/admin/users",
             json={
                 "full_name": "Blocked User",
@@ -48,7 +47,7 @@ def test_admin_users_requires_auth_and_admin_role(client, db_session, auth_heade
         )
         assert r_post.status_code == 403
 
-        r_patch = client.patch(
+        r_patch = await client.patch(
             f"/api/v1/admin/users/{target.id}",
             json={"department": "Ops"},
             headers=hdr,
@@ -56,16 +55,16 @@ def test_admin_users_requires_auth_and_admin_role(client, db_session, auth_heade
         assert r_patch.status_code == 403
 
     # Existing active-user lookup endpoint remains accessible to non-admins
-    r_lookup = client.get("/api/v1/users", headers=auth_headers("meera.iyer@northstar.test"))
+    r_lookup = await client.get("/api/v1/users/lookup", headers=auth_headers("meera.iyer@northstar.test"))
     assert r_lookup.status_code == 200
 
 
-def test_admin_create_search_filter_and_duplicate_email(client, db_session, auth_headers):
+async def test_admin_create_search_filter_and_duplicate_email(client, db_session, auth_headers):
     """ADMIN can list, search, filter, paginate, and create users with case-insensitive email uniqueness."""
     admin_hdr = auth_headers("admin@northstar.test")
 
     # List seeded users & ensure password_hash is never exposed
-    r_list = client.get("/api/v1/admin/users?size=100", headers=admin_hdr)
+    r_list = await client.get("/api/v1/admin/users?size=100", headers=admin_hdr)
     assert r_list.status_code == 200
     body = r_list.json()
     assert body["total"] >= 8
@@ -75,7 +74,7 @@ def test_admin_create_search_filter_and_duplicate_email(client, db_session, auth
     assert all("password_hash" not in item for item in body["items"])
 
     # Create active user (mixed-case email normalized to lowercase)
-    r_create = client.post(
+    r_create = await client.post(
         "/api/v1/admin/users",
         json={
             "full_name": "  Priya Nair  ",
@@ -97,7 +96,7 @@ def test_admin_create_search_filter_and_duplicate_email(client, db_session, auth
     assert "password_hash" not in created
 
     # Audit event USER_CREATED recorded
-    created_ev = db_session.scalar(
+    created_ev = await db_session.scalar(
         select(AuditEvent).where(
             AuditEvent.entity_type == "USER",
             AuditEvent.entity_id == uuid.UUID(created["id"]),
@@ -108,7 +107,7 @@ def test_admin_create_search_filter_and_duplicate_email(client, db_session, auth
     assert "priya.nair@northstar.test" in format_activity_label(created_ev)
 
     # Newly created active user can sign in
-    r_login = client.post(
+    r_login = await client.post(
         "/api/v1/auth/login",
         json={"email": "PRIYA.NAIR@northstar.test", "password": "Northstar#User2026"},
     )
@@ -116,7 +115,7 @@ def test_admin_create_search_filter_and_duplicate_email(client, db_session, auth
     assert r_login.json()["user"]["id"] == created["id"]
 
     # Create inactive user
-    r_inactive = client.post(
+    r_inactive = await client.post(
         "/api/v1/admin/users",
         json={
             "full_name": "Liam Carter",
@@ -133,37 +132,38 @@ def test_admin_create_search_filter_and_duplicate_email(client, db_session, auth
     assert inactive_user["active"] is False
     assert inactive_user["department"] is None
 
-    # Inactive user cannot sign in and is excluded from GET /api/v1/users lookup
+    # Inactive user cannot sign in and is excluded from GET /api/v1/users/lookup
     assert (
-        client.post(
+        (await client.post(
             "/api/v1/auth/login",
             json={"email": "liam.carter@northstar.test", "password": "Northstar#User2026"},
-        ).status_code
+        )).status_code
         == 401
     )
-    lookup_emails = {
-        u["email"] for u in client.get("/api/v1/users", headers=admin_hdr).json()
+    lookup_names = {
+        u["full_name"]
+        for u in (await client.get("/api/v1/users/lookup", headers=admin_hdr)).json()
     }
-    assert "priya.nair@northstar.test" in lookup_emails
-    assert "liam.carter@northstar.test" not in lookup_emails
+    assert "Priya Nair" in lookup_names
+    assert "Liam Carter" not in lookup_names
 
     # Search by name / department / email + filters
-    r_q = client.get("/api/v1/admin/users?q=FP%26A&role=FINANCE&active=true", headers=admin_hdr)
+    r_q = await client.get("/api/v1/admin/users?q=FP%26A&role=FINANCE&active=true", headers=admin_hdr)
     assert r_q.status_code == 200
     assert [u["email"] for u in r_q.json()["items"]] == ["priya.nair@northstar.test"]
 
-    r_inact_filter = client.get("/api/v1/admin/users?q=liam&active=false", headers=admin_hdr)
+    r_inact_filter = await client.get("/api/v1/admin/users?q=liam&active=false", headers=admin_hdr)
     assert r_inact_filter.status_code == 200
     assert [u["email"] for u in r_inact_filter.json()["items"]] == ["liam.carter@northstar.test"]
 
     # LIKE wildcard characters treated literally
-    r_pct = client.get("/api/v1/admin/users?q=%25", headers=admin_hdr)
+    r_pct = await client.get("/api/v1/admin/users?q=%25", headers=admin_hdr)
     assert r_pct.status_code == 200
     assert r_pct.json()["total"] == 0
 
     # Pagination
-    r_p1 = client.get("/api/v1/admin/users?page=1&size=2", headers=admin_hdr)
-    r_p2 = client.get("/api/v1/admin/users?page=2&size=2", headers=admin_hdr)
+    r_p1 = await client.get("/api/v1/admin/users?page=1&size=2", headers=admin_hdr)
+    r_p2 = await client.get("/api/v1/admin/users?page=2&size=2", headers=admin_hdr)
     assert r_p1.status_code == 200 and r_p2.status_code == 200
     assert len(r_p1.json()["items"]) == 2
     assert len(r_p2.json()["items"]) == 2
@@ -172,7 +172,7 @@ def test_admin_create_search_filter_and_duplicate_email(client, db_session, auth
     assert p1_ids.isdisjoint(p2_ids)
 
     # Case-insensitive duplicate email -> 409 USER_EMAIL_DUPLICATE
-    r_dup = client.post(
+    r_dup = await client.post(
         "/api/v1/admin/users",
         json={
             "full_name": "Duplicate Priya",
@@ -186,7 +186,7 @@ def test_admin_create_search_filter_and_duplicate_email(client, db_session, auth
     assert r_dup.json()["error"]["code"] == "USER_EMAIL_DUPLICATE"
 
     # Validation failures -> 422 VALIDATION_ERROR
-    r_bad = client.post(
+    r_bad = await client.post(
         "/api/v1/admin/users",
         json={
             "full_name": "A",
@@ -200,20 +200,20 @@ def test_admin_create_search_filter_and_duplicate_email(client, db_session, auth
     assert r_bad.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
-def test_admin_update_user_password_audit_and_self_guardrails(client, db_session, auth_headers):
+async def test_admin_update_user_password_audit_and_self_guardrails(client, db_session, auth_headers):
     """ADMIN can edit users, reset password, toggle active, and cannot self-deactivate/self-demote."""
-    admin = db_session.scalar(select(User).where(User.email == "admin@northstar.test"))
+    admin = await db_session.scalar(select(User).where(User.email == "admin@northstar.test"))
     assert admin is not None
     admin_hdr = auth_headers("admin@northstar.test")
 
     # Unknown ID -> 404 USER_NOT_FOUND
     missing_id = uuid.uuid4()
-    r_missing = client.get(f"/api/v1/admin/users/{missing_id}", headers=admin_hdr)
+    r_missing = await client.get(f"/api/v1/admin/users/{missing_id}", headers=admin_hdr)
     assert r_missing.status_code == 404
     assert r_missing.json()["error"]["code"] == "USER_NOT_FOUND"
 
     # Create a user to edit
-    r_create = client.post(
+    r_create = await client.post(
         "/api/v1/admin/users",
         json={
             "full_name": "Elena Novak",
@@ -229,14 +229,14 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     user_id = r_create.json()["id"]
 
     # Log in with initial password to obtain a token
-    token_before = client.post(
+    token_before = (await client.post(
         "/api/v1/auth/login",
         json={"email": "elena.novak@northstar.test", "password": "InitialPass#2026"},
-    ).json()["access_token"]
+    )).json()["access_token"]
 
     # Update profile, role, clear department, and reset password
     user_ver = r_create.json()["version"]
-    r_patch = client.patch(
+    r_patch = await client.patch(
         f"/api/v1/admin/users/{user_id}",
         json={
             "full_name": "Elena Novak-Kralj",
@@ -254,22 +254,22 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
 
     # Old password fails, new password succeeds
     assert (
-        client.post(
+        (await client.post(
             "/api/v1/auth/login",
             json={"email": "elena.novak@northstar.test", "password": "InitialPass#2026"},
-        ).status_code
+        )).status_code
         == 401
     )
     assert (
-        client.post(
+        (await client.post(
             "/api/v1/auth/login",
             json={"email": "elena.novak@northstar.test", "password": "UpdatedPass#2026"},
-        ).status_code
+        )).status_code
         == 200
     )
 
     # Audit event recorded without leaking password
-    upd_ev = db_session.scalar(
+    upd_ev = await db_session.scalar(
         select(AuditEvent).where(
             AuditEvent.entity_type == "USER",
             AuditEvent.entity_id == uuid.UUID(user_id),
@@ -283,7 +283,7 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
 
     # Email conflict on update -> 409 USER_EMAIL_DUPLICATE
     user_ver = updated["version"]
-    r_dup = client.patch(
+    r_dup = await client.patch(
         f"/api/v1/admin/users/{user_id}",
         json={"email": "MEERA.IYER@northstar.test"},
         headers={**admin_hdr, "If-Match": f'"{user_ver}"'},
@@ -292,7 +292,7 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     assert r_dup.json()["error"]["code"] == "USER_EMAIL_DUPLICATE"
 
     # Explicit null on non-nullable fields -> 422 VALIDATION_ERROR
-    r_null = client.patch(
+    r_null = await client.patch(
         f"/api/v1/admin/users/{user_id}",
         json={"full_name": None},
         headers={**admin_hdr, "If-Match": f'"{user_ver}"'},
@@ -301,7 +301,7 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     assert r_null.json()["error"]["code"] == "VALIDATION_ERROR"
 
     # Deactivating user invalidates existing session token immediately
-    r_deact = client.patch(
+    r_deact = await client.patch(
         f"/api/v1/admin/users/{user_id}",
         json={"active": False},
         headers={**admin_hdr, "If-Match": f'"{user_ver}"'},
@@ -309,13 +309,13 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     assert r_deact.status_code == 200
     assert r_deact.json()["active"] is False
     assert (
-        client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token_before}"}).status_code
+        (await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token_before}"})).status_code
         == 401
     )
 
     # Self-deactivation and self-demotion guardrails -> 409
-    admin_ver = client.get(f"/api/v1/admin/users/{admin.id}", headers=admin_hdr).json()["version"]
-    r_self_deact = client.patch(
+    admin_ver = (await client.get(f"/api/v1/admin/users/{admin.id}", headers=admin_hdr)).json()["version"]
+    r_self_deact = await client.patch(
         f"/api/v1/admin/users/{admin.id}",
         json={"active": False},
         headers={**admin_hdr, "If-Match": f'"{admin_ver}"'},
@@ -323,7 +323,7 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     assert r_self_deact.status_code == 409
     assert r_self_deact.json()["error"]["code"] == "SELF_DEACTIVATION_FORBIDDEN"
 
-    r_self_demote = client.patch(
+    r_self_demote = await client.patch(
         f"/api/v1/admin/users/{admin.id}",
         json={"role": "PROCUREMENT"},
         headers={**admin_hdr, "If-Match": f'"{admin_ver}"'},
@@ -332,7 +332,7 @@ def test_admin_update_user_password_audit_and_self_guardrails(client, db_session
     assert r_self_demote.json()["error"]["code"] == "SELF_ROLE_CHANGE_FORBIDDEN"
 
 
-def test_email_format_validation_across_endpoints(client, auth_headers):
+async def test_email_format_validation_across_endpoints(client, auth_headers):
     """All email fields enforce format and return clean 422 VALIDATION_ERROR messages."""
     admin_hdr = auth_headers("admin@northstar.test")
     meera_hdr = auth_headers("meera.iyer@northstar.test")
@@ -347,7 +347,7 @@ def test_email_format_validation_across_endpoints(client, auth_headers):
 
     # 1. POST /api/v1/auth/login
     for bad in invalid_emails:
-        r_login = client.post(
+        r_login = await client.post(
             "/api/v1/auth/login",
             json={"email": bad, "password": "Northstar#2026"},
         )
@@ -359,7 +359,7 @@ def test_email_format_validation_across_endpoints(client, auth_headers):
 
     # 2. POST & PATCH /api/v1/suppliers
     for bad in ("user@nodot", "bad email@supplier.test"):
-        r_sup = client.post(
+        r_sup = await client.post(
             "/api/v1/suppliers",
             json={
                 "name": "Email Test Supplier",
@@ -374,7 +374,7 @@ def test_email_format_validation_across_endpoints(client, auth_headers):
         assert r_sup.json()["error"]["details"][0]["field"] == "contact_email"
         assert "Value error" not in r_sup.json()["error"]["message"]
 
-    r_sup_ok = client.post(
+    r_sup_ok = await client.post(
         "/api/v1/suppliers",
         json={
             "name": "Email Valid Supplier",
@@ -388,7 +388,7 @@ def test_email_format_validation_across_endpoints(client, auth_headers):
     sup_id = r_sup_ok.json()["id"]
     assert r_sup_ok.json()["contact_email"] == "contracts@valid-sup.test"
 
-    r_sup_patch_bad = client.patch(
+    r_sup_patch_bad = await client.patch(
         f"/api/v1/suppliers/{sup_id}",
         json={"contact_email": "invalid-domain@nodot"},
         headers=meera_hdr,
@@ -397,7 +397,7 @@ def test_email_format_validation_across_endpoints(client, auth_headers):
     assert r_sup_patch_bad.json()["error"]["details"][0]["field"] == "contact_email"
 
     # 3. POST & PATCH /api/v1/admin/users
-    r_user_bad = client.post(
+    r_user_bad = await client.post(
         "/api/v1/admin/users",
         json={
             "full_name": "Bad Email User",
@@ -411,11 +411,34 @@ def test_email_format_validation_across_endpoints(client, auth_headers):
     assert r_user_bad.json()["error"]["details"][0]["field"] == "email"
     assert "Value error" not in r_user_bad.json()["error"]["message"]
 
-    meera = client.get("/api/v1/admin/users?q=meera.iyer", headers=admin_hdr).json()["items"][0]
-    r_user_patch_bad = client.patch(
+    meera = (await client.get("/api/v1/admin/users?q=meera.iyer", headers=admin_hdr)).json()["items"][0]
+    r_user_patch_bad = await client.patch(
         f"/api/v1/admin/users/{meera['id']}",
         json={"email": "meera@.northstar.test"},
         headers=admin_hdr,
     )
     assert r_user_patch_bad.status_code == 422
     assert r_user_patch_bad.json()["error"]["details"][0]["field"] == "email"
+
+
+async def test_ac_11_16_user_lookup_returns_active_users_without_email(client, auth_headers):
+    hdr = auth_headers("meera.iyer@northstar.test")
+    r = await client.get("/api/v1/users/lookup", headers=hdr)
+    assert r.status_code == 200
+    users = r.json()
+    assert users, "seeded active users expected"
+    for u in users:
+        assert set(u) == {"id", "full_name", "role", "department"}
+    names = [u["full_name"] for u in users]
+    assert names == sorted(names)
+
+    r_legal = await client.get("/api/v1/users/lookup?role=LEGAL", headers=hdr)
+    assert r_legal.status_code == 200
+    assert r_legal.json()
+    assert {u["role"] for u in r_legal.json()} == {UserRole.LEGAL.value}
+
+
+async def test_ac_11_17_old_users_path_is_gone_and_lookup_needs_a_token(client, auth_headers):
+    hdr = auth_headers("meera.iyer@northstar.test")
+    assert (await client.get("/api/v1/users", headers=hdr)).status_code == 404
+    assert (await client.get("/api/v1/users/lookup")).status_code == 401

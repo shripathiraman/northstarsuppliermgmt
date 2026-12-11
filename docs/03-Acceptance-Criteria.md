@@ -2,16 +2,16 @@
 artifact: acceptance-criteria
 version: "2.0"
 created: 2026-11-28
-updated: 2026-11-29
+updated: 2026-11-29 (v2.1: contract category and source location; CC-02: D5 baseline verified against the backend tests)
 status: draft – rewrite for review
-supersedes: "1.1 (kept as 03-Acceptance-Criteria.v1.1.bak.md)"
+supersedes: "1.1 (in git history)"
 ---
 
 # Acceptance Criteria: Northstar Contract Workspace – MVP1
 
 ## Story Context
 
-These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`:
+These criteria define "done" for the MVP1 stories in `02-User-Stories.md` plus US-12 (CC-03):
 
 | Story | Slice |
 |---|---|
@@ -26,8 +26,11 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 | US-9 | Document versions (wizard step 2 + API) |
 | US-10 | Approver assignment and approval controls (wizard step 3 + API) |
 | US-11 | Admin user management and email validation |
+| US-12 | In-app notifications, 90/60/30 reminders, Monday escalation and simulated email log (CC-03) |
+| US-13 | Renewal workflow and version-bound review UI (CC-04 — superseded by US-16) |
+| US-16 | Unified ReviewCycle workflow (CC-06: Initial approval, Amendment, Renewal) |
 
-**Scope boundary.** MVP1 has **no approve / return / sign buttons in the UI**. The approval decision API and the status guards in US-10 exist so the controls in discovery answers Q49 ("no self-approval", "no signature before the required reviews", "no hidden change to an approved document") and Q65 ("what must be complete before Approved or Active") are enforced on the server from day one. Renewal workflow, alerts, RAG and MCP are out of scope for this document.
+**Scope boundary.** CC-06 (**US-16**) unifies contract approvals (`US-10`) and renewals (`US-13`) into one `ReviewCycle` model across `INITIAL_APPROVAL`, `AMENDMENT`, and `RENEWAL`. RAG and MCP remain out of scope for this document (CC-05). Notifications and renewal alerts were added by CC-03 (US-12) and extended in CC-06.
 
 **This file is the only source of acceptance criteria.** The headline criteria in `02-User-Stories.md` are summaries and must link here rather than define their own IDs.
 
@@ -36,7 +39,7 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 - **One criterion = one observable outcome.** If a "Then" fails, the criterion name tells you exactly what broke.
 - **Layer tag.** `[UI]` is verified in the browser (or Vitest + Testing Library). `[API]` is verified with pytest or Postman against `/api/v1`. A behaviour that matters on both layers has two criteria.
 - **Type tag.** `P` positive · `N` negative (invalid input) · `E` edge case or system failure · `S` security / permission · `NF` non-functional.
-- **[SCOPED]** criteria run with `VISIBILITY_MODE=SCOPED`. All others run with the MVP1 setting `VISIBILITY_MODE=ALL`.
+- **[SCOPED]** criteria run with `VISIBILITY_MODE=SCOPED` (the current default). Criteria that test open visibility explicitly state `VISIBILITY_MODE=ALL`.
 - **Write calls.** Every PATCH, PUT, version upload and approval decision in these criteria sends `If-Match` with the entity's current version unless the criterion says otherwise (see US-X concurrency criteria).
 
 ### Test baseline
@@ -67,8 +70,9 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 | C4 | NS-2026-0004 | Northwind Cloud – Hosting Services | Kavya | IN_REVIEW | 4 Feb 2027 | 30 | 5 Jan 2027 | 38 | Due soon | Meera DONE, Sofia PENDING | v1 APPROVED |
 | C5 | NS-2026-0005 | Meridian Facilities – Cleaning Services | Tom | ACTIVE | 30 Sep 2027 | 90 | 2 Jul 2027 | 216 | none | Meera DONE, Sofia DONE | v1 APPROVED, signed |
 | C6 | NS-2026-0006 | Helix Print – Office Printing | Tom | ACTIVE | 15 Nov 2026 | 30 | 16 Oct 2026 | expired | none (Expired) | none | none |
+| C7 | NS-2026-0007 | Lexis Partners – Legal Advisory Retainer (confidential) | Kavya | IN_REVIEW | 30 Nov 2027 | 90 | 1 Sep 2027 | 277 | none | Nina PENDING | v1 DRAFT |
 
-**Expected tiles under ALL** – every user sees 6 contracts, Due soon **3** (C1, C3, C4), At risk **1** (C2). Awaiting me is personal:
+**Expected tiles under ALL** (asserted in `backend/tests/test_workspace_and_search.py::test_workspace_summary_counts_under_all` and `test_auth_and_visibility.py::test_visibility_mode_all_shows_all_contracts`) – every user sees the 6 non-confidential contracts (C1–C6), and Kavya, Nina, and Admin also see confidential C7 (7 total). Due soon **3** (C1, C3, C4), At risk **1** (C2). Awaiting me is personal:
 
 | User | Awaiting me |
 |---|---|
@@ -76,19 +80,21 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 | Daniel | 2 (C1, C2) |
 | Sofia | 2 (C1, C4) |
 | Lucas | 1 (C3) |
-| Kavya, Tom, Nina, Admin | 0 |
+| Nina | 1 (C7) |
+| Kavya, Tom, Admin | 0 |
 
-**Expected tiles under [SCOPED]**
+**Expected tiles under [SCOPED] – the default** (asserted in `backend/tests/test_auth_and_visibility.py::test_visibility_mode_scoped_counts_and_404`)
 
 | User | Visible contracts | Due soon | Awaiting me | At risk |
 |---|---|---|---|---|
-| Meera (Procurement) | 6 (all) | 3 | 2 | 1 |
+| Meera (Procurement) | 6 (C1–C6; C7 hidden as confidential) | 3 | 2 | 1 |
 | Daniel (Legal) | C1, C2 | 1 | 2 | 1 |
 | Sofia (Finance) | C1, C4, C5 | 2 | 2 | 0 |
 | Lucas (Security) | C3 | 1 | 1 | 0 |
-| Kavya (Owner) | C1, C3, C4 | 3 | 0 | 0 |
+| Kavya (Owner) | C1, C3, C4, C7 | 3 | 0 | 0 |
 | Tom (Owner) | C2, C5, C6 | 0 | 0 | 1 |
-| Nina (Legal) | none | 0 | 0 | 0 |
+| Nina (Legal) | C7 | 0 | 1 | 0 |
+| Admin (Admin) | 7 (C1–C7, all) | 3 | 0 | 1 |
 
 ---
 
@@ -120,13 +126,13 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 
 **Then** one new `LOGIN` event exists with her user ID as actor
 
-#### AC-1.4 [API] (P) MVP1 visibility: every user reads every contract
+#### AC-1.4 [API] (P) Open visibility (`ALL`): users read all non-confidential contracts plus assigned confidential
 
-**Given** `VISIBILITY_MODE=ALL` and Nina (no approvals, owns nothing) is signed in
+**Given** `VISIBILITY_MODE=ALL` and Nina (approver on confidential C7, owns nothing) is signed in
 
 **When** she calls `GET /api/v1/contracts`
 
-**Then** the response contains all 6 seed contracts and `total` = 6
+**Then** the response contains all 7 seed contracts (C1–C6 plus C7) and `total` = 7 (while an unassigned user such as Daniel sees the 6 non-confidential contracts)
 
 #### AC-1.5 [API] (S) [SCOPED] Approver sees only their contracts
 
@@ -136,13 +142,13 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 
 **Then** the response contains exactly C1 and C2 and `total` = 2
 
-#### AC-1.6 [API] (S) [SCOPED] Procurement still sees everything
+#### AC-1.6 [API] (S) [SCOPED] Procurement sees all non-confidential contracts
 
 **Given** `VISIBILITY_MODE=SCOPED` and Meera is signed in
 
 **When** she calls `GET /api/v1/contracts`
 
-**Then** the response contains all 6 seed contracts
+**Then** the response contains all 6 non-confidential seed contracts (C1–C6), excluding confidential C7 because she is unassigned
 
 ### Error States
 
@@ -219,6 +225,30 @@ These criteria define "done" for the eleven MVP1 stories in `02-User-Stories.md`
 **When** he calls `GET /api/v1/contracts?visibility=ALL` with an extra header `X-Visibility: ALL`
 
 **Then** the response still contains exactly C1 and C2
+
+#### AC-1.16 [API] (S) Confidential contracts are hidden from unassigned users in both visibility modes
+
+**Given** a confidential contract (such as C7, owned by Kavya with Nina as assigned approver) and Meera (Procurement, unassigned) in either `VISIBILITY_MODE=ALL` or `VISIBILITY_MODE=SCOPED`
+
+**When** Meera lists or searches contracts, or calls `GET`, `PATCH`, `PUT /approvers`, `POST /versions`, or `GET /versions/{id}/file` on C7
+
+**Then** C7 is omitted from list/search results, and each direct endpoint returns 404 `CONTRACT_NOT_FOUND` with a `PERMISSION_DENIED` audit event
+
+#### AC-1.17 [API] (S) Confidential contract is visible to Admin, owner, creator, and assigned approvers
+
+**Given** a confidential contract
+
+**When** the Admin, the contract owner, the creator, or an assigned approver lists, searches, or opens the contract or its document versions
+
+**Then** the contract is returned with `confidential: true`
+
+#### AC-1.18 [API] (S) Toggling confidential flag is audited and immediately enforced
+
+**Given** Admin updates a contract's `confidential` flag via `PATCH /api/v1/contracts/{id}`
+
+**When** the update succeeds
+
+**Then** a `CONTRACT_UPDATED` audit event records `"confidential"` in `changed_fields` with the new boolean value, and unassigned users immediately lose (or regain) visibility
 
 ---
 
@@ -336,7 +366,7 @@ AC-2.6 to AC-2.10 use dedicated test fixtures (status IN_REVIEW, not expired), n
 
 #### AC-2.14 [UI] (E) Empty tile shows an empty-group message
 
-**Given** Nina (no approvals) is signed in
+**Given** Kavya (no approvals) is signed in
 
 **When** she clicks Awaiting me
 
@@ -862,7 +892,7 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **When** `POST /api/v1/suppliers` is called with `{"name":"Delta Consulting","country":"LU","category":"Consulting"}`
 
-**Then** the API returns 201 with `supplier_code` "SUP-0007", `status` "ACTIVE" and an `ETag` header
+**Then** the API returns 201 with `supplier_code` "SUP-0008", `status` "ACTIVE" and an `ETag` header
 
 #### AC-7.2 [API] (P) Supplier creation is audited
 
@@ -1030,6 +1060,90 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **Then** "Register new supplier", Deactivate and Activate are not shown
 
+### Simulated ERP supplier lookup (Q55, Q56, Q81)
+
+ERP stays the supplier master. The MVP uses a simulated adapter (`backend/data/erp_suppliers.json`). Setting `ERP_MOCK_FAIL=true` simulates an outage. An ERP reference is optional (decision D); a supplier without one is shown as **Unverified**. When an ERP reference is given it must exist and the supplier name and country must match the ERP record.
+
+#### AC-7.22 [API] (P) ERP search marks suppliers that are already registered
+
+**Given** Apex IT Services is registered with ERP-VEND-10421 and Quantis Consulting is not
+
+**When** Meera calls `GET /erp/suppliers?q=apex` and `?q=quantis`
+
+**Then** Apex is returned with `already_registered` true and `supplier_code` SUP-0001; Quantis with `already_registered` false
+
+#### AC-7.23 [API] (P) A supplier created from ERP is verified
+
+**Given** ERP-VEND-10503 is Quantis Consulting, DE
+
+**When** Meera creates that supplier with the same name, country and ERP reference
+
+**Then** the API returns 201 with `erp_verified` true
+
+#### AC-7.24 [API] (P) A manual supplier without ERP reference is unverified
+
+**Given** Meera's token
+
+**When** she creates "Local Plumbing Sarl" without `erp_reference`
+
+**Then** the API returns 201 with `erp_verified` false
+
+#### AC-7.25 [API] (N) An unknown ERP reference is rejected
+
+**Given** Meera's token
+
+**When** she creates a supplier with `erp_reference` "ERP-NOPE-1"
+
+**Then** the API returns 422 `ERP_REFERENCE_NOT_FOUND`
+
+#### AC-7.26 [API] (N) Name and country must match ERP
+
+**Given** ERP-VEND-10503 is Quantis Consulting, DE
+
+**When** Meera creates "Quantis Advisory", FR with that reference
+
+**Then** the API returns 422 `ERP_DATA_MISMATCH` with details for `name` and `country`
+
+#### AC-7.27 [API] (E) ERP outage
+
+**Given** `ERP_MOCK_FAIL=true`
+
+**When** Meera searches ERP, and separately creates a supplier with an ERP reference
+
+**Then** both return 503 `ERP_UNAVAILABLE`
+
+#### AC-7.28 [API] (S) Only Procurement and Admin can use the ERP lookup
+
+**Given** a FINANCE token
+
+**When** `GET /erp/suppliers?q=apex` is called
+
+**Then** the API returns 403 `FORBIDDEN`
+
+#### AC-7.29 [UI] (P) Selecting an ERP record fills the supplier form
+
+**Given** the Register supplier dialog is open
+
+**When** Meera searches ERP and selects Quantis Consulting
+
+**Then** name, country, category, contacts and ERP reference are filled, "From ERP (simulated)" is shown, and an already registered ERP record is shown disabled as "Already registered as SUP-0001"
+
+#### AC-7.30 [UI] (E) ERP outage shows Retry and manual entry still works
+
+**Given** the ERP search fails with 503
+
+**When** Meera searches
+
+**Then** the error, "it will be marked Unverified" and a Retry button are shown, the form fields stay editable, and Retry runs the search again
+
+#### AC-7.31 [UI] (P) Unverified suppliers are labelled in the Suppliers table
+
+**Given** a supplier without ERP reference
+
+**When** the Suppliers table renders
+
+**Then** its ERP column shows an "Unverified" badge
+
 ---
 
 ## US-8 Contract creation
@@ -1040,9 +1154,9 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **Given** Meera's token, active supplier Apex and owner Kavya
 
-**When** `POST /api/v1/contracts` is called with start 1 Apr 2024, expiry 31 Mar 2027, `notice_period_days` 60, type SERVICES
+**When** `POST /api/v1/contracts` is called with start 1 Apr 2024, expiry 31 Mar 2027, `notice_period_days` 60, type SERVICES, `category` IT_SERVICES
 
-**Then** the API returns 201 with `contract_ref` "NS-2026-0007", `notice_deadline` "2027-01-30", `status` "DRAFT" and an `ETag` header
+**Then** the API returns 201 with `contract_ref` "NS-2026-0008", `notice_deadline` "2027-01-30", `status` "DRAFT" and an `ETag` header
 
 #### AC-8.2 [API] (P) Contract creation is audited
 
@@ -1050,7 +1164,7 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **When** the audit events are read
 
-**Then** one `CONTRACT_CREATED` event exists with Meera as actor and "NS-2026-0007" in its details
+**Then** one `CONTRACT_CREATED` event exists with Meera as actor and "NS-2026-0008" in its details
 
 #### AC-8.3 [UI] (P) The new contract appears in the workspace
 
@@ -1058,13 +1172,13 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **When** Meera opens the workspace
 
-**Then** the list contains NS-2026-0007 with a Due soon badge (63 days)
+**Then** the list contains NS-2026-0008 with a Due soon badge (63 days)
 
 #### AC-8.4 [UI] (P) Wizard step 1 creates the contract
 
 **Given** Meera is on Create contract, step "Contract Details"
 
-**When** she fills title, supplier, owner, type, dates and notice period and continues
+**When** she fills title, supplier, owner, type, category, dates and notice period and continues
 
 **Then** the header shows "<ref> created", and the wizard moves to step 2 "Initial Document" showing the reference, title and calculated notice deadline
 
@@ -1184,6 +1298,96 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **Then** the wizard stays on step 1 with all entered values kept and shows an error that starts "Failed to register contract"
 
+### Category and legacy SharePoint location (Q13, Q53, Q56)
+
+#### AC-8.22 [API] (N) Category is required on create
+
+**Given** Meera's token
+
+**When** `POST /contracts` is called without `category`
+
+**Then** the API returns 422 `VALIDATION_ERROR` with a detail for the field `category`
+
+#### AC-8.23 [API] (N) Category must come from the fixed list
+
+**Given** Meera's token
+
+**When** `POST /contracts` is called with `category` "IT services"
+
+**Then** the API returns 422 `VALIDATION_ERROR`; accepted values are IT_SERVICES, SOFTWARE, CLOUD_HOSTING, FACILITIES, CONSULTING, LOGISTICS, PRINTING, EQUIPMENT, OTHER
+
+#### AC-8.24 [API] (N) Legacy location must be an https link
+
+**Given** Meera's token
+
+**When** `POST /contracts` is called with `source_reference` `http://northstar.sharepoint.com/x`, `\\fileserver\contracts` or `https://a b`
+
+**Then** each returns 422 `VALIDATION_ERROR` and no contract is created
+
+#### AC-8.25 [API] (P) Legacy location is optional and returned when given
+
+**Given** Meera's token
+
+**When** one contract is created with `source_reference` `https://northstar.sharepoint.com/sites/procurement/contracts/x` and another without it
+
+**Then** both return 201; the first returns that exact `source_reference`, the second returns `source_reference` null
+
+#### AC-8.26 [API] (P) Category can be changed but not cleared
+
+**Given** a contract with category CONSULTING
+
+**When** PATCH sets `category` IT_SERVICES, and then a second PATCH sets `category` null
+
+**Then** the first returns 200 with IT_SERVICES; the second returns 422 `VALIDATION_ERROR` and the category stays IT_SERVICES
+
+#### AC-8.27 [API] (P) Existing contracts get a category from their supplier
+
+**Given** a database created before migration `0007` where Apex IT Services has supplier category "IT Services"
+
+**When** the migration is applied and `GET /contracts/{C1}` is called
+
+**Then** C1's `category` is IT_SERVICES; contracts whose supplier category doesn't match the list get OTHER
+
+#### AC-8.28 [UI] (P) Wizard pre-fills category from the supplier
+
+**Given** step 1 is open and the category is empty
+
+**When** Meera selects Orbit Logistics (supplier category "Logistics")
+
+**Then** Contract category shows "Logistics"
+
+#### AC-8.29 [UI] (P) A manually chosen category is kept
+
+**Given** Meera has chosen category "Consulting"
+
+**When** she then selects Apex IT Services as supplier
+
+**Then** Contract category still shows "Consulting"
+
+#### AC-8.30 [UI] (N) Wizard rejects a non-https legacy location
+
+**Given** step 1 is otherwise complete
+
+**When** Meera enters `http://northstar.sharepoint.com/contracts` in "Legacy location (SharePoint, reference only)" and clicks continue
+
+**Then** no request is sent, the field has `aria-invalid="true"`, and "Legacy location must be an https:// link without spaces." is shown
+
+#### AC-8.31 [UI] (P) Detail panel shows category, and the SharePoint link as reference only
+
+**Given** C1 has category IT_SERVICES and a legacy SharePoint location
+
+**When** Meera selects C1
+
+**Then** the subtitle includes "IT Services", and below View source a small "Legacy SharePoint folder" link opens the stored URL in a new tab (`rel="noopener noreferrer"`) followed by "reference only. The controlled copy is the document under View source."
+
+#### AC-8.32 [UI] (E) No legacy location recorded
+
+**Given** C6 has no legacy location
+
+**When** it is selected
+
+**Then** no "Legacy SharePoint folder" link is shown
+
 ### Non-Functional
 
 #### AC-8.19 [API] (S) Only Procurement and Admin can create or edit
@@ -1209,6 +1413,284 @@ Search matches **contract reference, contract title and supplier name**, case-in
 **When** the same body is sent again with key K
 
 **Then** the API returns the original 201 body with the same `contract_ref` and the header `Idempotency-Replayed: true`, and only one contract exists
+
+#### AC-8.33 [UI] (P) Wizard step 1 lets Procurement and Admin mark a contract as confidential
+
+**Given** a Procurement or Admin user is on step 1 of the Create Contract wizard
+
+**When** they check "Confidential" and submit step 1
+
+**Then** `POST /api/v1/contracts` is called with `confidential: true` (and the checkbox is hidden when `canSetConfidential` is false)
+
+#### AC-8.34 [UI] (P) Confidential badge appears in the contract list and detail panel
+
+**Given** a contract with `confidential: true`
+
+**When** the contract is rendered in the contract list and detail panel
+
+**Then** both display a "Confidential" badge, whereas non-confidential contracts do not
+
+### Editing after creation (CC-01)
+
+Edit rules (decision A, 29 Nov 2026): while a contract is DRAFT or IN_REVIEW every field can be edited, and changing `start_date`, `effective_date`, `expiry_date`, `notice_period_days`, `value` or `currency` resets completed (DONE/RETURNED) reviews to PENDING. From APPROVED onwards only `title`, next action fields, `owner_user_id`, `category`, `source_reference`, `confidential`, `effective_date` and `status` can change. `effective_date` stays editable because SIGNED and ACTIVE require it (AC-10.23, AC-10.24). Only an Admin can turn `confidential` off (decision B).
+
+#### AC-8.35 [API] (P) Title change while in review keeps completed reviews
+
+**Given** C1 is IN_REVIEW and Meera's approval is DONE
+
+**When** `PATCH /contracts/{C1}` changes only `title`
+
+**Then** the API returns 200 with the new title and Meera's approval is still DONE
+
+#### AC-8.36 [API] (P) Date change while in review resets completed reviews
+
+**Given** C1 is IN_REVIEW and Meera's approval is DONE
+
+**When** PATCH sets `expiry_date` to 2027-04-30
+
+**Then** the API returns 200 with `notice_deadline` "2027-03-01", Meera's approval is PENDING, and the `CONTRACT_UPDATED` audit event lists her under `reset_approvals`
+
+#### AC-8.36b [API] (E) Sending an unchanged date does not reset reviews
+
+**Given** C1 is IN_REVIEW and Meera's approval is DONE
+
+**When** PATCH sends `expiry_date` equal to the stored value
+
+**Then** the API returns 200 and Meera's approval is still DONE
+
+#### AC-8.37 [API] (N) Approved contract: value change needs an amendment
+
+**Given** a contract in status APPROVED
+
+**When** PATCH sets `value`
+
+**Then** the API returns 422 `AMENDMENT_REQUIRED` with a detail for `value`, and the value is unchanged
+
+#### AC-8.37b [API] (N) Active contract: expiry change needs an amendment, even alongside an allowed field
+
+**Given** C5 is ACTIVE
+
+**When** PATCH sets `expiry_date` and `title` together
+
+**Then** the API returns 422 `AMENDMENT_REQUIRED` and neither field is changed
+
+#### AC-8.38 [API] (P) Active contract: next action and category stay editable
+
+**Given** C5 is ACTIVE
+
+**When** PATCH sets `next_action_text` "Quarterly service review"
+
+**Then** the API returns 200 with that next action
+
+#### AC-8.39 [API] (N) Owner cannot be changed to an approver
+
+**Given** Daniel is an approver on C1
+
+**When** PATCH sets `owner_user_id` to Daniel
+
+**Then** the API returns 422 `SELF_APPROVAL_NOT_ALLOWED` and the owner is unchanged
+
+#### AC-8.40 [API] (S) Procurement cannot remove the confidential flag
+
+**Given** Meera created a confidential contract
+
+**When** she PATCHes `confidential` false
+
+**Then** the API returns 403 `CONFIDENTIAL_UNSET_ADMIN_ONLY`, a `PERMISSION_DENIED` audit event is written with that error code, and the contract stays confidential
+
+#### AC-8.41 [API] (P) Admin can remove the confidential flag
+
+**Given** C7 is confidential
+
+**When** the Admin PATCHes `confidential` false
+
+**Then** the API returns 200 with `confidential` false
+
+#### AC-8.42 [API] (P) Procurement can set the confidential flag
+
+**Given** C1 is not confidential and Meera is an approver on it
+
+**When** she PATCHes `confidential` true
+
+**Then** the API returns 200 with `confidential` true
+
+#### AC-8.43 [UI] (S) Edit and Upload new version are shown only to Procurement and Admin
+
+**Given** a contract is selected
+
+**When** the detail panel is shown to Procurement or Admin, and separately to Legal, Finance, Security or Business Owner
+
+**Then** "Edit" and "Upload new version" are present for the first group and absent for the second
+
+#### AC-8.44 [UI] (P) Edit sends only the changed fields with the current version
+
+**Given** the Edit dialog is open on C1 (version 4)
+
+**When** Meera changes only the title and clicks "Save changes"
+
+**Then** exactly one PATCH is sent with body `{"title": "<new title>"}` and `If-Match: "4"`
+
+#### AC-8.45 [UI] (P) Approved contract: dates and commercial fields are read-only
+
+**Given** the Edit dialog is open on an APPROVED contract
+
+**When** it renders
+
+**Then** start date, expiry date, notice period, value and currency are disabled with "Approved – change through an amendment", while title and effective date stay editable
+
+#### AC-8.46 [UI] (S) Only an Admin can untick Confidential
+
+**Given** the Edit dialog is open on a confidential contract
+
+**When** a non-Admin opens it, and separately an Admin opens it
+
+**Then** the checkbox is disabled with "Only an Admin can remove the confidential flag." for the non-Admin and enabled for the Admin
+
+#### AC-8.47 [UI] (P) Review reset needs confirmation
+
+**Given** C1 is IN_REVIEW with 1 completed review
+
+**When** Meera changes the expiry date and clicks "Save changes"
+
+**Then** no request is sent and "Saving resets 1 completed review to Pending…" is shown; clicking "Confirm and save" sends the PATCH
+
+#### AC-8.48 [UI] (E) Stale version shows a reload prompt
+
+**Given** another user changed the contract after the dialog opened
+
+**When** Meera saves
+
+**Then** "This contract was changed by someone else. Reload to see the latest version." and a Reload button are shown, and her typed values stay in the form
+
+#### AC-8.49 [UI] (N) Invalid date range is blocked in the dialog
+
+**Given** the Edit dialog is open
+
+**When** Meera sets the expiry date before the start date and saves
+
+**Then** no request is sent and "Expiry date must be after start date." is shown
+
+### Resume, Back and duplicate warning (CC-01 backlog)
+
+#### AC-8.50 [API] (P) A new contract without document or approvers is marked incomplete
+
+**Given** Meera creates a contract and uploads nothing
+
+**When** the create response and `GET /contracts` are read
+
+**Then** `setup_incomplete` is true in both
+
+#### AC-8.51 [API] (P) Complete or non-draft contracts are not marked incomplete
+
+**Given** the seed data
+
+**When** `GET /contracts` is called
+
+**Then** C3 (IN_REVIEW, document and approvers) and C6 (ACTIVE, no document) both have `setup_incomplete` false
+
+#### AC-8.52 [API] (P) Duplicate check finds the same supplier and type
+
+**Given** C1 is an open SERVICES contract with Apex
+
+**When** Meera calls `GET /contracts/duplicate-check?supplier_id={Apex}&contract_type=SERVICES`
+
+**Then** the response lists exactly NS-2026-0001
+
+#### AC-8.53 [API] (P) Duplicate check finds a similar title with another type
+
+**Given** C1 "Apex IT Services – Support Renewal"
+
+**When** the check is called for Apex with `contract_type=LICENCE` and title "Apex IT Services Support Renewal 2027"
+
+**Then** NS-2026-0001 is listed
+
+#### AC-8.54 [API] (E) Expired contracts are not duplicates
+
+**Given** C6 (Helix Print, SUPPLY) expired on 15 Nov 2026
+
+**When** the check is called for Helix Print with `contract_type=SUPPLY`
+
+**Then** the response is empty
+
+#### AC-8.55 [API] (S) The duplicate check never reveals a confidential contract
+
+**Given** C7 is confidential and Meera is not assigned to it
+
+**When** Meera and then the Admin call the check for Lexis Partners with `contract_type=SERVICES`
+
+**Then** Meera gets an empty list with no "Lexis" text anywhere in the response; the Admin gets NS-2026-0007
+
+#### AC-8.56 [API] (P) The duplicate acknowledgement is audited
+
+**Given** Meera creates a contract with `duplicate_acknowledged` true
+
+**When** the `CONTRACT_CREATED` audit event is read
+
+**Then** its details contain `duplicate_acknowledged: true`
+
+#### AC-8.57 [API] (S) Only Procurement and Admin can run the duplicate check
+
+**Given** a LEGAL token
+
+**When** the check is called
+
+**Then** the API returns 403 `FORBIDDEN`
+
+#### AC-8.58 [UI] (P) Continue setup appears only for an incomplete contract
+
+**Given** Procurement selects a contract
+
+**When** `setup_incomplete` is true, and separately false
+
+**Then** "Continue setup" is shown in the first case and absent in the second
+
+#### AC-8.59 [UI] (P) The list marks incomplete contracts
+
+**Given** a list row with `setup_incomplete` true
+
+**When** the list renders
+
+**Then** the row shows a "Setup incomplete" badge
+
+#### AC-8.60 [UI] (P) Resuming without a document opens the upload step
+
+**Given** an incomplete contract with no document
+
+**When** Meera clicks "Continue setup"
+
+**Then** the wizard opens on step 2 "Initial Document" and offers no Back to step 1 (details are changed with Edit)
+
+#### AC-8.61 [UI] (P) Resuming with a document opens the approvers step with existing approvers
+
+**Given** an incomplete contract with a document and Daniel already assigned
+
+**When** Meera clicks "Continue setup"
+
+**Then** the wizard opens on step 3 with Daniel pre-filled, and a Back button to step 2
+
+#### AC-8.62 [UI] (P) Back to step 1 then saving again updates, never creates a second contract
+
+**Given** Meera created a contract in step 1 and is on step 2
+
+**When** she clicks Back, changes the title and clicks "Save changes & Continue to Document"
+
+**Then** exactly one create request and one update request (with the new title) have been sent
+
+#### AC-8.63 [UI] (P) Possible duplicate warning needs an acknowledgement
+
+**Given** the duplicate check returns NS-2026-0001 for the chosen supplier and type
+
+**When** Meera fills step 1
+
+**Then** a "Possible duplicate" banner lists NS-2026-0001; saving without ticking "This is not a duplicate" sends nothing and asks for confirmation; after ticking, the create request carries `duplicate_acknowledged: true`
+
+#### AC-8.64 [UI] (P) No warning when there is no possible duplicate
+
+**Given** the duplicate check returns nothing
+
+**When** Meera saves step 1
+
+**Then** no banner is shown and the create request has no `duplicate_acknowledged` field
 
 ---
 
@@ -1349,6 +1831,40 @@ Search matches **contract reference, contract title and supplier name**, case-in
 **When** a version is uploaded
 
 **Then** the API returns 403 `FORBIDDEN` and a `PERMISSION_DENIED` audit event is written
+
+### Upload new version after creation (CC-01)
+
+#### AC-9.17 [UI] (P) Upload new version is hidden on signed, active and terminated contracts
+
+**Given** Procurement selects C5 (ACTIVE)
+
+**When** the detail panel is shown
+
+**Then** "Upload new version" is absent and "Edit" is present
+
+#### AC-9.18 [UI] (P) Reset warning before uploading
+
+**Given** C1 has 1 completed review and Meera has chosen a valid PDF in the Upload new version dialog
+
+**When** she clicks "Upload new version"
+
+**Then** no upload is sent and "Uploading a new draft resets 1 completed review to Pending" is shown; clicking "Confirm upload" sends the upload as DRAFT with the contract's If-Match
+
+#### AC-9.19 [UI] (P) No warning when nothing would be reset
+
+**Given** a contract with no completed reviews
+
+**When** Meera chooses a valid PDF and clicks "Upload new version"
+
+**Then** the upload is sent straight away
+
+#### AC-9.20 [UI] (N) Same file checks as the wizard
+
+**Given** the Upload new version dialog is open
+
+**When** Meera chooses a 0-byte PDF
+
+**Then** "Selected file is empty (0 bytes)." is shown and nothing is uploaded
 
 ---
 
@@ -1570,6 +2086,48 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **Then** the API returns 403 `FORBIDDEN` and a `PERMISSION_DENIED` event is written
 
+### Manage approvers after creation (CC-01)
+
+#### AC-10.27 [UI] (S) Manage approvers is shown only to Procurement and Admin, and not on signed, active or terminated contracts
+
+**Given** a contract is selected
+
+**When** the Approvals panel is shown to Procurement/Admin on an IN_REVIEW contract, and separately to other roles or on C5 (ACTIVE)
+
+**Then** "Manage approvers" is present only in the first case
+
+#### AC-10.28 [UI] (S) Decided approvers are locked
+
+**Given** C1 where Meera's approval is DONE
+
+**When** the Manage approvers dialog opens
+
+**Then** Meera's row is read-only with "Decision recorded – cannot be removed" and has no remove button, while Daniel's pending row can be removed
+
+#### AC-10.29 [UI] (N) The owner is not offered as an approver
+
+**Given** Kavya owns C1
+
+**When** Meera adds an approver row and opens the user list
+
+**Then** Kavya is not in the list
+
+#### AC-10.30 [UI] (P) Saving sends the full ordered list with the current version
+
+**Given** the Manage approvers dialog is open on C1 (version 4)
+
+**When** Meera clicks "Save approvers"
+
+**Then** one PUT is sent with both approvers in sequence 1 and 2 and `If-Match: "4"`; Meera's decided row is sent as PENDING and the server keeps her DONE decision (AC-10.5)
+
+#### AC-10.31 [UI] (E) Server rejection is shown in the dialog
+
+**Given** the server answers 409 `DECIDED_APPROVER_LOCKED`
+
+**When** Meera saves
+
+**Then** the server message is shown in the dialog and it stays open
+
 ---
 
 ## US-11 Admin user management and email validation
@@ -1702,6 +2260,136 @@ Search matches **contract reference, contract title and supplier name**, case-in
 
 **Then** there is no "Users" entry
 
+### User lookup for pickers (CC-15)
+
+#### AC-11.16 [API] (S) User lookup returns no email
+
+**Given** Meera (PROCUREMENT) is signed in
+
+**When** she calls `GET /api/v1/users/lookup` (optionally `?role=LEGAL`)
+
+**Then** the API returns 200 with the active users, sorted by name, each as exactly `{id, full_name, role, department}` with no `email`; inactive users are excluded; `role` filters by role. The delegate picker shows `full_name (department)`. – `test_ac_11_16_user_lookup_returns_active_users_without_email`, `test_admin_create_search_filter_and_duplicate_email`, `it("AC-16.42 …")` (label)
+
+#### AC-11.17 [API] (S) Old path removed, lookup needs a session
+
+**Given** any signed-in user, and a caller without a token
+
+**When** they call `GET /api/v1/users` and `GET /api/v1/users/lookup` without a token
+
+**Then** the first returns 404 (the path no longer exists) and the second returns 401. – `test_ac_11_17_old_users_path_is_gone_and_lookup_needs_a_token`
+
+---
+
+## US-12 In-app notifications and simulated email log (CC-03)
+
+Spec: `docs/specs/CC-03-notifications.md` · Decision: `docs/adr/0010-notifications-in-app-and-simulated-email.md` · Discovery: Q76, Q81, OD-6.
+
+Every notification below is written twice in one transaction: an in-app row in `notifications` and a `SIMULATED` row in `email_log` (no real email is sent). Both are deduplicated by `(recipient, dedupe_key)`.
+
+### Happy Path
+
+#### AC-12.1 [API] (P) Assigning a PENDING approver notifies that approver
+
+**Given** NS-2026-0003 has approvers Meera and Lucas
+
+**When** Meera sends `PUT /contracts/{id}/approvers` adding Sofia (FINANCE, `PENDING`) with the current `If-Match`
+
+**Then** Sofia has one `APPROVAL_ASSIGNED` notification and one `SIMULATED` email log entry for NS-2026-0003, addressed to her email
+
+**And** Meera and Lucas, who were already assigned, are not notified again
+
+#### AC-12.2 [API] (P) Returning a contract notifies the owner
+
+**Given** Lucas is a PENDING approver on NS-2026-0003 (owner Kavya)
+
+**When** Lucas submits `RETURNED` with the note "Security terms missing"
+
+**Then** Kavya has one `CONTRACT_RETURNED` notification whose body contains the note, and one `SIMULATED` email log entry
+
+#### AC-12.3 [API] (P) 90 / 60 / 30-day reminders fire once per threshold
+
+**Given** today is Saturday 28 Nov 2026 and the seed data
+
+**When** Admin calls `POST /notifications/run-reminders`
+
+**Then** the owner and the next-action owner of each non-expired contract with 0–90 days to its notice deadline get one reminder for the **tightest** threshold crossed: C2 (19 days) → `NOTICE_REMINDER_30` to Tom and Meera, C4 (38 days) → `NOTICE_REMINDER_60`, C1 (63) and C3 (84) → `NOTICE_REMINDER_90` (no 60/90 burst for a 19-day contract)
+
+**And** the expired contract C6 gets no reminder
+
+**And** calling the endpoint again creates no new notifications or emails (`milestone_notifications = 0`, `emails_logged = 0`, `duplicates_skipped` = the first run's count); the dedupe key is `NOTICE_REMINDER_<n>:<contract_id>:<notice_deadline>`, so changing the dates allows the reminder again
+
+**And** each run records a `REMINDERS_RUN` audit event with the summary
+
+#### AC-12.4 [API] (P) Monday escalation to Procurement & Admin, once per ISO week
+
+**Given** today is Monday 30 Nov 2026 (Europe/Luxembourg)
+
+**When** reminders run
+
+**Then** every active PROCUREMENT and ADMIN user who can see the contract gets one `ESCALATION` for each non-expired contract that is At risk (≤ 30 days to notice, including a passed notice deadline) or has a PENDING / IN_REVIEW review past its due date – here C2 for Meera and Admin, with dedupe key `ESCALATION:<contract_id>:2026-W49`
+
+**And** a second run in the same ISO week adds nothing; Business owners, Legal, Finance and Security are not escalation recipients
+
+**And** on Monday 7 Dec 2026 C2 escalates again (`2026-W50`) and the body mentions the overdue review (Meera's was due 3 Dec 2026); on any other weekday no escalation is created
+
+#### AC-12.5 [API] (P/C) Mark as read uses optimistic locking; read-all marks everything
+
+**Given** Tom has an unread notification at `version` 1
+
+**When** he calls `POST /notifications/{id}/read` without `If-Match` → **Then** 428 `IF_MATCH_REQUIRED`
+
+**When** he sends `If-Match: "7"` → **Then** 409 `STALE_NOTIFICATION_VERSION`
+
+**When** he sends `If-Match: "1"` → **Then** 200 with `read_at` set, `version` 2, `ETag: "2"`, `unread_count` drops by one and a `NOTIFICATION_READ` audit event is recorded
+
+**And** `POST /notifications/read-all` marks all of the caller's visible unread notifications read (each `version` + 1), returns `{ "updated": n }`, and `GET /notifications?unread_only=true` is then empty
+
+### Non-Functional: Security
+
+#### AC-12.6 [API] (S) Notifications and email log enforce visibility and ownership
+
+**Given** a notification or email about a contract
+
+**Then** `GET /notifications` and `GET /email-log` only return rows whose contract passes `visibility_predicate` for the caller (including `confidential`); a notification Meera holds about confidential C7, which she is not assigned to, is not listed
+
+**And** Admin sees all email log rows; any other user sees only rows with `to_user_id` = themselves
+
+**And** a confidential At-risk contract escalates to Admin but not to Meera (Procurement, unassigned)
+
+**And** marking another user's notification read returns 404 `NOTIFICATION_NOT_FOUND` and records `PERMISSION_DENIED`; calls without a token return 401
+
+#### AC-12.9 [API] (S) Only Procurement and Admin can run reminders
+
+**Given** Kavya (BUSINESS_OWNER)
+
+**When** she calls `POST /notifications/run-reminders`
+
+**Then** the API returns 403 `FORBIDDEN` and records `PERMISSION_DENIED`
+
+### UI
+
+#### AC-12.7 [UI] (P) Header bell with unread badge, list and mark read
+
+**Given** a signed-in user with notifications
+
+**Then** the header shows a bell next to the profile button, labelled "Notifications, N unread" with a numeric badge (9+ above nine); no badge when everything is read
+
+**When** the bell is clicked **Then** a "Notifications" panel lists the newest 20 (unread first in bold) with event label, time and the contract reference; Escape or an outside click closes it and focus returns to the bell
+
+**And** clicking the contract reference filters the workspace to that reference, selects the contract and marks the notification read
+
+**And** "Mark as read" sends `If-Match` with the notification's version; "Mark all as read" calls read-all and is disabled when nothing is unread; an empty list says "You're all caught up."; "View email log" opens the Email log page; the list refreshes every 60 seconds
+
+#### AC-12.8 [UI] (P/S) Simulated Email Log page
+
+**Given** any signed-in user
+
+**When** they choose **Email log** in the sidebar (`/email-log`)
+
+**Then** a "Simulated Email Log" table shows Sent, To, Subject + preview, Contract, Event, Status (`SIMULATED`), Dedupe key and ID – the caller's own emails for non-admins, all visible emails for Admin – with paging and the empty state "No simulated emails yet."
+
+**And** PROCUREMENT and ADMIN see a **Run reminders** button that shows the run summary; other roles do not see it
+
 ---
 
 ## US-X Cross-cutting criteria
@@ -1804,29 +2492,206 @@ Search matches **contract reference, contract title and supplier name**, case-in
 | US-4 Search | 4.1–4.8, 4.14 | 4.9–4.13, 4.16 | 4.15, 4.17, 4.18 | 4.19 | 4.20 |
 | US-5 Detail | 5.1–5.6 | – | 5.7–5.12 | via 1.13 | 5.13 |
 | US-6 View source | 6.1–6.4 | – | 6.5–6.7, 6.9–6.11 | 6.8, 6.12 | – |
-| US-7 Suppliers | 7.1–7.7, 7.9 | 7.8, 7.10–7.16 | 7.17, 7.18 | 7.19–7.21 | – |
-| US-8 Contract creation | 8.1–8.7 | 8.8–8.17 | 8.18 | 8.19, 8.20 | 8.21 |
-| US-9 Versions | 9.1–9.6 | 9.7–9.9, 9.11–9.14 | 9.10, 9.15 | 9.16 | – |
-| US-10 Approvers & controls | 10.1–10.6, 10.14–10.16, 10.25 | 10.7–10.10, 10.13, 10.19 | 10.20 | 10.11, 10.12, 10.17, 10.18, 10.21–10.24, 10.26 | – |
-| US-11 Admin users | 11.1–11.7 | 11.8, 11.9, 11.12, 11.13 | – | 11.10, 11.11, 11.14, 11.15 | – |
+| US-7 Suppliers | 7.1–7.7, 7.9, 7.22–7.24, 7.29, 7.31 | 7.8, 7.10–7.16, 7.25, 7.26 | 7.17, 7.18, 7.27, 7.30 | 7.19–7.21, 7.28 | – |
+| US-8 Contract creation | 8.1–8.7, 8.25–8.29, 8.31, 8.35, 8.36, 8.38, 8.41, 8.42, 8.44, 8.45, 8.47, 8.50–8.53, 8.56, 8.58–8.64 | 8.8–8.17, 8.22–8.24, 8.30, 8.37, 8.37b, 8.39, 8.49 | 8.18, 8.32, 8.36b, 8.48, 8.54 | 8.19, 8.20, 8.40, 8.43, 8.46, 8.55, 8.57 | 8.21 |
+| US-9 Versions | 9.1–9.6, 9.17–9.19 | 9.7–9.9, 9.11–9.14, 9.20 | 9.10, 9.15 | 9.16 | – |
+| US-10 Approvers & controls | 10.1–10.6, 10.14–10.16, 10.25, 10.30 | 10.7–10.10, 10.13, 10.19, 10.29 | 10.20, 10.31 | 10.11, 10.12, 10.17, 10.18, 10.21–10.24, 10.26–10.28 | – |
+| US-11 Admin users | 11.1–11.7 | 11.8, 11.9, 11.12, 11.13 | – | 11.10, 11.11, 11.14–11.17 | – |
+| US-12 Notifications & email log | 12.1–12.5, 12.7, 12.8 | – | 12.3 (dedupe), 12.4 (ISO week) | 12.6, 12.8, 12.9 | – |
+| US-13 Renewal workflow & review UI | 13.1, 13.4, 13.7, 13.8, 13.9, 13.12, 13.14, 13.15 | 13.3, 13.4, 13.5, 13.12 | 13.2, 13.5, 13.6, 13.8, 13.10, 13.13 | 13.3, 13.5, 13.6, 13.7, 13.8, 13.11 | – |
+| US-16 Unified ReviewCycle (CC-06) | 16.1, 16.5, 16.13, 16.24, 16.28, 16.30, 16.33–16.44 | 16.1, 16.5, 16.13, 16.33, 16.37 | 16.13, 16.24, 16.35, 16.39 | 16.5, 16.12, 16.24, 16.42 | – |
+| US-22 Northstar Assistant (CC-11, CC-13) | 22.1, 22.2, 22.4, 22.6, 22.8, 22.13–22.19 | – | 22.14 | 22.3, 22.5, 22.7, 22.9–22.12 | 22.15 |
+| US-23 Portfolio overview (CC-12) | 23.1, 23.6–23.10, 23.12, 23.13 | 23.2 | 23.14, 23.15 | 23.3, 23.4, 23.5, 23.11 | 23.16 |
+| US-24 Operational hardening (CC-14, CC-15) | 24.4, 24.6, 24.10, 24.14, 24.16, 24.22 | – | 24.5, 24.7, 24.15, 24.17 | 24.1–24.3, 24.8, 24.9, 24.11–24.13, 24.18–24.20 | 24.21 |
 | US-X Cross-cutting | – | X.3, X.4 | X.1, X.2, X.5 | – | X.6–X.10 |
+
+## US-16 Unified ReviewCycle workflow (CC-06, ADR-0012)
+
+- **AC-16.1..AC-16.4 [API] (P/N)** Explicit entry gate & readiness: `POST /contracts` enforces initial status `DRAFT`; `GET /contracts/{id}/review-cycles/current` computes required roles (`LEGAL` always; `FINANCE` when effective value `> FINANCE_REVIEW_THRESHOLD` [default `100000`]; `SECURITY` for `IT_SERVICES`/`SOFTWARE`/`CLOUD_HOSTING`), default due date (`notice_deadline - 14d` clamped `>= tomorrow`), and `blocking_reasons`; `POST /review-cycles/{id}/submit` fails (`422 SUBMIT_PRECONDITIONS_NOT_MET`) until document uploaded, required roles assigned, and due dates valid; unsubmitted `OPEN` cycles never trigger `Awaiting me`.
+- **AC-16.5..AC-16.12 [API] (P/N/S)** Sequential execution, `Reject`, Admin block, and Delegation: approving step 1 promotes step 2 (`PENDING` → `IN_REVIEW`, moving `Awaiting me`); approving final step sets cycle & bound version `APPROVED`; `REJECT` (with mandatory `decision_category` + `decision_reason`) permanently closes the cycle (and returns `INITIAL_APPROVAL` contracts to `DRAFT`); `ADMIN` is blocked from deciding steps or renewal outcomes (`403 ADMIN_CANNOT_APPROVE`, audited `PERMISSION_DENIED`); `POST /review-cycles/{id}/steps/{step_id}/delegate` transfers to another active user of the same role (non-owner, not already on cycle) and audits `REVIEW_STEP_DELEGATED`.
+- **AC-16.13..AC-16.23 [API] (P/N/E)** Return & resubmit loop + signed activation: `RETURN` (with mandatory category + reason) moves cycle to `RETURNED` and notifies owner; `POST /review-cycles/{id}/resubmit` fails (`422`) without either a new document version OR a written `owner_response` per returned step; selective re-review keeps unaffected `APPROVED` steps (`new version` resets `LEGAL`, `SECURITY` if IT/Software/Cloud, and `RETURNED`; commercial terms change resets `FINANCE`; dates/notice/auto-renewal change resets `LEGAL` + `FINANCE`); uploading `is_signed=true` on an `APPROVED` `INITIAL_APPROVAL` contract automatically sets `status = ACTIVE` and `effective_date = today` if unset (O3).
+- **AC-16.24..AC-16.27 [API] (P/E/S)** Amendment auto-apply & Renewal outcome/notice: approving an `AMENDMENT` cycle updates contract terms (`value`, `currency`, `start_date`, `expiry_date`, `notice_period_days`, `uplift`, `auto_renewal`) while preserving `ACTIVE` status; approving a `RENEWAL` cycle permits non-reviewer Owner/`PROCUREMENT` (never `ADMIN`) to record `RENEW` / `RENEGOTIATE` / `TERMINATE` (`POST /review-cycles/{id}/renewal-decision`) followed by notice proof (`POST /review-cycles/{id}/notice`, setting `notice_on_time` and transitioning `TERMINATE` → `TERMINATED`); `GET /review-cycles/due?days=N` respects `visibility_predicate`.
+- **AC-16.28..AC-16.32 [API] (P/S)** Deadlines & notifications: `POST /notifications/run-reminders` emits `REVIEW_DUE_SOON` 2 days before `due_date` (deduplicated per `(step_id, due_date)`) and `REVIEW_ESCALATED` to contract owner and visible active `PROCUREMENT` users when a step is overdue or `notice_deadline <= 14d` away with an unclosed cycle.
+- **AC-16.33..AC-16.44 [UI] (P/N/E/S)** Unified UI (`ReviewCyclePanel`, `ReviewPanelModal`, modals): displays one panel with round history toggle, Submit disabled with explicit blocking reasons when incomplete, delegated/overdue/signed-copy prompts, Reviewer modal with document link, "what changed" diff card, key-terms card (with `uplift` & `auto_renewal`), role checklists, Approve / Return / 2-step Reject, current-round-only `"Recorded: …"` banner, Admin read-only enforcement, `OpenCycleModal`, `DelegateStepModal`, `ResubmitCycleModal`, `RenewalOutcomeModal`, and `RecordNoticeModal`.
+
+## US-13 Renewal workflow and review UI (CC-04)
+
+- **AC-13.1 [API] (P)** Owner, Procurement, or Admin can start a renewal on an eligible `APPROVED` / `SIGNED` / `ACTIVE` contract (C8 `NS-2026-0008`); sets next action to `"Renewal review"`, audits `RENEWAL_STARTED`, and replays idempotently via `Idempotency-Key`.
+- **AC-13.2 [API] (E)** Starting a second open renewal case on the same contract returns `409 RENEWAL_ALREADY_OPEN`.
+- **AC-13.3 [API] (N/S)** `IN_REVIEW`/`DRAFT` contracts return `422 RENEWAL_NOT_ELIGIBLE`, >120d notice window returns `422 RENEWAL_WINDOW_NOT_OPEN`, invisible/confidential contracts return `404`, and unauthorized roles return `403 FORBIDDEN` + `PERMISSION_DENIED`.
+- **AC-13.4 [API] (P/N)** `PUT /renewals/{id}/reviewers` rejects contract owner/starter (`422 REVIEWER_CONFLICT`), requires at least one `FINANCE` or `LEGAL` (`422 REVIEWER_ROLE_REQUIRED`), sets `IN_REVIEW`, binds `contract_version_id`, and notifies reviewers.
+- **AC-13.5 [API] (N/E/S)** Only an assigned reviewer may decide (`403 PERMISSION_DENIED`); `RETURNED` without reason returns `422 RETURN_REASON_REQUIRED` (R2); stale `expected_version_id` returns `409 DOCUMENT_CHANGED`; `DONE`/`RETURNED` records `version_no` in `RENEWAL_REVIEW_DECIDED` audit.
+- **AC-13.6 [API] (E/S)** `POST /renewals/{id}/resubmit` (B2) is allowed only for `PROCUREMENT`/`ADMIN` when `OPEN` after a return (`409` otherwise, `403` for other roles); resets reviews to `PENDING` on the current version and audits `RENEWAL_RESUBMITTED`. R2 (`422 RETURN_REASON_REQUIRED`) is also enforced on `POST /contracts/{id}/approvers/decision`.
+- **AC-13.7 [API] (P/S)** `POST /renewals/{id}/recommendation` is allowed only for the contract owner and only after all reviews are `DONE` (`409 REVIEWS_NOT_COMPLETE` otherwise).
+- **AC-13.8 [API] (P/E/S)** `POST /renewals/{id}/decision` allows `PROCUREMENT`/`ADMIN` (including the starter per B3) who is not the recommender or a reviewer (`403 SELF_DECISION_NOT_ALLOWED` otherwise); `RENEW` updates `expiry_date` and `notice_period_days`; a second decision returns `409 RENEWAL_ALREADY_DECIDED`.
+- **AC-13.9 [API] (P)** `RENEGOTIATE` closes the case (`DECIDED`) with next action `"Renegotiate terms - upload new draft"`; `TERMINATE` sets next action `"Send termination notice"` while keeping status `ACTIVE` until notice is recorded.
+- **AC-13.10 [API] (E)** `POST /renewals/{id}/notice` records `sent_at`, `method`, `reference`, sets `notice_on_time`, transitions `TERMINATE` contracts to `TERMINATED`, and rejects a second notice with `409 NOTICE_ALREADY_RECORDED`.
+- **AC-13.11 [API] (S)** `GET /renewals/due?days=90` respects `visibility_predicate` and returns due contracts with `renewal_state` (`none` / `open` / `decided`).
+- **AC-13.12 [UI] (P/N)** Review panel displays supplier, amount, due date, version + View source, requires reason on Return, sends `If-Match` + `expected_version_id` on Approve, and shows the recorded outcome.
+- **AC-13.13 [UI] (E)** Review panel displays a stale-version warning when `contract_version_id` differs from `current_version.id`.
+- **AC-13.14 [UI] (P)** `RenewalSection` gates actions by role and renders the notice-sent proof with an **On time** / **Late** badge.
+- **AC-13.15 [UI] (P)** `ContractList` renders the `"Renewal open"` badge for open renewal cases, and `submitApprovalDecision` sends `If-Match`.
 
 ## Notes
 
 **Assumptions**
 
-- Expected values assume today = 28 Nov 2026 and a freshly seeded database. Tests that create data (AC-7.1, AC-8.1) assume they run first on that database; otherwise SUP and NS numbers shift by the number of records created.
-- AC-2.6 to AC-2.10, AC-3.4, AC-4.6 and the 1,200-contract performance criteria use dedicated fixtures, not the 6 seed contracts.
+- Expected values assume today = 28 Nov 2026 and a freshly seeded database (8 contracts C1–C8, including C8 `NS-2026-0008` added by R5/CC-04). Tests that create data (AC-7.1, AC-8.1) assume they run first on that database; otherwise SUP and NS numbers shift by the number of records created.
+- AC-2.6 to AC-2.10, AC-3.4, AC-4.6 and the 1,200-contract performance criteria use dedicated fixtures, not the 8 seed contracts.
 - Performance thresholds are for the local demo environment only.
 
 **Open questions (to confirm with the business owner before MVP2)**
 
-- **Return without a reason.** Q48 says the rejection reason must be kept, but the decision API accepts `RETURNED` with no note today. Should a note be mandatory on RETURNED?
-- **Supplier code and ERP reference in contract search** (AC-4.9 currently asserts they do *not* match). Q75 asks to find a contract "by supplier or ID" in under a minute.
-- **Visibility mode.** All [SCOPED] criteria pass with `VISIBILITY_MODE=SCOPED`, but MVP1 runs `ALL` and there is no confidential flag yet (Q58, Q59).
+- ~~**Return without a reason.**~~ Closed in CC-04 (R2 / OD-3): `422 RETURN_REASON_REQUIRED` is enforced on both contract approvals and renewal reviews.
+- ~~**Supplier code and ERP reference in contract search**~~ Closed in CC-07 (OD-4 decided): `GET /contracts?q=` now matches `Supplier.supplier_code` and `Supplier.erp_reference` (`AC-17.7`); `AC-4.9` covers fields still outside scope (e.g. owner email).
+- **Visibility mode.** `VISIBILITY_MODE=SCOPED` is now the default, and the `confidential` contract flag is implemented (Q58, Q59). Both `SCOPED` and `ALL` modes are tested.
 
 **Follow-up to this rewrite**
 
-- Update `02-User-Stories.md` so each story links to its section here instead of carrying its own headline AC IDs.
+- ~~Update `02-User-Stories.md` so each story links to its section here instead of carrying its own headline AC IDs.~~ Done in CC-02.
 - Rename pytest and Vitest tests so each test name carries the AC ID it proves (for example `test_ac_4_16_api_rejects_one_char_search`).
-- Version 1.1 of this file is kept as `03-Acceptance-Criteria.v1.1.bak.md`.
+- Version 1.1 of this file is kept in git history (removed in CC-02).
+
+---
+
+## US-17 Contract page and findability (CC-07)
+
+- **AC-17.1 [UI/API] (P/S)** Contract page (`/contracts/:id`) loads by URL for a visible contract; for an invisible or unknown id, shows `"Not found or you don't have access"` and the API returns `404` (audited `PERMISSION_DENIED` when the contract exists).
+- **AC-17.2 [UI] (P)** Lifecycle stepper shows the current stage with `aria-current="step"`; overlay chip shows `"Amendment in progress"` or `"Renewal in progress"` when a cycle is open; blocked suppliers show a red warning banner.
+- **AC-17.3 [UI] (P)** Contract page tabs (`Overview`, `Documents`, `Reviews`, `Amendments`, `Activity`) are reachable via keyboard arrow keys (`ArrowLeft`/`ArrowRight`/`Home`/`End`) and URL hash (`#overview`..`#activity`); reload preserves the active tab.
+- **AC-17.4 [UI] (P)** Notification bell items and Email log rows with a `contract_id` navigate to `/contracts/:id`; browser back/forward works.
+- **AC-17.5 [API/UI] (P/S)** `GET /contracts/{id}/amendments` returns approved `AMENDMENT` cycles with `changed_fields` (`field`, `from`, `to`), `requested_by`, and `approvers`; Amendments tab shows `"No amendments yet"` when empty.
+- **AC-17.6 [API/UI] (P/N)** `GET /contracts` supports repeatable `status` and `category`, `supplier_id`, `owner_id`, `mine`, `value_min`, `value_max`, `sort` (`notice_deadline`, `expiry_date`, `value`, `title`, `updated_at`), and `order` (`asc`/`desc`); filters combine with AND; unknown sort returns `422 INVALID_SORT_FIELD`. Filter state syncs with URL query string.
+- **AC-17.7 [API] (P/N)** Search `q` matches `Supplier.supplier_code` (`SUP-nnnn`) and `Supplier.erp_reference` (`AC-4.9` updated so out-of-scope fields like owner email do not match).
+- **AC-17.8 [API/UI] (S)** `GET /contracts/export.csv` exports the filtered visible list (UTF-8 with BOM, max 5,000 rows), excludes confidential contracts for unassigned users, and audits `CONTRACTS_EXPORTED` with `row_count`.
+- **AC-17.9 [UI] (P/N/S)** When the contract is **At risk** or **Due soon**, is `APPROVED`/`SIGNED`/`ACTIVE` and has no open cycle, the contract header shows **Start renewal** to the Owner, Procurement and Admin; it opens the existing Open review cycle dialog with purpose `RENEWAL`. It is hidden for other roles and for contracts outside those buckets, and disabled with a reason when the supplier is `BLOCKED` (5 Dec 2026). – `it("AC-17.9 …")` ×3
+
+---
+
+## US-18 Supplier 360 and lifecycle (CC-07, ADR-0013)
+
+- **AC-18.1 [API] (P)** Manual suppliers (no `erp_reference`) start in `ONBOARDING`; ERP-verified suppliers start in `ACTIVE` (S5).
+- **AC-18.2 [API] (P/N)** `POST /suppliers/{id}/status` enforces `ONBOARDING → ACTIVE`, `ACTIVE ⇄ BLOCKED`, `ACTIVE ⇄ INACTIVE` (`422 INVALID_SUPPLIER_TRANSITION` otherwise) and requires a 10–300 char reason for `BLOCKED`, `INACTIVE`, and leaving `BLOCKED` (`422 SUPPLIER_REASON_REQUIRED`). `PATCH /suppliers/{id}` supports `ACTIVE ⇄ INACTIVE` for back-compat and `risk_rating`/`risk_note` updates.
+- **AC-18.3 [API] (N/S)** Deactivating (`INACTIVE`) a supplier with live contracts (`IN_REVIEW`, `APPROVED`, `SIGNED`, `ACTIVE`) returns `409 SUPPLIER_HAS_LIVE_CONTRACTS`, with `details.live_contract_refs` containing only contracts visible to the actor.
+- **AC-18.4 [API] (N)** Non-`ACTIVE` suppliers cannot get new contracts (`422 SUPPLIER_INACTIVE` naming the status). `BLOCKED` suppliers cannot open `AMENDMENT`/`RENEWAL` cycles or record `RENEW` (`422 SUPPLIER_BLOCKED`); `RENEGOTIATE` and `TERMINATE` remain allowed.
+- **AC-18.5 [API/UI] (S)** Non-write roles see no lifecycle or risk controls on Supplier 360; API calls return `403 FORBIDDEN` + `PERMISSION_DENIED` audit.
+- **AC-18.6 [API/UI] (S)** `GET /suppliers/{id}/overview` and `GET /suppliers` `visible_contract_count` exclude invisible confidential contracts from counts, contract lists, and per-currency totals.
+- **AC-18.7 [API/UI] (P)** `GET /suppliers/{id}/activity` returns newest-first `SUPPLIER` audit events including `SUPPLIER_STATUS_CHANGED` and `SUPPLIER_RISK_UPDATED`.
+
+
+---
+
+## US-19 Document management and text extraction (CC-08, ADR-0014)
+
+- **AC-19.1 [API] (P/N)** `ISO_CERTIFICATE` and `INSURANCE_CERTIFICATE` require `expiry_date` (`422 EXPIRY_DATE_REQUIRED` when missing); with `expiry_date`, created as v1 current.
+- **AC-19.2 [API] (P)** Uploading a new version (`POST /documents/{id}/versions`, `If-Match`, `Idempotency-Key`) marks the previous version `superseded_at`, increments `current_version_no`, and only the current version is searchable.
+- **AC-19.3 [API] (P/S)** Contract owner can upload attachments to their own contract; a Business Owner who does not own the contract receives `403 FORBIDDEN` + `PERMISSION_DENIED` audit (M4).
+- **AC-19.4 [API/UI] (P/S)** Non-Procurement/Admin users cannot upload or archive Library documents (`403` / controls hidden), and can list and view them in Library (M1).
+- **AC-19.5 [API] (S)** `FINANCIAL_STATEMENT` supplier documents are visible only to `PROCUREMENT`, `FINANCE`, and `ADMIN`; other roles receive `404 DOCUMENT_NOT_FOUND` with the same body as an unknown ID (M3).
+- **AC-19.6 [API] (S)** Confidential contract attachments inherit `visibility_predicate` in SQL and never appear in `/documents`, `/documents/search`, or error details for unassigned users (M8).
+- **AC-19.7 [API/UI] (P/N)** Uploading a file with the same SHA-256 to the same active owner returns `409 DUPLICATE_FILE` with the existing document ID (if visible); resending with `acknowledge_duplicate=true` succeeds and is audited.
+- **AC-19.8 [API] (P/N)** `POST /documents/{id}/archive` requires a 3–300 char reason (`PROCUREMENT`/`ADMIN`, `If-Match`); archived documents are hidden from default lists and `/documents/search`, visible with `include_archived=true` to Procurement/Admin, while versions and audit remain.
+- **AC-19.9 [API] (P)** Background text extraction parses PDFs per page (`pypdf`) and DOCX per heading section (`python-docx`); image-only PDFs become `NO_TEXT`; extractor failures do not block upload (`201`, status `FAILED`, audited `TEXT_EXTRACTED`).
+- **AC-19.10 [API/UI] (P/S)** `GET /documents/search?q=...` (≥3 chars) searches visible active current documents and current contract agreements, returning snippets ≤240 chars with page/section and version, and audits `DOCUMENT_SEARCHED` with `query_length` and `result_count` only.
+- **AC-19.11 [API/UI] (P)** `run-reminders` sends `COMPLIANCE_EXPIRING` (60/30 days) and `COMPLIANCE_EXPIRED` (≤0 days) once per document + milestone to active Procurement users (in-app + simulated email); expired compliance sets `compliance_expired=true` on supplier list and Supplier 360 without changing supplier status or risk rating (M5).
+- **AC-19.12 [UI] (P)** Document dialogs trap focus and close on `Escape`; compliance status chips use text + icon; drag-and-drop upload includes a keyboard-accessible file button.
+
+---
+
+## US-20 Contract knowledge assistant (RAG with citations) (CC-10, ADR-0015, ADR-0016)
+
+- **AC-20.1 [API/UI] (P)** `POST /api/v1/rag/query` returns grounded answers with numbered citations (`title`, `owner_label`, `version_no`, `version_status`, `page_no`/`section`, `snippet`, `score`), mode badge (`hybrid`/`keyword`), and `answer_kind` (`extractive`/`generated`). *UI part superseded by US-22 (CC-11): the Ask panel that showed it was removed in CC-15; the assistant renders the same response (AC-22.x). The API part stays covered by the backend RAG tests.*
+- **AC-20.2 [API] (P)** K5 version rule: superseded agreement versions are excluded; signed versions take precedence over approved, which take precedence over latest draft; archived managed documents are excluded.
+- **AC-20.3 [API/UI] (S)** Non-leakage: confidential contracts/attachments and restricted `FINANCIAL_STATEMENT` documents never leak to unauthorized users; absent and unauthorized queries return identical `found: false` (`"This is not in the documents you can access."`, `citations: []`). *UI part superseded by US-22 (CC-11), as for AC-20.1.*
+- **AC-20.4 [API] (S)** Invisible `contract_id` scope returns `404 CONTRACT_NOT_FOUND` (identical body to unknown ID) and audits `PERMISSION_DENIED`.
+- **AC-20.5 [API] (S)** `RAG_QUERY` audit records `question_length`, `result_count`, `chunk_ids`, `mode`, `answer_kind`, and `client` — never the question text.
+- **AC-20.6 [API] (P)** Keyword fallback: when `embedder` or vector column is unavailable, retrieval degrades cleanly to `keyword` mode (`pg_trgm`) and returns cited answers.
+- **AC-20.7 [API] (S)** Optional Groq generation (`ANSWER_PROVIDER=groq`): rejects answers with missing or out-of-range `[n]` citations, never sends chunks from confidential contracts (`reason: "confidential_source"`), and falls back to extractive on 429/5xx/timeout.
+- **AC-20.11–AC-20.16 [DB/RLS] (S)** PostgreSQL `FORCE ROW LEVEL SECURITY` on `northstar.document_chunks` enforces `can_read_document_chunk`: blocks C7 for Meera, allows for Admin, returns 0 rows when `app.user_id` is unset/unknown, reflects step revocation/restoration, matches application predicates with 0 mismatches across all seeded users × chunks, and denies `ALTER TABLE ... DISABLE ROW LEVEL SECURITY` to `northstar_app`.
+- **AC-20.17 [Unit] (P)** Query embeddings use `query_embed`, passages `passage_embed`; wrong output dimension (≠ 384) raises a clear error.
+- **AC-20.18 [Eval] (P)** 8-question golden set achieves `hit@5 >= 7/8` for `structure_recursive` in `hybrid` mode and reports `hit@1` / `hit@5` across strategies and modes.
+
+---
+
+## US-21 MCP tools and confirmation gate (CC-10, ADR-0017)
+
+- **AC-21.1 [MCP] (S)** Stdio MCP server (`backend/mcp_server/`) exposes exactly 6 tools (`get_contract`, `list_due_renewals`, `list_my_pending_reviews`, `get_supplier`, `search_contract_documents`, `start_renewal`); none approves, signs, rejects, returns, decides, uploads, or changes supplier status.
+- **AC-21.2 [MCP] (S)** All MCP calls authenticate via `POST /auth/login`, send `X-Northstar-Client: mcp`, re-login once on 401, and pass API errors (`CONTRACT_NOT_FOUND`, `SUPPLIER_BLOCKED`, etc.) through unchanged without retry loops on bad credentials.
+- **AC-21.3 [MCP] (S)** `start_renewal` without `confirm=True` returns a preview with zero writes or audit events; with `confirm=True` and `Idempotency-Key`, creates one `OPEN` `RENEWAL` cycle and audits `REVIEW_CYCLE_CREATED` + `MCP_ACTION_CONFIRMED` with `client: "mcp"`.
+
+---
+
+## US-22 Northstar Assistant (chatbot) (CC-11, ADR-0018)
+
+- **AC-22.1 [UI] (P)** Floating Assistant launcher appears on every signed-in page (never on login); `Ctrl + /` toggles the panel; `Escape` closes it and returns focus to the launcher.
+- **AC-22.2 [API/UI] (P)** `"What is due for renewal in the next 60 days?"` (Meera) routes to `list_due_renewals(days=60)` and renders rows matching `GET /review-cycles/due?days=60`.
+- **AC-22.3 [API] (S)** Data tools (`list_due_renewals`, `list_my_pending_reviews`) for Daniel (`LEGAL`, `SCOPED`) exclude confidential `NS-2026-0007` and match his REST API lists.
+- **AC-22.4 [API] (P)** `"What is awaiting my review?"` returns only contracts where the user holds the active `IN_REVIEW` step.
+- **AC-22.5 [API] (S)** `get_contract` for an invisible contract returns the identical `"couldn't find a contract you can access"` message as a non-existent ref with zero leaked metadata.
+- **AC-22.6 [API/UI] (P)** Follow-up questions (e.g. `"and for Meridian?"`) are rewritten by `GroqRouter` into `standalone_question` and shown as `"Searched for: …"`.
+- **AC-22.7 / AC-22.10 [API] (S)** `GroqRouter` sends only user questions (up to 6), scope type, and tool catalogue to Groq — never document text, tool results, or assistant answers.
+- **AC-22.8 [API] (P)** Groq HTTP errors, 429, timeouts, unknown tools, or invalid arguments fall back cleanly to `RulesRouter` (`router: "rules"`, HTTP 200).
+- **AC-22.9 [API/UI] (S)** Write requests (`"Approve …"`, `"start renewal …"`, `"block …"`) route to `refuse` with a client-built deep link and zero DB/audit writes.
+- **AC-22.11 [API] (S)** `ASSISTANT_TURN` audit records `route`, `router`, `tool_name`, `arg_keys`, `result_count`, `rewrite_used`, `answer_kind` — never question or answer text.
+- **AC-22.12 [API] (S)** Invisible contract scope returns `404 CONTRACT_NOT_FOUND` and audits `PERMISSION_DENIED`.
+- **AC-22.13 [UI] (P)** Conversation state lives in browser memory only and clears on `"New chat"`, sign-out, or reload.
+- **AC-22.14 [API/UI] (P)** Ambiguous contract/supplier lookups return up to 5 visible candidates; clicking one re-queries with its exact ref/code.
+- **AC-22.15 [UI] (P)** Panel works at 375–1440 px, keyboard-only, `prefers-reduced-motion`, and announces newest answers via `aria-live="polite"`.
+- **AC-22.16 [UI] (P)** (CC-13) The contract card shows Supplier, Status, Notice deadline and Days to notice from the `get_contract` result; it never shows placeholder Owner/Expiry fields.
+- **AC-22.17 [API] (P)** (CC-13) When `GroqRouter` picks `get_contract` for a clause question (e.g. `"What is the notice period for NS-2026-0001?"`), the turn routes to `search_documents` with the standalone question; a plain lookup (`"Show contract NS-2026-0001"`) still routes to `get_contract`.
+- **AC-22.18 [UI] (P)** (CC-13) With a contract scope chip active, suggested prompts name that contract's ref and none names another contract.
+- **AC-22.19 [UI] (P)** (CC-13) Without a scope, the existing four suggestions are shown.
+
+---
+
+## US-23 Portfolio overview dashboard (CC-12, ADR-0019)
+
+Phase 1 (demo 6 Dec 2026). Every figure is computed for the signed-in user's visible contracts only (`visibility_predicate`). Backend tests: `backend/tests/test_dashboard_summary.py`; UI tests: `frontend/src/test/Dashboard.test.tsx`.
+
+- **AC-23.1 [UI] (P)** Every signed-in role sees **Overview** as the first sidebar item; the page shows "Portfolio overview" and "As of <business date>". – `it("AC-23.1 …")` (Procurement, Business Owner, Admin)
+- **AC-23.2 [API] (N)** `GET /dashboard/summary` without a session → `401`. – `test_ac_23_2_requires_session`
+- **AC-23.3 [API] (S)** `at_risk` and `awaiting_me` equal `GET /workspace/summary` for the same user and day (5 users × `ALL`/`SCOPED`). – `test_ac_23_3_at_risk_and_awaiting_me_equal_workspace_summary`
+- **AC-23.4 [API] (S)** A confidential contract the user is not assigned to is not counted in any KPI, not included in any `live_value` amount and not listed in `needs_action` (unassigned Procurement, `ALL` and `SCOPED`); Admin sees it counted. – `test_ac_23_4_confidential_contract_not_counted_for_unassigned_procurement`
+- **AC-23.5 [API] (S)** A Business Owner's figures include only contracts visible to them (`VISIBILITY_MODE=SCOPED`). – `test_ac_23_5_business_owner_scoped_sees_only_own_contracts`
+- **AC-23.6 [API] (P)** `live_value` sums only `SIGNED`/`ACTIVE`, non-expired contracts, one entry per currency, largest first; contracts without a value **or without a currency** (PO, 5 Dec 2026) are counted in `live_without_value`, not summed. – `test_ac_23_6_live_value_per_currency_signed_active_not_expired`
+- **AC-23.7 [API] (P)** `active_contracts` excludes expired and terminated contracts. – `test_ac_23_7_active_contracts_excludes_expired_and_terminated`
+- **AC-23.8 [API] (P)** `notice_90_days` = visible contracts in bucket `DUE_SOON` or `AT_RISK` (boundaries −3, 0, 30, 31, 90 in; 91 and expired out). – `test_ac_23_8_notice_90_days_is_due_soon_plus_at_risk`
+- **AC-23.9 [API] (P)** `open_review_cycles` counts visible contracts with a cycle in `OPEN` or `IN_REVIEW`. – `test_ac_23_9_open_review_cycles_counts_contracts_with_open_or_in_review_cycle`
+- **AC-23.10 [API] (P)** `needs_action` has at most 8 items, each contract once with its most urgent reason, ordered `AT_RISK` (fewest days to notice first, so passed notices lead) → `AWAITING_ME` → `DUE_SOON`; `needs_action_total` gives the full count. – `test_ac_23_10_needs_action_order_reason_and_limit`
+- **AC-23.11 [API] (S)** Calling the endpoint creates no audit event and changes no data. – `test_ac_23_11_creates_no_audit_event_and_changes_no_data`
+- **AC-23.12 [UI] (P)** Clicking At risk / Awaiting me opens the Workspace with that bucket active; Live value / Active / In review open the Workspace with the matching status filter; "View all" opens it sorted by notice deadline; a Needs action row opens `/contracts/:id`; the **Notice ≤ 90 days card is not a button** and has no click action (PO amendment, 5 Dec 2026). – `it("AC-23.12 …")` ×4
+- **AC-23.13 [UI] (P)** Live value shows one line per currency; no combined total is shown. – `it("AC-23.13 …")`
+- **AC-23.14 [API/UI] (E)** With no visible contracts the API returns zeros and empty lists, and the page shows "No contracts visible to you yet" with zeros, not an error. – `test_ac_23_14_no_visible_contracts_returns_zeros`, `it("AC-23.14 …")`
+- **AC-23.15 [UI] (E)** On API error the page shows "Overview unavailable – Retry" and Retry refetches. – `it("AC-23.15 …")`
+- **AC-23.16 [UI] (NF)** Works at 375 / 768 / 1024 / 1440 px (KPI grid 1/2/3/6 columns; Needs action rows stack below 768 px), keyboard-only (cards and row links are buttons with visible focus), dark mode via tokens, 4.5:1 contrast, `prefers-reduced-motion`. – manual check (see 09-Test-Evidence)
+
+
+## US-24 Operational hardening (CC-14, ADR-0020)
+
+Audit Phase 1 (5 Dec 2026). No change to existing response shapes, `visibility_predicate`, audit or concurrency rules; no migration. Backend tests: `test_hardening_config.py`, `test_observability.py`, `test_rate_limits.py`, `test_daily_job.py`, `test_security_headers.py`.
+
+- **AC-24.1 [API] (S)** The app refuses to start when `JWT_SECRET_KEY` is under 32 characters or any secret still holds an example placeholder (`replace-with…`, `change_me…`); the error names the setting, never its value. – `test_ac_24_1_*` (5)
+- **AC-24.2 [API] (S)** CORS allows exactly the origins in `CORS_ORIGINS` (comma-separated; default the two local Vite origins); any other origin gets no `Access-Control-Allow-Origin`. – `test_ac_24_2_*` (3)
+- **AC-24.3 [API] (S)** With `APP_ENV=production` a `*` origin is refused at startup; outside production it is allowed. – `test_ac_24_3_*` (2)
+- **AC-24.4 [API] (P)** Every response, including errors, has `X-Request-ID`; a valid incoming id (8–64 of `A-Za-z0-9._-`) is echoed, anything else is replaced by a generated one. – `test_ac_24_4_*` (4)
+- **AC-24.5 [API] (E)** An unhandled error returns the unchanged `500 INTERNAL_ERROR` envelope with `X-Request-ID` and logs one ERROR record with that id and the stack trace; `LOG_FORMAT=json` writes one JSON object per line. – `test_ac_24_5_*` (2)
+- **AC-24.6 [API] (P)** `GET /health/ready` (no session) returns `200 {"status":"ready"}` when the database answers `SELECT 1` within 2 s. – `test_ac_24_6_ready_when_database_answers`
+- **AC-24.7 [API] (E)** `GET /health/ready` returns `503 {"status":"unavailable"}` when it does not. – `test_ac_24_7_unavailable_when_database_does_not_answer`
+- **AC-24.8 [API] (S)** The 6th sign-in attempt within a minute for one email returns `429 RATE_LIMITED` with `Retry-After`, even with the right password. – `test_ac_24_8_*` (2)
+- **AC-24.9 [API] (S)** The 6th attempt within a minute from one client IP returns 429, across different emails. – `test_ac_24_9_sixth_login_from_one_ip_is_limited_across_emails`
+- **AC-24.10 [API] (P)** Once the minute has passed, sign-in works again. – `test_ac_24_10_*` (2)
+- **AC-24.11 [API] (S)** A failed sign-in writes a WARNING to the `app.security` log with email and client IP, never the password; an unknown email still runs one bcrypt check (dummy hash), so timing does not reveal accounts. – `test_ac_24_11_*` (2)
+- **AC-24.12 [API] (S)** The 11th request in a minute from one user to `POST /assistant/turn` or `POST /rag/query` (one shared budget) returns 429; other users are not affected. – `test_ac_24_12_*` (2)
+- **AC-24.13 [API] (S)** The 201st LLM request in a business day from one user returns 429 with `Retry-After` until business midnight; the cap resets the next day. – `test_ac_24_13_daily_llm_cap_resets_next_business_day`
+- **AC-24.14 [API] (P)** The daily job creates the same reminders as `POST /notifications/run-reminders` and audits `REMINDERS_RUN` as the active Procurement/Admin user in `SCHEDULER_ACTOR_EMAIL`; any other value stops the job with a config error. – `test_ac_24_14_*` (2)
+- **AC-24.15 [API] (E)** A second run on the same day creates no duplicate reminders or emails. – `test_ac_24_15_second_run_same_day_creates_no_duplicates`
+- **AC-24.16 [API] (P)** The daily job deletes expired idempotency keys and keeps live ones. – `test_ac_24_16_expired_idempotency_keys_are_purged`
+- **AC-24.17 [API] (E)** When another runner holds the advisory lock, the job does nothing and logs that it skipped; a missed run is caught up on start; a failed run is logged and the scheduler continues. – `test_ac_24_17_*`, `test_should_catch_up_*`, `test_scheduler_logs_a_failed_run_and_keeps_going`
+- **AC-24.18 [API] (S)** API responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`; `/docs` and `/redoc` get the same headers without the CSP. – `test_ac_24_18_*` (2)
+- **AC-24.19 [API] (S)** `Strict-Transport-Security` is sent only with `APP_ENV=production`. – `test_ac_24_19_*` (2)
+- **AC-24.20 [API] (S)** RAG keyword tokens never contain `LIKE` wildcards (`%`, `_`), and each token is passed through `escape_like`. – `test_ac_24_20_keyword_tokens_never_carry_like_wildcards`
+
+CC-15 (5 Dec 2026) adds two criteria to this story. Backend tests: `test_schema_indexes.py`, `test_openapi_errors.py`.
+
+- **AC-24.21 [DB] (NF)** After `alembic upgrade head`, `ix_contracts_supplier_id` (`supplier_id`) and `ix_audit_events_entity` (`entity_type, entity_id, occurred_at DESC`) exist in schema `northstar`, and the models declare both; one step down removes them. – `test_ac_24_21_*` (3)
+- **AC-24.22 [API] (P)** The generated OpenAPI document declares the error envelope `ErrorResponse` on each operation for the statuses it can return: 401/403 when signed in, 404 with path parameters, 409/428 with `If-Match`, 422 with input, 429 on login and the LLM endpoints; reads declare no 428. Response bodies are unchanged. – `test_ac_24_22_*` (5)

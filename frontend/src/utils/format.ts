@@ -1,10 +1,18 @@
 import { isApiError, type UserRole } from "../api";
 import type {
-  ApprovalStatus,
-  ApproverRole,
+  ContractCategory,
   ContractStatus,
   ContractType,
 } from "../api/contracts";
+import type {
+  NoticeMethod,
+  RenewalDecision,
+  ReviewCyclePurpose,
+  ReviewCycleStatus,
+  ReviewDecisionCategory,
+  ReviewStepDecision,
+  ReviewStepStatus,
+} from "../api/reviews";
 
 const DATE_FMT = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -60,16 +68,6 @@ export function formatUserRole(role: UserRole): string {
   return map[role] ?? role;
 }
 
-export function formatApproverRole(role: ApproverRole): string {
-  const map: Record<ApproverRole, string> = {
-    PROCUREMENT: "Procurement",
-    LEGAL: "Legal",
-    FINANCE: "Finance",
-    SECURITY: "Security",
-  };
-  return map[role] ?? role;
-}
-
 export function formatContractStatus(
   status: ContractStatus,
   isExpired: boolean,
@@ -97,23 +95,106 @@ export function formatContractType(type: ContractType): string {
   return map[type] ?? type;
 }
 
-export function formatApprovalStatus(status: ApprovalStatus): string {
-  const map: Record<ApprovalStatus, string> = {
-    PENDING: "Pending",
+export const CONTRACT_CATEGORY_LABELS: Record<ContractCategory, string> = {
+  IT_SERVICES: "IT Services",
+  SOFTWARE: "Software",
+  CLOUD_HOSTING: "Cloud Hosting",
+  FACILITIES: "Facilities",
+  CONSULTING: "Consulting",
+  LOGISTICS: "Logistics",
+  PRINTING: "Printing",
+  EQUIPMENT: "Equipment",
+  OTHER: "Other",
+};
+
+export function formatContractCategory(
+  category: ContractCategory | null | undefined,
+): string {
+  if (!category) return "Not set";
+  return CONTRACT_CATEGORY_LABELS[category] ?? category;
+}
+
+/** Map a supplier's free-text category to a contract category, or null if it does not match. */
+export function categoryFromSupplier(
+  supplierCategory: string | null | undefined,
+): ContractCategory | null {
+  const key = (supplierCategory ?? "").trim().toLowerCase();
+  if (!key) return null;
+  const match = (Object.keys(CONTRACT_CATEGORY_LABELS) as ContractCategory[]).find(
+    (code) => CONTRACT_CATEGORY_LABELS[code].toLowerCase() === key,
+  );
+  return match ?? null;
+}
+
+export function formatCyclePurpose(purpose: ReviewCyclePurpose): string {
+  const map: Record<ReviewCyclePurpose, string> = {
+    INITIAL_APPROVAL: "Initial approval",
+    AMENDMENT: "Amendment",
+    RENEWAL: "Renewal",
+  };
+  return map[purpose] ?? purpose;
+}
+
+export function formatCycleStatus(status: ReviewCycleStatus): string {
+  const map: Record<ReviewCycleStatus, string> = {
+    OPEN: "Open",
     IN_REVIEW: "In review",
-    DONE: "Done",
+    APPROVED: "Approved",
     RETURNED: "Returned",
+    REJECTED: "Rejected",
   };
   return map[status] ?? status;
 }
 
-export function getInitials(fullName: string): string {
-  return fullName
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
+export function formatStepStatus(status: ReviewStepStatus): string {
+  const map: Record<ReviewStepStatus, string> = {
+    PENDING: "Pending",
+    IN_REVIEW: "In review",
+    APPROVED: "Approved",
+    RETURNED: "Returned",
+    REJECTED: "Rejected",
+    SKIPPED: "Skipped",
+  };
+  return map[status] ?? status;
+}
+
+export function formatStepDecision(decision: ReviewStepDecision): string {
+  const map: Record<ReviewStepDecision, string> = {
+    APPROVE: "Approved",
+    RETURN: "Returned",
+    REJECT: "Rejected",
+  };
+  return map[decision] ?? decision;
+}
+
+export function formatDecisionCategory(cat: ReviewDecisionCategory): string {
+  const map: Record<ReviewDecisionCategory, string> = {
+    PRICING: "Pricing",
+    LEGAL_TERMS: "Legal terms",
+    SECURITY_COMPLIANCE: "Security & compliance",
+    MISSING_INFORMATION: "Missing information",
+    OTHER: "Other",
+  };
+  return map[cat] ?? cat;
+}
+
+export function formatRenewalDecision(dec: RenewalDecision): string {
+  const map: Record<RenewalDecision, string> = {
+    RENEW: "Renew",
+    RENEGOTIATE: "Renegotiate",
+    TERMINATE: "Terminate",
+  };
+  return map[dec] ?? dec;
+}
+
+export function formatNoticeMethod(method: NoticeMethod): string {
+  const map: Record<NoticeMethod, string> = {
+    EMAIL: "Email",
+    REGISTERED_LETTER: "Registered letter",
+    PORTAL: "Supplier portal",
+    OTHER: "Other",
+  };
+  return map[method] ?? method;
 }
 
 export function formatApiError(err: unknown, fallback: string): string {

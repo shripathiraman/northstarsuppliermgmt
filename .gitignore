@@ -14,3 +14,13 @@ backend/.env
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+
+# Agent skills
+.agents/
+.claude/settings.local.json
+
+tasks/
+backend/.cache/
+
+# Build output
+frontend/tsconfig.tsbuildinfo

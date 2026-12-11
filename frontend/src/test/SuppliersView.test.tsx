@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
-import { SuppliersView } from "../components/SuppliersView";
+import { SuppliersView } from "../components/suppliers/SuppliersView";
 
 function makeSupplier(index: number, country: string): api.Supplier {
   const num = String(index).padStart(4, "0");

@@ -1,5 +1,10 @@
 import type { UserSummary } from "./auth";
-import { apiFetch, apiFetchBlob, type FileStreamResult } from "./client";
+import {
+  apiFetch,
+  apiFetchBlob,
+  type FileStreamResult,
+} from "./client";
+import type { ReviewCycle } from "./reviews";
 
 export type Bucket = "DUE_SOON" | "AT_RISK" | "EXPIRED" | null;
 export type BucketFilter = "DUE_SOON" | "AWAITING_ME" | "AT_RISK";
@@ -11,11 +16,20 @@ export type ContractStatus =
   | "ACTIVE"
   | "TERMINATED";
 export type ContractType = "SERVICES" | "LICENCE" | "SLA" | "SUPPLY" | "OTHER";
+export type ContractCategory =
+  | "IT_SERVICES"
+  | "SOFTWARE"
+  | "CLOUD_HOSTING"
+  | "FACILITIES"
+  | "CONSULTING"
+  | "LOGISTICS"
+  | "PRINTING"
+  | "EQUIPMENT"
+  | "OTHER";
 export type VersionStatus = "DRAFT" | "APPROVED" | "SUPERSEDED";
 export type ApproverRole = "PROCUREMENT" | "LEGAL" | "FINANCE" | "SECURITY";
-export type ApprovalStatus = "PENDING" | "IN_REVIEW" | "DONE" | "RETURNED";
-export type AssignableApprovalStatus = "PENDING" | "IN_REVIEW";
-export type SupplierStatus = "ACTIVE" | "INACTIVE";
+export type SupplierStatus = "ONBOARDING" | "ACTIVE" | "BLOCKED" | "INACTIVE";
+export type SupplierRisk = "LOW" | "MEDIUM" | "HIGH";
 
 export interface Supplier {
   id: string;
@@ -27,6 +41,14 @@ export interface Supplier {
   contact_name: string | null;
   contact_email: string | null;
   status: SupplierStatus;
+  risk_rating?: SupplierRisk | null;
+  risk_note?: string | null;
+  status_reason?: string | null;
+  status_changed_at?: string | null;
+  visible_contract_count?: number;
+  compliance_expired?: boolean;
+  /** False for suppliers entered manually without an ERP reference (shown as Unverified). */
+  erp_verified?: boolean;
   version?: number;
   created_at: string;
 }
@@ -55,6 +77,9 @@ export interface ContractListItem {
   bucket: Bucket;
   awaiting_me: boolean;
   status: ContractStatus;
+  confidential?: boolean;
+  /** DRAFT / IN_REVIEW contract that has no document or no approvers yet. */
+  setup_incomplete?: boolean;
 }
 
 export interface NextAction {
@@ -75,16 +100,8 @@ export interface ContractVersion {
   note: string | null;
   uploaded_by: UserSummary;
   uploaded_at: string;
-}
-
-export interface Approval {
-  id: string;
-  approver_user_id: string;
-  approver_role: ApproverRole;
-  sequence: number;
-  status: ApprovalStatus;
-  due_date: string | null;
-  approver: UserSummary;
+  extraction_status?: "PENDING" | "EXTRACTED" | "NO_TEXT" | "FAILED";
+  extraction_error?: string | null;
 }
 
 export interface ContractDetail extends ContractListItem {
@@ -98,12 +115,18 @@ export interface ContractDetail extends ContractListItem {
   is_expired: boolean;
   value: number | null;
   currency: string | null;
+  uplift?: string | null;
+  auto_renewal?: boolean;
   next_action: NextAction | null;
   current_version: ContractVersion | null;
+  latest_version?: ContractVersion | null;
   current_version_is_approved: boolean;
   has_signed_copy?: boolean;
   signed_version?: ContractVersion | null;
-  approvals: Approval[];
+  current_cycle: ReviewCycle | null;
+  review_cycles: ReviewCycle[];
+  category?: ContractCategory | null;
+  source_reference?: string | null;
   version?: number;
 }
 
@@ -118,8 +141,51 @@ export interface ActivityEvent {
 export interface ContractsListParams {
   q?: string;
   bucket?: BucketFilter | null;
+  status?: ContractStatus[];
+  category?: ContractCategory[];
+  supplier_id?: string;
+  owner_id?: string;
+  mine?: boolean;
+  value_min?: string;
+  value_max?: string;
+  sort?: string;
+  order?: "asc" | "desc";
   page?: number;
   size?: number;
+}
+
+function buildContractsQueryString(params: ContractsListParams = {}): string {
+  const search = new URLSearchParams();
+  if (params.q && params.q.trim().length >= 2) {
+    search.set("q", params.q.trim());
+  }
+  if (params.bucket) {
+    search.set("bucket", params.bucket);
+  }
+  if (params.status) {
+    for (const st of params.status) search.append("status", st);
+  }
+  if (params.category) {
+    for (const cat of params.category) search.append("category", cat);
+  }
+  if (params.supplier_id) search.set("supplier_id", params.supplier_id);
+  if (params.owner_id) search.set("owner_id", params.owner_id);
+  if (params.mine) search.set("mine", "true");
+  if (params.value_min !== undefined && params.value_min !== "") {
+    search.set("value_min", params.value_min);
+  }
+  if (params.value_max !== undefined && params.value_max !== "") {
+    search.set("value_max", params.value_max);
+  }
+  if (params.sort) search.set("sort", params.sort);
+  if (params.order) search.set("order", params.order);
+  if (params.page !== undefined) {
+    search.set("page", String(params.page));
+  }
+  if (params.size !== undefined) {
+    search.set("size", String(params.size));
+  }
+  return search.toString();
 }
 
 export function fetchWorkspaceSummary(): Promise<WorkspaceSummary> {
@@ -129,23 +195,49 @@ export function fetchWorkspaceSummary(): Promise<WorkspaceSummary> {
 export function fetchContracts(
   params: ContractsListParams = {},
 ): Promise<PaginatedResponse<ContractListItem>> {
-  const search = new URLSearchParams();
-  if (params.q && params.q.trim().length >= 2) {
-    search.set("q", params.q.trim());
-  }
-  if (params.bucket) {
-    search.set("bucket", params.bucket);
-  }
-  if (params.page !== undefined) {
-    search.set("page", String(params.page));
-  }
-  if (params.size !== undefined) {
-    search.set("size", String(params.size));
-  }
-  const qs = search.toString();
+  const qs = buildContractsQueryString(params);
   return apiFetch<PaginatedResponse<ContractListItem>>(
     `/contracts${qs ? `?${qs}` : ""}`,
   );
+}
+
+export function exportContractsCsv(
+  params: ContractsListParams = {},
+): Promise<FileStreamResult> {
+  const qs = buildContractsQueryString({
+    ...params,
+    page: undefined,
+    size: undefined,
+  });
+  return apiFetchBlob(`/contracts/export.csv${qs ? `?${qs}` : ""}`);
+}
+
+export interface AmendmentFieldChange {
+  field: string;
+  from: string | null;
+  to: string | null;
+}
+
+export interface AmendmentApprover {
+  user: UserSummary;
+  role: string;
+  decided_at: string | null;
+}
+
+export interface AmendmentRegisterItem {
+  cycle_id: string;
+  approved_at: string | null;
+  version_no: number | null;
+  change_summary: string | null;
+  changed_fields: AmendmentFieldChange[];
+  requested_by: UserSummary;
+  approvers: AmendmentApprover[];
+}
+
+export function fetchContractAmendments(
+  contractId: string,
+): Promise<AmendmentRegisterItem[]> {
+  return apiFetch<AmendmentRegisterItem[]>(`/contracts/${contractId}/amendments`);
 }
 
 export function fetchContractDetail(contractId: string): Promise<ContractDetail> {
@@ -189,14 +281,12 @@ export interface ContractCreateRequest {
   next_action_text?: string;
   next_action_owner_id?: string;
   next_action_due?: string;
-}
-
-export interface ApprovalInput {
-  approver_user_id: string;
-  approver_role: ApproverRole;
-  sequence?: number;
-  status: AssignableApprovalStatus;
-  due_date?: string;
+  uplift?: string | null;
+  auto_renewal?: boolean;
+  category: ContractCategory;
+  source_reference?: string;
+  confidential?: boolean;
+  duplicate_acknowledged?: boolean;
 }
 
 export function createContract(
@@ -205,6 +295,37 @@ export function createContract(
   return apiFetch<ContractDetail>("/contracts", {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+/** Partial update; send only the fields that changed. Nullable fields accept null to clear. */
+export interface ContractUpdateRequest {
+  title?: string;
+  owner_user_id?: string;
+  contract_type?: ContractType;
+  start_date?: string;
+  effective_date?: string | null;
+  expiry_date?: string;
+  notice_period_days?: number;
+  value?: number | null;
+  currency?: string | null;
+  uplift?: string | null;
+  auto_renewal?: boolean;
+  next_action_text?: string | null;
+  next_action_owner_id?: string | null;
+  next_action_due?: string | null;
+  category?: ContractCategory;
+  source_reference?: string | null;
+  confidential?: boolean;
+}
+
+export function updateContract(
+  contractId: string,
+  changes: ContractUpdateRequest,
+): Promise<ContractDetail> {
+  return apiFetch<ContractDetail>(`/contracts/${contractId}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
   });
 }
 
@@ -232,28 +353,23 @@ export function uploadContractVersion(
   });
 }
 
-export function submitApprovalDecision(
-  contractId: string,
-  decision: "DONE" | "RETURNED",
-  note?: string,
-  expectedVersionId?: string,
-): Promise<Approval[]> {
-  return apiFetch<Approval[]>(`/contracts/${contractId}/approvers/decision`, {
-    method: "POST",
-    body: JSON.stringify({
-      decision,
-      note: note?.trim() || undefined,
-      expected_version_id: expectedVersionId,
-    }),
-  });
+export interface DuplicateCandidate {
+  id: string;
+  contract_ref: string;
+  title: string;
+  contract_type: ContractType;
+  status: ContractStatus;
+  expiry_date: string;
 }
 
-export function replaceContractApprovers(
-  contractId: string,
-  approvers: ApprovalInput[],
-): Promise<Approval[]> {
-  return apiFetch<Approval[]>(`/contracts/${contractId}/approvers`, {
-    method: "PUT",
-    body: JSON.stringify({ approvers }),
-  });
+/** Warn-only check: open, visible contracts with the same supplier and same type or a similar title. */
+export function fetchDuplicateCandidates(params: {
+  supplierId: string;
+  contractType?: string;
+  title?: string;
+}): Promise<DuplicateCandidate[]> {
+  const qs = new URLSearchParams({ supplier_id: params.supplierId });
+  if (params.contractType) qs.set("contract_type", params.contractType);
+  if (params.title && params.title.trim().length >= 3) qs.set("title", params.title.trim());
+  return apiFetch<DuplicateCandidate[]>(`/contracts/duplicate-check?${qs.toString()}`);
 }
